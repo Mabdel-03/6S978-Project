@@ -1,0 +1,13 @@
+{
+  "delta_sha256": "1e904f29054ed5ed9d562cc945b62913242d035e6b84605e477e7218d73bcbc4",
+  "projection_sha256": "f0e3be09babc34ee3f1d4c4bf0d9b669eeb5d7292084beb9b354529ad552ba16",
+  "tensors": {
+    "dna_projection.bias": {
+      "stored_changed_values": 2048,
+      "stored_update_norm": 1.0997613234891037,
+      "runtime_bf16_changed_values": 2046,
+      "runtime_bf16_update_norm": 1.099769939153332
+    }
+  },
+  "stored_changed_values": 2048
+}

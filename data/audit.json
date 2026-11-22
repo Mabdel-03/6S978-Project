@@ -1,0 +1,134 @@
+{
+  "expected": {
+    "all_queries": 1449,
+    "all_labels": 37,
+    "all_original_splits": {
+      "train": 1159,
+      "test": 146,
+      "val": 144
+    },
+    "subset_queries": 165,
+    "subset_text_groups": 14,
+    "subset_genomes": 63,
+    "subset_labels": 12,
+    "subset_genes": 6,
+    "subset_prnp_queries": 98,
+    "subset_original_splits": {
+      "train": 126,
+      "test": 19,
+      "val": 20
+    }
+  },
+  "actual": {
+    "all_queries": 1449,
+    "all_labels": 37,
+    "all_original_splits": {
+      "train": 1159,
+      "test": 146,
+      "val": 144
+    },
+    "subset_queries": 165,
+    "subset_text_groups": 14,
+    "subset_genomes": 63,
+    "subset_labels": 12,
+    "subset_genes": 6,
+    "subset_prnp_queries": 98,
+    "subset_original_splits": {
+      "train": 126,
+      "test": 19,
+      "val": 20
+    }
+  },
+  "counts_passed": true,
+  "mismatches": {},
+  "source_revisions": {
+    "bio-mirage": "467d7d081fd1c97f03639241e8b089814d7d8518",
+    "bio-posttrain": "03c872d3a1f38993f98786f774beb738df55a7be",
+    "BioReason": "684ff7c09eb1d65e70925c114a7a05a1fcc0403f"
+  },
+  "subset_label_strata": {
+    "strict_majority": 118,
+    "minority": 41,
+    "tied_group_queries": 6
+  },
+  "text_majority_cv": {
+    "mean_accuracy": 0.7084848484848484,
+    "std_across_seeds": 0.019441230221024775,
+    "seed_accuracies": [
+      0.7272727272727273,
+      0.7272727272727273,
+      0.6727272727272727,
+      0.6787878787878788,
+      0.7272727272727273,
+      0.696969696969697,
+      0.7272727272727273,
+      0.703030303030303,
+      0.7090909090909091,
+      0.7151515151515152
+    ],
+    "folds": 5,
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "note": "Descriptive replication only; label-fitted text baseline, no neural weights modified."
+  },
+  "text_majority_in_sample_ceiling": 0.7333333333333333,
+  "dev": {
+    "queries": 96,
+    "genomes": 37,
+    "genes": {
+      "VHL": 8,
+      "PRNP": 56,
+      "MET": 14,
+      "PSAP": 8,
+      "RET": 8,
+      "NRAS": 2
+    },
+    "original_splits": {
+      "train": 71,
+      "test": 13,
+      "val": 12
+    },
+    "minority_queries": 22
+  },
+  "held_out": {
+    "queries": 69,
+    "genomes": 26,
+    "genes": {
+      "PRNP": 42,
+      "NRAS": 1,
+      "RET": 4,
+      "MET": 10,
+      "VHL": 6,
+      "PSAP": 6
+    },
+    "original_splits": {
+      "train": 55,
+      "test": 6,
+      "val": 8
+    },
+    "minority_queries": 19
+  },
+  "split_policy": "random.Random(0); sorted genes; sorted genome hashes; shuffle within gene; round(0.6*n), clamped to [1,n-1]",
+  "guard": {
+    "queries": 1283,
+    "genomes": 648,
+    "excluded_outside_subset_queries_sharing_held_out_genomes": 1,
+    "original_splits": {
+      "train": 1032,
+      "test": 127,
+      "val": 124
+    },
+    "output_restriction": "Aggregate accuracy only during Phase 4"
+  },
+  "split_manifest_sha256": "7fdaf4c7b3ca0227edd8fa772e4761bb850538cce8e9f387b3c22e3abe5c1da6"
+}

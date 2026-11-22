@@ -1,0 +1,13 @@
+*.sh text eol=lf
+/figures/*.svg whitespace=-blank-at-eol
+
+# Preserve the bytes recorded in frozen_eval.json across checkouts.
+/eval.py text eol=lf
+/scripts/run_inference.py text eol=lf
+/scripts/run_probes.py text eol=lf
+/wsp/feature_io.py text eol=lf
+/wsp/model_inputs.py text eol=lf
+/wsp/runtime.py text eol=lf
+/wsp/vllm_features.py text eol=lf
+/data/labels.json -text whitespace=cr-at-eol
+/data/split_manifest.json -text whitespace=cr-at-eol

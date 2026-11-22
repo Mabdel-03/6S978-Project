@@ -1,0 +1,35 @@
+{
+  "attempt": 2,
+  "label_fitted": false,
+  "created_at_utc": "2026-11-13T12:01:04.295582+00:00",
+  "proposal_sha256": "efc2a4065d2c904e750987894cae22f9acf9f41bd38c61b81c6bf982d379f807",
+  "statistics_sha256": "3a9696ef66f3f5f3e7399df5c13bf3864181af398e1162c833d0d036f557c5d6",
+  "delta_sha256": "e8d08fd10c52fc9bf7e3359530ad9ceebd9cc09188f183523ccc21ee097a410f",
+  "original_tensor_sha256": {
+    "model.embed_tokens.weight": "e34c089b2eb8f48998a06ba14f5d120c23b26f42bf95a8e8f0eb8b1c650a9c15"
+  },
+  "original_projection_sha256": "84b45b3d4b47d1f75fd44ce8c6617153a52b706c92028a79676b86d02f33f291",
+  "tensors": {
+    "model.embed_tokens.weight": [
+      151936,
+      2048
+    ]
+  },
+  "changed_values": 20480,
+  "total_model_and_projector_values": 2035674112,
+  "percentage_changed": 0.0010060549416664195,
+  "frobenius_norm": 4.930709780591879,
+  "derivation": "Tokenize the six dev gene names in their existing question context. Set the ten distinct original input-embedding rows to zero, by adding their exact negatives. The untied output head and the original DNA projector remain unchanged. Use complete ablation with no accuracy-selected strength or token subset.",
+  "token_ids": [
+    647,
+    1911,
+    2537,
+    8575,
+    11405,
+    13485,
+    18496,
+    26227,
+    36822,
+    39295
+  ]
+}

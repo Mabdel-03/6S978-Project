@@ -1,0 +1,19 @@
+{
+  "frozen_at_utc": "2026-11-13T12:38:56.957658+00:00",
+  "all_attempts_closed": true,
+  "plan_sha256": "52bdc4f45c7301bbadef0bfb4a125c006b5dcfed6060936a39a34d95cd1728d9",
+  "harness_sha256": "07ea3062526fee1c0183fbe8f207aad81246a0c9448efac6f510a8205128f3ce",
+  "guard_baseline_accuracy": null,
+  "checkpoint_sha256": {},
+  "baseline_references_sha256": {
+    "runs/baseline/predictions.jsonl": "53d57d7c46936f0e8e62be71b78042f12c8733907228cf35ff16a350943a9f47",
+    "runs/baseline/dev_metrics.json": "d2896061f66b5112e4322055280b70230c590e09275240f0d5bd75bf34a2ac4c",
+    "runs/baseline/held_out_metrics.json": "260a0e209ff5c5b455a7abc575f23f7570dae80cf364d2127ef51707e4750a33",
+    "runs/baseline/all_metrics.json": "868b4d4fc3d65935a3c7a8b16a9e39f4b482e50c2589aa420c55cb8ad7c399ff",
+    "runs/baseline_dev/predictions.jsonl": "788e371ffa8368a3428fe7d189358d489a56a4bd4067a3423844665c570b31f2",
+    "runs/baseline_dev/dev_metrics.json": "e869336dd040f5334114dca4f7045cad5ee6ebee8821895443630f85f4a2873c",
+    "runs/baseline_dev/repeatability.json": "4b400c3dd2165d6579ec16691ec4ed29b06fdda31a55ca3ff5ea3e73914033f5"
+  },
+  "candidates": {},
+  "policy": "No candidate or control may be revised after freezing. Full-cohort predictions are decoded once per condition and reused for held-out scoring."
+}

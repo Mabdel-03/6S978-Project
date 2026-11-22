@@ -1,0 +1,23 @@
+{
+  "created_at_utc": "2026-11-13T12:38:56.222276+00:00",
+  "all_attempts_closed": true,
+  "accepted": [],
+  "dispositions": [
+    {
+      "attempt": 1,
+      "status": "rejected_on_dev",
+      "record": "runs/attempt1/dev_selection.json"
+    },
+    {
+      "attempt": 2,
+      "status": "rejected_on_dev",
+      "record": "runs/attempt2/dev_selection.json"
+    },
+    {
+      "attempt": 3,
+      "status": "rejected_on_dev",
+      "record": "runs/attempt3/dev_selection.json"
+    }
+  ],
+  "policy": "Every dev/guard-qualified attempt is included. Rejected edits receive no held-out/full model evaluation. No attempts remain for revision after freezing."
+}

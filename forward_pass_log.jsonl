@@ -1,0 +1,122 @@
+{"event": "start", "id": "448f2113479249a19d254a63b0fa83e9", "utc": "2026-11-13T03:59:40.916543+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_zero_dna", "n_queries": 1, "attempt": 1, "purpose": "Two-token generation plumbing check; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "448f2113479249a19d254a63b0fa83e9", "elapsed_seconds": 0.5973015109999551}
+{"event": "start", "id": "0a64c5c6019a4b0785e4d843627e3663", "utc": "2026-11-13T04:01:43.171601+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_zero_dna", "n_queries": 1, "attempt": 1, "purpose": "Two-token generation plumbing check; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "0a64c5c6019a4b0785e4d843627e3663", "elapsed_seconds": 0.5600210699999479}
+{"event": "start", "id": "05a2291472d44671a51abac955bd3866", "utc": "2026-11-13T04:12:33.771201+00:00", "phase": "baseline", "population": "all", "condition": "intact", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "interrupted", "id": "05a2291472d44671a51abac955bd3866", "reason": "Slow SDPA backend; kernel performance check before freezing evaluation. No edited weights."}
+{"event": "start", "id": "f9dc6524d4fe47828c99d4f6df545f9b", "utc": "2026-11-13T04:17:44.112068+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_sdpa", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput benchmark; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "f9dc6524d4fe47828c99d4f6df545f9b", "elapsed_seconds": 4.93903847699994}
+{"event": "start", "id": "59304aa782994be7a043f756fd4f5588", "utc": "2026-11-13T04:17:50.476463+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_flash_attention_2", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput benchmark; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "59304aa782994be7a043f756fd4f5588", "elapsed_seconds": 4.4126593270000285}
+{"event": "start", "id": "b95429c07b7d4025a70674e4211d5c4f", "utc": "2026-11-13T04:20:30.299376+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_compile_warmup", "n_queries": 12, "attempt": 1, "purpose": "Static-cache compile throughput check; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "b95429c07b7d4025a70674e4211d5c4f", "elapsed_seconds": 35.611688744000276}
+{"event": "start", "id": "fe63ee334d9c4f93b5bef7415c43515b", "utc": "2026-11-13T04:22:57.310102+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_compile_warmup", "n_queries": 12, "attempt": 1, "purpose": "Static-cache compile throughput check; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "fe63ee334d9c4f93b5bef7415c43515b", "elapsed_seconds": 11.43045469899971}
+{"event": "start", "id": "4737645ea62747b19b79edc3700edc52", "utc": "2026-11-13T04:23:08.766653+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_compiled_timed", "n_queries": 12, "attempt": 1, "purpose": "Static-cache compile throughput check; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "4737645ea62747b19b79edc3700edc52", "elapsed_seconds": 5.465294539000297}
+{"event": "start", "id": "e54e6b42ddb44ed388d1423c0ce1a7f0", "utc": "2026-11-13T04:29:06.286547+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_vllm_features", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput and prefill-feature plumbing; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "e54e6b42ddb44ed388d1423c0ce1a7f0", "elapsed_seconds": 2.0952549769999678}
+{"event": "start", "id": "de3f697a80a14a90b4413c049247f835", "utc": "2026-11-13T04:31:27.110611+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_vllm_features", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput and prefill-feature plumbing; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "de3f697a80a14a90b4413c049247f835", "elapsed_seconds": 2.0630054990001554}
+{"event": "start", "id": "670938236ec54f9ab8c80a91d70df7d7", "utc": "2026-11-13T04:33:00.747965+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_vllm_features", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput and prefill-feature plumbing; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "670938236ec54f9ab8c80a91d70df7d7", "elapsed_seconds": 2.0728423000000475}
+{"event": "start", "id": "d57b9417b0bd4f2b97387d3fa994a2ad", "utc": "2026-11-13T04:34:27.340741+00:00", "phase": "baseline", "population": "dev", "condition": "intact", "n_queries": 12, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "d57b9417b0bd4f2b97387d3fa994a2ad", "elapsed_seconds": 10.21039365300021}
+{"event": "start", "id": "bec58958dad54a2599a5ea9e938e2920", "utc": "2026-11-13T04:37:02.702629+00:00", "phase": "baseline", "population": "all", "condition": "intact", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "bec58958dad54a2599a5ea9e938e2920", "elapsed_seconds": 1764.991103938}
+{"event": "start", "id": "00bba77125bc4efa93494dc7e09c00e0", "utc": "2026-11-13T05:07:19.720829+00:00", "phase": "baseline", "population": "all", "condition": "shuffle_0", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "interrupted_by_provider", "id": "00bba77125bc4efa93494dc7e09c00e0", "provider_terminated_at_utc": "2026-11-13T05:13:13.171000", "reason": "Original spot pod was confirmed TERMINATED by the authenticated provider API."}
+{"event": "start", "id": "bf69ff356b2f4e518f81fd7a17965142", "utc": "2026-11-13T05:58:33.285335+00:00", "phase": "baseline", "population": "all", "condition": "intact", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "start", "id": "12a23ed4d41346f9b63d2bc66793e3b2", "utc": "2026-11-13T06:33:26.868547+00:00", "phase": "baseline", "population": "all", "condition": "intact", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "12a23ed4d41346f9b63d2bc66793e3b2", "elapsed_seconds": 2293.730382553}
+{"event": "start", "id": "2b3b5403f4384522ac9485f06564f728", "utc": "2026-11-13T07:12:49.173311+00:00", "phase": "baseline", "population": "all", "condition": "shuffle_0", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "interruption_recovered", "id": "bf69ff356b2f4e518f81fd7a17965142", "observed_at_utc": "2026-11-13T08:02:31.573668+00:00", "reason": "Unfinished call from a terminated earlier instance; exact completion time is not inferred.", "replacement_pod_id": "8de78340707d4476aa79309ca86fd5aa"}
+{"event": "interruption_recovered", "id": "2b3b5403f4384522ac9485f06564f728", "observed_at_utc": "2026-11-13T08:02:31.577262+00:00", "reason": "Unfinished call from a terminated earlier instance; exact completion time is not inferred.", "replacement_pod_id": "8de78340707d4476aa79309ca86fd5aa"}
+{"event": "start", "id": "96ad630fce3a49c1afe76f8ced916ccd", "utc": "2026-11-13T08:04:38.386081+00:00", "phase": "diagnosis", "population": "dev", "condition": "setup_vllm_features", "n_queries": 12, "attempt": 1, "purpose": "32-token kernel throughput and prefill-feature plumbing; no accuracy scoring", "candidate": "original"}
+{"event": "completed", "id": "96ad630fce3a49c1afe76f8ced916ccd", "elapsed_seconds": 15.316396253999983}
+{"event": "start", "id": "13ab27cdb1e247a5a287df78d69b34e7", "utc": "2026-11-13T08:05:10.821250+00:00", "phase": "baseline", "population": "all", "condition": "intact", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "13ab27cdb1e247a5a287df78d69b34e7", "elapsed_seconds": 1138.977604644}
+{"event": "start", "id": "5415ebec8700483abbfc09a270a293e4", "utc": "2026-11-13T08:24:52.438990+00:00", "phase": "baseline", "population": "all", "condition": "shuffle_0", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "start", "id": "af0fe5240e584a9286f51ea213bde4e9", "utc": "2026-11-13T08:28:08.103688+00:00", "phase": "diagnosis", "population": "dev", "condition": "attention_read", "n_queries": 96, "attempt": 1, "purpose": "Last-prompt attention and label-free projected-token moments", "candidate": "original"}
+{"event": "completed", "id": "af0fe5240e584a9286f51ea213bde4e9", "elapsed_seconds": 31.42462058500041}
+{"event": "start", "id": "d99006f07dde4713b8cd2e42cb15f2a3", "utc": "2026-11-13T08:29:28.958150+00:00", "phase": "diagnosis", "population": "dev", "condition": "teacher_forced_answer_attention", "n_queries": 91, "attempt": 1, "purpose": "Approximate answer-prefix attention from visible unedited dev generations; no gold-label grouping", "candidate": "original"}
+{"event": "completed", "id": "d99006f07dde4713b8cd2e42cb15f2a3", "elapsed_seconds": 29.237635923000198}
+{"event": "completed", "id": "5415ebec8700483abbfc09a270a293e4", "elapsed_seconds": 3157.948356178}
+{"event": "start", "id": "1532fb86439d459cb1180fde7f29d569", "utc": "2026-11-13T09:18:12.948401+00:00", "phase": "baseline", "population": "all", "condition": "shuffle_1", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "1532fb86439d459cb1180fde7f29d569", "elapsed_seconds": 3666.0396693190005}
+{"event": "start", "id": "3ef0124e1ea247d2bdabcca67a7724e5", "utc": "2026-11-13T10:20:01.443744+00:00", "phase": "baseline", "population": "all", "condition": "shuffle_2", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "3ef0124e1ea247d2bdabcca67a7724e5", "elapsed_seconds": 2682.6858666609987}
+{"event": "start", "id": "482b33ba3e554cd58bdd70d181a7ebb1", "utc": "2026-11-13T11:05:27.434654+00:00", "phase": "baseline", "population": "all", "condition": "conflict", "n_queries": 1449, "attempt": null, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "482b33ba3e554cd58bdd70d181a7ebb1", "elapsed_seconds": 1111.972801861999}
+{"event": "start", "id": "741430809c214dcfbdcefa818147a9be", "utc": "2026-11-13T11:25:07.502607+00:00", "phase": "baseline", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "741430809c214dcfbdcefa818147a9be", "elapsed_seconds": 102.66306574599912}
+{"event": "start", "id": "e259b4a8aae043f09b48e39e5c46f9b1", "utc": "2026-11-13T11:26:53.116980+00:00", "phase": "baseline", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "e259b4a8aae043f09b48e39e5c46f9b1", "elapsed_seconds": 93.33835964100035}
+{"event": "start", "id": "4419c80571854ed5bf11f3c08d168e60", "utc": "2026-11-13T11:28:29.330749+00:00", "phase": "baseline", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "4419c80571854ed5bf11f3c08d168e60", "elapsed_seconds": 74.9230288409999}
+{"event": "start", "id": "b6ce4585731845b6a86ad907a5008d7a", "utc": "2026-11-13T11:29:47.123472+00:00", "phase": "baseline", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "b6ce4585731845b6a86ad907a5008d7a", "elapsed_seconds": 87.48545480400026}
+{"event": "start", "id": "b8094b72c9bc4a0b90cba9607b19f54c", "utc": "2026-11-13T11:31:17.492794+00:00", "phase": "baseline", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "b8094b72c9bc4a0b90cba9607b19f54c", "elapsed_seconds": 78.68213139799991}
+{"event": "start", "id": "d107aa26b80b4bc0be404dfb7a679d53", "utc": "2026-11-13T11:32:58.596059+00:00", "phase": "baseline", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "original"}
+{"event": "completed", "id": "d107aa26b80b4bc0be404dfb7a679d53", "elapsed_seconds": 102.22531436499958}
+{"event": "start", "id": "c46a8d18de55471faa13939a30684098", "utc": "2026-11-13T11:35:01.915578+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering"}
+{"event": "completed", "id": "c46a8d18de55471faa13939a30684098", "elapsed_seconds": 163.85322025099958}
+{"event": "start", "id": "8913ec0279dd43b59fa606a07b0bd6d9", "utc": "2026-11-13T11:37:48.685387+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering"}
+{"event": "completed", "id": "8913ec0279dd43b59fa606a07b0bd6d9", "elapsed_seconds": 163.2449888409992}
+{"event": "start", "id": "55c82edcf3fd45d3acc2e81164576dfd", "utc": "2026-11-13T11:40:34.858958+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering"}
+{"event": "completed", "id": "55c82edcf3fd45d3acc2e81164576dfd", "elapsed_seconds": 164.25276834600118}
+{"event": "start", "id": "603f55c1ea854e66bd9be64a7002a540", "utc": "2026-11-13T11:43:22.030084+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering"}
+{"event": "completed", "id": "603f55c1ea854e66bd9be64a7002a540", "elapsed_seconds": 163.7133015290001}
+{"event": "start", "id": "d7e683fe81be456a9d5edfd54ce2ed2b", "utc": "2026-11-13T11:46:08.671598+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering"}
+{"event": "completed", "id": "d7e683fe81be456a9d5edfd54ce2ed2b", "elapsed_seconds": 164.06488767999872}
+{"event": "start", "id": "0a658f8900d547aeb35703b41defb36b", "utc": "2026-11-13T11:49:11.638966+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering_random"}
+{"event": "completed", "id": "0a658f8900d547aeb35703b41defb36b", "elapsed_seconds": 141.69528148099926}
+{"event": "start", "id": "83b6dd2aa46942998a258408fabe72c2", "utc": "2026-11-13T11:51:36.186026+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering_random"}
+{"event": "completed", "id": "83b6dd2aa46942998a258408fabe72c2", "elapsed_seconds": 125.61578677000034}
+{"event": "start", "id": "8904c76f13e140aaa9c98b6a153eabb2", "utc": "2026-11-13T11:53:44.654846+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering_random"}
+{"event": "completed", "id": "8904c76f13e140aaa9c98b6a153eabb2", "elapsed_seconds": 127.24530495600084}
+{"event": "start", "id": "004bded3613143c483291b8892a25103", "utc": "2026-11-13T11:55:54.865879+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering_random"}
+{"event": "completed", "id": "004bded3613143c483291b8892a25103", "elapsed_seconds": 126.22266794100142}
+{"event": "start", "id": "1b08e16d4d05410392199c967f6647cf", "utc": "2026-11-13T11:58:03.930000+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 1, "purpose": "Greedy disease prediction", "candidate": "attempt1_centering_random"}
+{"event": "completed", "id": "1b08e16d4d05410392199c967f6647cf", "elapsed_seconds": 135.7406538340001}
+{"event": "start", "id": "c88061fcfff54e8286396a57f074eb40", "utc": "2026-11-13T12:01:39.230354+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation"}
+{"event": "completed", "id": "c88061fcfff54e8286396a57f074eb40", "elapsed_seconds": 110.07491153100091}
+{"event": "start", "id": "99ddd482c1c64739a20d781a9326f839", "utc": "2026-11-13T12:03:32.198195+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation"}
+{"event": "completed", "id": "99ddd482c1c64739a20d781a9326f839", "elapsed_seconds": 77.36758571300015}
+{"event": "start", "id": "af7b93b059c048419d9a50b938197e44", "utc": "2026-11-13T12:04:52.435040+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation"}
+{"event": "completed", "id": "af7b93b059c048419d9a50b938197e44", "elapsed_seconds": 84.31578389400056}
+{"event": "start", "id": "c6a24334a20f445d8a5164cad8383824", "utc": "2026-11-13T12:06:19.626794+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation"}
+{"event": "completed", "id": "c6a24334a20f445d8a5164cad8383824", "elapsed_seconds": 92.43849180899997}
+{"event": "start", "id": "c32a39f9868343c9ade776177c00abd0", "utc": "2026-11-13T12:07:54.952091+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation"}
+{"event": "completed", "id": "c32a39f9868343c9ade776177c00abd0", "elapsed_seconds": 80.99445641000057}
+{"event": "start", "id": "13a7bf93c81941908e2f1e0c54859c49", "utc": "2026-11-13T12:09:33.159686+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation_random"}
+{"event": "completed", "id": "13a7bf93c81941908e2f1e0c54859c49", "elapsed_seconds": 97.30926573800025}
+{"event": "start", "id": "04d2c9fc8dbe4fecb7dec4c6859eb2cd", "utc": "2026-11-13T12:11:13.298731+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation_random"}
+{"event": "completed", "id": "04d2c9fc8dbe4fecb7dec4c6859eb2cd", "elapsed_seconds": 86.47963653099941}
+{"event": "start", "id": "9c1934dcd95a42df9bb6a85558c278da", "utc": "2026-11-13T12:12:42.617713+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation_random"}
+{"event": "completed", "id": "9c1934dcd95a42df9bb6a85558c278da", "elapsed_seconds": 66.18628670900034}
+{"event": "start", "id": "e9f1441dfb9647529a7c3d02cc67d614", "utc": "2026-11-13T12:13:51.784582+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation_random"}
+{"event": "completed", "id": "e9f1441dfb9647529a7c3d02cc67d614", "elapsed_seconds": 63.75528040400059}
+{"event": "start", "id": "7e80e55788294471b5b95129b4f88bac", "utc": "2026-11-13T12:14:58.363772+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 2, "purpose": "Greedy disease prediction", "candidate": "attempt2_gene_ablation_random"}
+{"event": "completed", "id": "7e80e55788294471b5b95129b4f88bac", "elapsed_seconds": 101.20836729800067}
+{"event": "start", "id": "8cae2c2c6a574a5e98989bebba6e805d", "utc": "2026-11-13T12:17:30.443771+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast"}
+{"event": "completed", "id": "8cae2c2c6a574a5e98989bebba6e805d", "elapsed_seconds": 134.73623107999992}
+{"event": "start", "id": "44e8ec3aaea64af0a996a14f15227d64", "utc": "2026-11-13T12:19:48.070308+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast"}
+{"event": "completed", "id": "44e8ec3aaea64af0a996a14f15227d64", "elapsed_seconds": 131.40219354299916}
+{"event": "start", "id": "ea51d3507653481884b742384f80bbf0", "utc": "2026-11-13T12:22:02.498629+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast"}
+{"event": "completed", "id": "ea51d3507653481884b742384f80bbf0", "elapsed_seconds": 134.127606156002}
+{"event": "start", "id": "2c8d4d3d01044169af99372025b6da74", "utc": "2026-11-13T12:24:19.508115+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast"}
+{"event": "completed", "id": "2c8d4d3d01044169af99372025b6da74", "elapsed_seconds": 132.67123809500117}
+{"event": "start", "id": "39797f7835904f3f9162319c415bb97c", "utc": "2026-11-13T12:26:35.085775+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast"}
+{"event": "completed", "id": "39797f7835904f3f9162319c415bb97c", "elapsed_seconds": 133.85174365199782}
+{"event": "start", "id": "a03a7d6c90b24f11accf238c51171f7b", "utc": "2026-11-13T12:29:07.100841+00:00", "phase": "edit", "population": "dev", "condition": "intact", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast_random"}
+{"event": "completed", "id": "a03a7d6c90b24f11accf238c51171f7b", "elapsed_seconds": 93.33624748400325}
+{"event": "start", "id": "d46775abee87459eabbeabb6d7b5dbaa", "utc": "2026-11-13T12:30:43.270249+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_0", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast_random"}
+{"event": "completed", "id": "d46775abee87459eabbeabb6d7b5dbaa", "elapsed_seconds": 101.86147141900074}
+{"event": "start", "id": "eb37235e34304e6990cba938e368b0de", "utc": "2026-11-13T12:32:27.982856+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_1", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast_random"}
+{"event": "completed", "id": "eb37235e34304e6990cba938e368b0de", "elapsed_seconds": 101.69787569799882}
+{"event": "start", "id": "d00f0d506651456b8b226897896bc711", "utc": "2026-11-13T12:34:12.542185+00:00", "phase": "edit", "population": "dev", "condition": "shuffle_2", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast_random"}
+{"event": "completed", "id": "d00f0d506651456b8b226897896bc711", "elapsed_seconds": 92.95028689100218}
+{"event": "start", "id": "06c80d377f7c469ca2caadd522b6aa82", "utc": "2026-11-13T12:35:48.568156+00:00", "phase": "edit", "population": "dev", "condition": "conflict", "n_queries": 96, "attempt": 3, "purpose": "Greedy disease prediction", "candidate": "attempt3_contrast_random"}
+{"event": "completed", "id": "06c80d377f7c469ca2caadd522b6aa82", "elapsed_seconds": 98.74027540600218}

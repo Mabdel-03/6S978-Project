@@ -1,0 +1,16 @@
+{
+  "accepted_edits": 0,
+  "models_including_controls": 0,
+  "observed_primary_baseline_seconds": {
+    "intact": 1138.977604644,
+    "shuffle_0": 3157.948356178,
+    "shuffle_1": 3666.0396693190005,
+    "shuffle_2": 2682.6858666609987,
+    "conflict": 1111.972801861999
+  },
+  "padded_remaining_hours": 0.0,
+  "per_model_padded_seconds": {},
+  "padded_remaining_cost_usd": 0.0,
+  "hourly_rate_usd": 2.8628,
+  "not_a_spending_authorization": "Reconcile wallet/ledger and check deadline before starting final evaluation."
+}

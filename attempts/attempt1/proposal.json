@@ -1,0 +1,22 @@
+{
+  "attempt": 1,
+  "status": "proposed_not_applied",
+  "hypothesis": "The shared projected-DNA offset suppresses the influence of genome-specific variation on disease decoding. Removing it will improve minority-label accuracy and the intact-minus-shuffled gap.",
+  "tensors": ["dna_projection.bias"],
+  "changed_values": 2048,
+  "total_model_and_projector_values": 2035674112,
+  "percentage_changed": 0.00010060549416664194,
+  "predicted_delta_frobenius_norm": 1.09976132433427,
+  "predicted_effect": "Dev minority accuracy and the intact-minus-three-shuffle mean gap will both exceed the fresh baseline on the current primary GPU. The outside-subset aggregate guard will decline by at most 0.01 relative to that same baseline.",
+  "label_fitted": false,
+  "derivation": "From the completed intact baseline feature cache, select only the 37 dev genomes. For each genome, average its reference and variant projected token means with weights equal to their token counts. Give each genome equal weight, then subtract the resulting 2048-vector from the original projector bias. Use coefficient exactly 1; no accuracy search or rescaling.",
+  "source_features_sha256": "9293fa20bbcf36f566cb79fc21e5992fdacd59b85613619cbf40c8ea63e70667",
+  "source_features_path": "runs/baseline_rtx6000_interrupted/predictions.intact.features.npz",
+  "original_projection_sha256": "84b45b3d4b47d1f75fd44ce8c6617153a52b706c92028a79676b86d02f33f291",
+  "preconditions": "Full intact and mean shuffled replication gates pass; frozen_eval.json exists and matches the harness. No delta may be constructed before these preconditions hold.",
+  "control": "One seed-0 Gaussian direction with the same stored-weight support and per-tensor Frobenius norm within 1e-6 relative tolerance, using FP64 norm calculation and exact FP32 target differences. Use a same-sign minimum representable step if FP32 rounding would erase a nonzero control change. No accuracy-based resampling.",
+  "selection": "Strict increases in both dev minority-label accuracy and dev intact-minus-shuffled gap relative to the fresh baseline on the same primary GPU; aggregate guard decline at most 0.01 relative to the same baseline. No edited held-out/full evaluation during development.",
+  "comparison_context": "Use the unedited dev-only run with identical cohort order and chunk size for dev selection. If a guard is needed, use one unedited guard-only reference with the same cohort/order/chunking. Use the original full-cohort baseline for final comparisons. These context checks were specified before any edit was evaluated.",
+  "revision_reason": "Provider interruptions and one local watchdog interruption required GPU replacements before any edit. All comparisons use a fresh baseline on the current primary GPU, identified by its runtime record. The analytical edit, its coefficient, and its unlabeled data source are unchanged; no edited-model run has occurred.",
+  "originals": "Start from the original projection and Qwen tensors. Evo2 remains frozen and unchanged."
+}

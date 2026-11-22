@@ -1,0 +1,7 @@
+{
+  "delta": "/data/bioreason-wsp/attempts/attempt1/delta.pt",
+  "sha256": "1e904f29054ed5ed9d562cc945b62913242d035e6b84605e477e7218d73bcbc4",
+  "tensors": [
+    "dna_projection.bias"
+  ]
+}

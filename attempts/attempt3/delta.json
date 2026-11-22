@@ -1,0 +1,24 @@
+{
+  "attempt": 3,
+  "label_fitted": false,
+  "created_at_utc": "2026-11-13T12:17:14.151638+00:00",
+  "proposal_sha256": "cf48a234d6e4ad5a70bbfe98845dcd98f89f37e18daad543db91f5dd44c93755",
+  "statistics_sha256": "5573ef780ca670fac7677be689315c7bceca48dc6eb56ec439372a0bf4f80525",
+  "basis_sha256": "624f34d00dd30955b38fd1a2faab033c3f9083297dfe5512690534bf74fa4e9b",
+  "original_projection_sha256": "84b45b3d4b47d1f75fd44ce8c6617153a52b706c92028a79676b86d02f33f291",
+  "delta_sha256": "3a4a4de540afcb4d61725f4fcc131ff441970944479cd0d5f1164b530d477246",
+  "changed_values": 3934207,
+  "total_model_and_projector_values": 2035674112,
+  "percentage_changed": 0.1932631051703427,
+  "frobenius_norm": 5.085558390875519,
+  "tensors": {
+    "dna_projection.weight": [
+      2048,
+      1920
+    ],
+    "dna_projection.bias": [
+      2048
+    ]
+  },
+  "derivation": "For each of the 37 dev genomes, subtract its original mean projected reference vector from its original mean projected variant vector. Let U be an orthonormal basis of the entire rank-37 span, using all nonzero singular directions and no accuracy selection. Apply the affine map y -> mu + (I+UU^T)(y-mu), where mu is the predeclared equal-genome, token-weighted dev centroid. Thus delta_W=UU^T W and delta_b=UU^T(b-mu). The multiplier is exactly 2 in that span and 1 orthogonally; the shared centroid is preserved. Use original stored FP32 projector weights."
+}

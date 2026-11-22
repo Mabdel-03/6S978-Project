@@ -1,0 +1,9 @@
+{
+  "changed_values": 20480,
+  "realized_frobenius_norm": 4.930709780591879,
+  "runtime_bf16_changed_values": 20480,
+  "runtime_bf16_frobenius_norm": 4.930709780591879,
+  "stored_update_exact": true,
+  "runtime_update_equals_bf16_delta": true,
+  "delta_sha256": "baba5f374eac96ab144908f4b6628568a9bdf6429701c2d0d0e325de958d355f"
+}

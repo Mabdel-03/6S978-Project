@@ -1,0 +1,23 @@
+{
+  "attempt": 2,
+  "status": "proposed_not_applied",
+  "hypothesis": "Gene-name token identity supplies a text shortcut that competes with allele information. Removing that identity at the input embedding will increase minority-label accuracy and the intact-minus-shuffled gap.",
+  "tensors": ["model.embed_tokens.weight"],
+  "token_ids": [647, 1911, 2537, 8575, 11405, 13485, 18496, 26227, 36822, 39295],
+  "changed_values": 20480,
+  "total_model_and_projector_values": 2035674112,
+  "percentage_changed": 0.0010060549416664195,
+  "predicted_delta_frobenius_norm": 4.930708877222856,
+  "predicted_effect": "Dev minority accuracy and intact-minus-three-shuffle gap both rise relative to the primary GPU baseline. The aggregate guard accuracy drops by at most 0.01. Ordinary accuracy may fall when a useful gene prior is removed; failure of the selection or guard criterion rejects the edit.",
+  "label_fitted": false,
+  "derivation": "Tokenize the six dev gene names in their existing question context. Set the ten distinct original input-embedding rows to zero, by adding their exact negatives. The untied output head and the original DNA projector remain unchanged. Use complete ablation with no accuracy-selected strength or token subset.",
+  "source_statistics": "runs/diagnosis/dev_gene_tokens.json",
+  "source_statistics_sha256": "3a9696ef66f3f5f3e7399df5c13bf3864181af398e1162c833d0d036f557c5d6",
+  "preconditions": "Both full baseline replication gates pass and frozen_eval.json matches the harness. Start from original Qwen and projection tensors, using only equivalent runtime metadata conversions.",
+  "rationale": "The dev-only read gives each gene token roughly 100 times the attention per DNA token at the final prompt position. The dev text-majority diagnostic gets zero minority queries correct. These observations motivate testing the text shortcut, but do not establish that zeroing gene embeddings will help.",
+  "limitation": "The selected BPE rows also represent those token pieces in other contexts. This is a global weight edit, not a position-specific gene mask; the aggregate guard tests the resulting collateral effect. Attention ratios alone are not a causal explanation.",
+  "control": "One seed-0 Rademacher sign delta with each main-delta element's magnitude preserved. This gives identical tensor support and Frobenius norm; each edited BF16 entry becomes either zero or twice its original value, making the realized update exact after quantization. Construct before observing edited accuracy; no resampling.",
+  "selection": "Strict improvement in both dev minority accuracy and intact-minus-shuffled gap, followed by aggregate guard drop no greater than 0.01. No edited held-out or full-cohort queries during development.",
+  "comparison_context": "Use an original dev-only run with matching cohort order and chunk size for selection, a matching original guard-only run if required, and the original full-cohort baseline for final comparisons. No edited accuracy informed this choice.",
+  "independence": "Proposed before any edited model result. This separately tests dependence on text gene identity, starts from original weights, and does not combine with the centering edit. Evo2 remains unchanged."
+}

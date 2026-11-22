@@ -14,3 +14,17 @@ __pycache__/
 configs/secrets.yaml
 logs/
 results/
+
+# Weight-space programming workspace outputs
+.venv-qwen/
+vendor/
+data/raw/
+data/private/
+checkpoints/
+cache/
+credentials/
+*.pem
+*.key
+/infra/
+/runs/
+!/report/results/

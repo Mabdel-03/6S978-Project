@@ -1,0 +1,9 @@
+{
+  "encoder": "evo2_1b_base",
+  "layer": "blocks.20.mlp.l3",
+  "max_length_dna": 2048,
+  "projection_input_dtype": "bfloat16",
+  "manifest_sha256": "5b4c11f52a0bc4eeef90a705336af643e02a2c6b0179ad0a8d15bcc3a132c7f8",
+  "fp8_input_projections": false,
+  "observed_hf_revision": "2279e1df422c991037470302360edd40d0d2ea1e"
+}

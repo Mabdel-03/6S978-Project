@@ -1,0 +1,20 @@
+{
+  "delta_sha256": "9cb27a9cb56364002a65e206e5fd6506e24b603ab56c45caba28e706fa12f763",
+  "projection_sha256": "e3ca7d2737cb38d27f7dfc6378569b2e74b161f86af0767a4c1f404a30303e34",
+  "tensors": {
+    "dna_projection.weight": {
+      "stored_changed_values": 3932159,
+      "stored_update_norm": 5.029594520082192,
+      "runtime_bf16_changed_values": 3890989,
+      "runtime_bf16_update_norm": 5.029778308627748
+    },
+    "dna_projection.bias": {
+      "stored_changed_values": 2048,
+      "stored_update_norm": 0.7523849531552785,
+      "runtime_bf16_changed_values": 2046,
+      "runtime_bf16_update_norm": 0.7523593932712889
+    }
+  },
+  "stored_changed_values": 3934207,
+  "applied_support_and_norm_matched": true
+}

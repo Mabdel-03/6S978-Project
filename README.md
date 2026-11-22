@@ -1,5 +1,7 @@
 # 6.S978 Course Project: Investigating The Impacts of Harness + Model on Biological Reasoning Models' Input Utilization
 
+The companion weight-space programming study is documented in [README.wsp.md](README.wsp.md), including the experimental protocol and results.
+
 How can we improve biological reasoning models' utilization of their biological inputs in DNA
 related tasks? That is the question this repository is built to answer. We take models that can
 consume DNA (or DNA-derived embeddings) alongside pathway text, and ask whether harness design and

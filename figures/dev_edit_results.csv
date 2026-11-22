@@ -1,0 +1,22 @@
+model,role,metric,value,ci_low,ci_high,units
+Original,original,intact_accuracy,54.166666666666664,42.267678234354584,65.92612942612942,percentage points
+Original,original,minority_accuracy,27.27272727272727,9.090909090909092,42.857142857142854,percentage points
+Original,original,intact_minus_shuffled,0.0,-11.355742296918764,10.794642857142843,percentage points
+Centering,analytical,intact_accuracy,0.0,0.0,0.0,percentage points
+Centering,analytical,minority_accuracy,0.0,0.0,0.0,percentage points
+Centering,analytical,intact_minus_shuffled,0.0,0.0,0.0,percentage points
+Centering random,control,intact_accuracy,47.91666666666667,38.46153846153847,56.338307623518894,percentage points
+Centering random,control,minority_accuracy,50.0,23.52941176470588,75.0,percentage points
+Centering random,control,intact_minus_shuffled,8.680555555555557,-1.5154990269669155,19.528619528619533,percentage points
+Gene ablation,analytical,intact_accuracy,31.25,21.794871794871796,41.820024570024536,percentage points
+Gene ablation,analytical,minority_accuracy,13.636363636363635,0.0,25.806451612903224,percentage points
+Gene ablation,analytical,intact_minus_shuffled,-7.291666666666669,-16.811594202898547,3.297619047619037,percentage points
+Gene ablation random,control,intact_accuracy,51.041666666666664,35.802144249512665,66.19850352112674,percentage points
+Gene ablation random,control,minority_accuracy,4.545454545454546,0.0,14.285714285714285,percentage points
+Gene ablation random,control,intact_minus_shuffled,-8.680555555555557,-17.0799758953168,1.6548864479171017e-15,percentage points
+Contrast span,analytical,intact_accuracy,50.0,36.66549295774647,61.6,percentage points
+Contrast span,analytical,minority_accuracy,27.27272727272727,8.333333333333332,43.75,percentage points
+Contrast span,analytical,intact_minus_shuffled,3.472222222222221,-6.542195149087669,13.6905915466962,percentage points
+Contrast span random,control,intact_accuracy,42.70833333333333,32.432432432432435,51.06382978723404,percentage points
+Contrast span random,control,minority_accuracy,45.45454545454545,23.52941176470588,64.28571428571429,percentage points
+Contrast span random,control,intact_minus_shuffled,-6.597222222222227,-16.033755274261598,3.125306372549018,percentage points

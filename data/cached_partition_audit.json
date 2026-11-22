@@ -1,0 +1,22 @@
+{
+  "method": "Compare only ordered SHA-256 pairs of intact preprocessed reference/variant sequences; no examples or labels inspected.",
+  "partitions": {
+    "dev": {
+      "queries": 96,
+      "genome_ids": 37,
+      "unique_cached_input_pairs": 37
+    },
+    "held_out": {
+      "queries": 69,
+      "genome_ids": 26,
+      "unique_cached_input_pairs": 26
+    },
+    "guard": {
+      "queries": 1283,
+      "genome_ids": 648,
+      "unique_cached_input_pairs": 648
+    }
+  },
+  "dev_held_out_shared_cached_pairs": 0,
+  "guard_held_out_shared_cached_pairs": 0
+}

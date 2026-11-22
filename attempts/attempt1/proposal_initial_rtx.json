@@ -1,0 +1,19 @@
+{
+  "attempt": 1,
+  "status": "proposed_not_applied",
+  "hypothesis": "The shared projected-DNA offset suppresses the influence of genome-specific variation on disease decoding. Removing it will improve minority-label accuracy and the intact-minus-shuffled gap.",
+  "tensors": ["dna_projection.bias"],
+  "changed_values": 2048,
+  "total_model_and_projector_values": 2035674112,
+  "percentage_changed": 0.00010060549416664194,
+  "predicted_delta_frobenius_norm": 1.09976132433427,
+  "predicted_effect": "Dev minority accuracy will exceed the original 5/22 and the dev intact-minus-three-shuffle mean gap will rise. The outside-subset aggregate guard will decline by at most 0.01.",
+  "label_fitted": false,
+  "derivation": "From the completed intact baseline feature cache, select only the 37 dev genomes. For each genome, average its reference and variant projected token means with weights equal to their token counts. Give each genome equal weight, then subtract the resulting 2048-vector from the original projector bias. Use coefficient exactly 1; no accuracy search or rescaling.",
+  "source_features_sha256": "9293fa20bbcf36f566cb79fc21e5992fdacd59b85613619cbf40c8ea63e70667",
+  "original_projection_sha256": "84b45b3d4b47d1f75fd44ce8c6617153a52b706c92028a79676b86d02f33f291",
+  "preconditions": "Full intact and mean shuffled replication gates pass; frozen_eval.json exists and matches the harness. No delta may be constructed before these preconditions hold.",
+  "control": "One seed-0 Gaussian delta, same tensor support and per-tensor Frobenius norm. No resampling based on accuracy.",
+  "selection": "Strict increases in both dev minority-label accuracy and dev intact-minus-shuffled gap; aggregate guard accuracy at least 0.8543803585346843. No edited held-out/full evaluation during development.",
+  "originals": "Start from the original projection and Qwen tensors. Evo2 remains frozen and unchanged."
+}

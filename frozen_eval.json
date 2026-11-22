@@ -1,0 +1,17 @@
+{
+  "frozen_at_utc": "2026-11-13T11:24:48.522457+00:00",
+  "sha256": {
+    "eval.py": "959a7a3cff9760793a5df5bd6e6959aa26e9d7ccdf51103b864b207d65d3d753",
+    "scripts/run_inference.py": "583fcaf6af8fac4a4bc4436622fb1dc07b1b294242515c4877111bdc55bedbf0",
+    "scripts/run_probes.py": "7b8826d4c3f0261c048b28baaaa6e9113d0f4a1e59d936fc3513d62f5d14194a",
+    "wsp/model_inputs.py": "aad791df96ad1ff0ea545e826d5e74b16187b9fdfa35e19916c8f7ba2a5a9f6b",
+    "wsp/vllm_features.py": "384dbc87fdff3e2c7a11f8f003d99bcdab399c4f1e38f5f1751f0463a8b4b29e",
+    "wsp/feature_io.py": "6642ab9c630390c9fac04397b2371b5731e7498842c31cdbf58c708f13c9b83b",
+    "wsp/runtime.py": "1ba17f8278cbff3abcad07f1da7f4615c32564f82ca4ee9d55c08f41c0391a5a",
+    "data/split_manifest.json": "7fdaf4c7b3ca0227edd8fa772e4761bb850538cce8e9f387b3c22e3abe5c1da6",
+    "data/labels.json": "61b0da529dcd9b94d22159a370f1b61f4c22825531aa62ed73dc5dd4fdd0e78d",
+    "data/private/cache_manifest.json": "5b4c11f52a0bc4eeef90a705336af643e02a2c6b0179ad0a8d15bcc3a132c7f8"
+  },
+  "final_evaluation": "One generation run per condition and candidate over the full cohort; reuse held-out predictions. Prompt residuals are captured during generation prefill, without a separate model pass.",
+  "guard": "At most five intact aggregate-accuracy runs per attempt, separate from fifty dev passes."
+}
