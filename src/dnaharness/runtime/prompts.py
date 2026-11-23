@@ -78,6 +78,15 @@ DNA handles: `context["dna_handles"]` maps "reference"/"variant" to handle strin
 _NATIVE_SUBCALL = """When you put a handle verbatim inside an `llm_query` prompt, the helper model receives that DNA sequence natively (exactly as you did), so you can ask it questions about the sequences.
 """
 
+# Variant for a root that does NOT read DNA (a text-only root, e.g. Qwen3-1.7B, over a native-DNA child:
+# experiments/harness_opt/bio-child). Only used when the root is not shown the DNA.
+_NATIVE_ROOT_TEXT = """
+DNA handles: `context["dna_handles"]` maps "reference"/"variant" to handle strings such as "<DNA:0f3a...>". You cannot read the DNA behind a handle yourself: printing a handle only shows the handle text.
+"""
+
+_NATIVE_SUBCALL_TEXT = """The helper model reads DNA natively: when you put a handle verbatim inside an `llm_query` prompt, the helper receives that DNA sequence, so you can ask it questions about the sequences.
+"""
+
 _BIOREASON_TOOL = """- `bioreason_answer() -> str`: asks the model, in its trained question format (reference DNA, variant DNA, question), for its answer; returns that answer text. It takes no arguments.
 """
 
@@ -86,8 +95,11 @@ def _esc(x: str) -> str:
     return x.replace("{", "{{").replace("}", "}}")
 
 
-def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False, task: str = "kegg") -> str:
-    """task='kegg' for the disease questions, 'generic' for pilot / SFT harness tasks."""
+def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False, task: str = "kegg",
+                  root_reads_dna: bool = True) -> str:
+    """task='kegg' for the disease questions, 'generic' for pilot / SFT harness tasks.
+    root_reads_dna=False (root not shown the DNA, e.g. a text-only root over a native-DNA child) swaps the
+    two native-handle paragraphs for the text-root variant; the default leaves every v3 prompt unchanged."""
     kegg = task == "kegg"
     s = _HEAD.replace("{task_line}", _TASK_KEGG if kegg else _TASK_GENERIC)
     if subcalls:
@@ -97,9 +109,9 @@ def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False,
     s += (_TAIL.replace("__ANSWER_RULE__", _esc(ANSWER_RULE if kegg else GENERIC_ANSWER_RULE))
                .replace("__STRATEGY__", "reason about the gene, pathway and variant," if kegg else "compute what is asked,"))
     if native:
-        s += _NATIVE_ROOT
+        s += _NATIVE_ROOT if root_reads_dna else _NATIVE_ROOT_TEXT
         if subcalls:
-            s += _NATIVE_SUBCALL
+            s += _NATIVE_SUBCALL if root_reads_dna else _NATIVE_SUBCALL_TEXT
     return s
 
 

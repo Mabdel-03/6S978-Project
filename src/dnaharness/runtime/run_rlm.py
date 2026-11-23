@@ -131,8 +131,12 @@ def main(argv=None) -> int:
         backend_kwargs = {"model_name": a.model, "base_url": f"{a.gateway}/t/{a.token}/root/v1", **common}
         child_kwargs = {"model_name": child, "base_url": f"{a.gateway}/t/{a.token}/child/v1", **common}
 
+        root_reads_dna = a.root_sees_dna or not native
         sys_prompt = prompts.system_prompt(subcalls=subcalls, native=native,
-                                           bioreason_tool=a.bioreason_tool, task=task_kind)
+                                           bioreason_tool=a.bioreason_tool, task=task_kind,
+                                           root_reads_dna=root_reads_dna)
+        if not root_reads_dna:
+            meta["prompt_variant"] = "text_root"
         if a.demos_file:
             demos = open(a.demos_file).read()
             sys_prompt += "\n\nWorked examples of operating this REPL on other tasks:\n\n" + demos.replace("{", "{{").replace("}", "}}")

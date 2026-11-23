@@ -26,6 +26,12 @@ arms:
   rlm:                            # official rlms RLM, depth-1 sub-calls to the same checkpoint
     import_path: dnaharness.harbor_ext.agents:RlmAgent
     kwargs: {arm: rlm}
+  rlm_bio_child:                  # cell experiments/harness_opt/bio-child: the rlm arm with the depth-1 child fixed
+    # to bioreason-1.7b and the root NOT shown the DNA. With a text-only root (qwen3-1.7b) on the native
+    # interface, an llm_query carrying a DNA handle is the root's only route to the DNA. For a bioreason-1.7b
+    # root this differs from `rlm` only in that the root itself no longer sees the DNA.
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: rlm, child_model: bioreason-1.7b, root_sees_dna: false, label: rlm_bio_child}
   mini_swe:                       # off-the-shelf Harbor built-in agent (runs inside the sandbox); the
     # subclass only resolves the gateway endpoint at run time (per-allocation ports, resume)
     name: mini-swe-agent

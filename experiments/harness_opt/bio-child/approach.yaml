@@ -1,0 +1,16 @@
+# Heterogeneous RLM: a text-only root delegates DNA reading to the native-DNA checkpoint.
+# Motivation (docs/STATUS.md, 2026-11-22): on KEGG the locked `rlm` arm almost never calls llm_query
+# (Qwen 0.5% of trials, BioReason 0%), so RLM-vs-coding nulls say recursion was not exercised. Here the
+# root (qwen3-1.7b) cannot read the embeddings, so an llm_query carrying a DNA handle to bioreason-1.7b
+# is its only route to the DNA.
+owner: "Mabdel-03"
+kind: harness_opt
+parent_model: qwen3-1.7b
+parent_arm: rlm
+# Arm key added by this cell: rlm_bio_child (configs/harness/arms.yaml). Only the qwen3-1.7b root is run:
+# for a bioreason-1.7b root the arm reduces to exp_b_native/rlm with the root's own DNA view removed.
+# Comparisons on kegg-dx native-{wt,no_dna,scramble} (+ exp_a raw for Qwen):
+#   exp_a_shared qwen3-1.7b rlm raw-wt 0.27 | exp_b_native bioreason-1.7b rlm 0.13 | bioreason-1.7b direct 0.55
+claim:
+  task_accuracy: "Qwen root + BioReason child on native-wt beats both single-model RLM arms (Qwen rlm raw 0.27, BioReason rlm native 0.13)."
+  dna_use: "Any intact-vs-no_dna or intact-vs-scramble gap must flow through llm_query calls that carry DNA handles; report the fraction of trials whose child calls carry DNA."

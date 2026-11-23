@@ -1,0 +1,12 @@
+# Reported run (eval). The dev smoke (kegg-dx-dev native-wt, 20 rows, 1 seed; job dir
+# <jobs>/harness_opt__bio-child__rlm_bio_child__qwen3-1.7b.dev-smoke) ran cleanly: 20/20 ok, accuracy 0.30,
+# valid 1.00, prompt_variant text_root -- and 0 llm_query calls (the root answered from the question text).
+name: "harness_opt__bio-child__rlm_bio_child__qwen3-1.7b"
+purpose: eval
+serve: {models: ["qwen3-1.7b", "bioreason-1.7b"], policy: sampled}
+dataset_root: kegg-dx
+datasets: [native-wt, native-no_dna, native-scramble]
+n_attempts: 3
+n_concurrent_trials: 28
+cells:
+  - {arm: rlm_bio_child, model: qwen3-1.7b}

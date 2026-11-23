@@ -47,6 +47,8 @@ def arm_label(agent_cfg: dict) -> str:
     kw = agent_cfg.get("kwargs") or {}
     ip = agent_cfg.get("import_path") or ""
     name = agent_cfg.get("name") or ""
+    if kw.get("label"):
+        return kw["label"]
     if ip.endswith(":RlmAgent"):
         return kw.get("arm", "rlm") + ("_tool" if kw.get("bioreason_tool") else "")
     if ip.endswith(":VoteAgent"):

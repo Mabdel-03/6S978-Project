@@ -111,6 +111,7 @@ class RlmOptions(_CommonOptions):
     bioreason_tool: bool = Field(default=False)
     child_model: Optional[str] = Field(default=None, description="served name for depth-1 calls (default: same as root)")
     demos_file: Optional[str] = Field(default=None, description="host path of in-context demonstrations (Stage 3)")
+    label: Optional[str] = Field(default=None, description="report label for analysis.collect (cell arm key); no effect on the run")
 
 
 class RlmAgent(_GatewayMixin, BaseAgent):
