@@ -12,6 +12,11 @@ An experiment spec is compact and declarative:
       - {arm: direct, model: qwen3-1.7b}
       - {arm: rlm, model: bioreason-1.7b, kwargs: {max_iterations: 12}}
 
+Optional keys (VEP Stage 5): `row_subset: harness` keeps only the tasks whose manifest row is in the
+pre-drawn harness subset (data/vep/build.py: `harness_subset`, with `sample_weight` for weighted
+estimates); `serve.fm_scores` (path, ${root} allowed) gives the gateway the Evo2 score table for the
+`*_fm` arms.
+
 `render` writes <jobs>/<name>/harbor_config.yaml (feed to `harbor run -c`) and serve.json (read by
 slurm/serve_and_run.sbatch to start vLLM + the gateway).
 
@@ -134,6 +139,25 @@ def _check_data_access(spec: dict) -> None:
             )
 
 
+def _subset_task_names(dpath: Path, subset: str, manifest: Path | None = None) -> List[str]:
+    """Task names in one dataset dir whose manifest row belongs to `subset` (only `harness` is defined)."""
+    if subset != "harness":
+        raise SystemExit(f"unknown row_subset {subset!r}; known: harness")
+    import pandas as pd
+    man = pd.read_parquet(manifest or config.path("datasets") / "vep" / "_meta" / "manifest.parquet",
+                          columns=["row_id", "harness_subset"])
+    keep = set(man.row_id[man.harness_subset.fillna(False).astype(bool)])
+    names = {p.name for p in dpath.iterdir() if (p / "task.toml").exists()}
+    out = []
+    for line in (dpath.parent / "_meta" / "index.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        if r["task_name"] in names and r["dataset"] == dpath.name and r["row_id"] in keep:
+            out.append(r["task_name"])
+    if not out:
+        raise SystemExit(f"row_subset {subset!r} selects no task in {dpath}")
+    return sorted(out)
+
+
 def render(spec_path: str, chunk: str | None = None, jobs_dir: str | None = None) -> Path:
     spec = yaml.safe_load(Path(spec_path).read_text())
     # Opt-in, and before out.mkdir. Missing purpose returns immediately so the writes below
@@ -155,9 +179,12 @@ def render(spec_path: str, chunk: str | None = None, jobs_dir: str | None = None
         if (dpath.parent / "_meta").is_dir():
             meta_dirs.add(str(dpath.parent / "_meta"))
         entry: Dict[str, Any] = {"path": str(dpath)}
+        subset = spec.get("row_subset")
+        if subset:
+            entry["task_names"] = _subset_task_names(dpath, subset)
         if chunk:
             i, n = (int(x) for x in chunk.split("/"))
-            names = sorted(p.name for p in dpath.iterdir() if (p / "task.toml").exists())
+            names = entry.get("task_names") or sorted(p.name for p in dpath.iterdir() if (p / "task.toml").exists())
             entry["task_names"] = names[i::n]
         datasets.append(entry)
 
@@ -180,6 +207,8 @@ def render(spec_path: str, chunk: str | None = None, jobs_dir: str | None = None
              "meta_dirs": sorted(meta_dirs),
              "log_messages": bool(spec["serve"].get("log_messages", False)),
              "gpus": spec["serve"].get("gpus", 1), "placement": spec["serve"].get("placement", {})}
+    if spec["serve"].get("fm_scores"):          # only written when set, so existing serve.json files are unchanged
+        serve["fm_scores"] = spec["serve"]["fm_scores"].replace("${root}", str(config.paths()["root"]))
     (out / "harbor_config.yaml").write_text(yaml.safe_dump(harbor_cfg, sort_keys=False))
     (out / "serve.json").write_text(json.dumps(serve, indent=2))
     (out / "spec.yaml").write_text(Path(spec_path).read_text())

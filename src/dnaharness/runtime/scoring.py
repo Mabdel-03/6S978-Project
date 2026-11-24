@@ -84,3 +84,45 @@ def score_binary(answer_text, gold: str) -> dict:
     if g not in BINARY_LABELS:
         raise ValueError(f"binary gold must be one of {BINARY_LABELS}, got {gold!r}")
     return {"predicted_label": pred, "correct": pred == g, "mapped": pred is not None, "segment": seg}
+
+
+# ------------------------------------------------------------------ panel scoring (task_kind "vep_panel")
+# A panel lists K variants with ids v01..vK; the answer is the set of ids judged pathogenic. Valid answers are
+# exactly "none" or ids separated by commas / whitespace (brackets and quotes around a Python list are
+# tolerated). Any other token, or an id not in the panel, makes the answer invalid (strict, like score_binary).
+
+_PANEL_ID = re.compile(r"v\d{2}")
+
+
+def extract_panel_ids(answer_text, ids):
+    """(frozenset of ids, segment), or (None, segment) when the answer is not a valid id list."""
+    seg = answer_text or ""
+    if "<|im_start|>assistant" in seg:
+        seg = seg.rsplit("<|im_start|>assistant", 1)[-1]
+    if "Answer:" in seg:
+        seg = seg.rsplit("Answer:", 1)[-1]
+    if "<|im_end|>" in seg:
+        seg = seg.split("<|im_end|>", 1)[0]
+    lines = [l for l in seg.strip().splitlines() if l.strip()]
+    seg = lines[0].strip() if lines else ""
+    body = re.sub(r"^[\s*_`\[\(\{]+|[\s*_`\]\)\}.!:;]+$", "", seg).strip()
+    if body.lower().strip("'\"") == "none":
+        return frozenset(), seg
+    toks = [t.strip("'\"").lower() for t in re.split(r"[\s,;]+", body) if t.strip("'\"")]
+    if not toks or not all(_PANEL_ID.fullmatch(t) for t in toks) or not set(toks) <= set(ids):
+        return None, seg
+    return frozenset(toks), seg
+
+
+def score_panel(answer_text, gold_pathogenic, ids) -> dict:
+    """Set metrics of one panel answer. Invalid answers score every variant as wrong (n_correct = 0)."""
+    pred, seg = extract_panel_ids(answer_text, ids)
+    gold = set(gold_pathogenic)
+    if pred is None:
+        return {"valid": False, "predicted": None, "tp": 0, "fp": 0, "fn": len(gold), "f1": 0.0,
+                "n_correct": 0, "n": len(ids), "exact": False, "segment": seg}
+    tp, fp, fn = len(pred & gold), len(pred - gold), len(gold - pred)
+    f1 = 1.0 if not (tp or fp or fn) else 2 * tp / (2 * tp + fp + fn)
+    n_correct = sum((i in pred) == (i in gold) for i in ids)
+    return {"valid": True, "predicted": sorted(pred), "tp": tp, "fp": fp, "fn": fn, "f1": f1,
+            "n_correct": n_correct, "n": len(ids), "exact": pred == gold, "segment": seg}

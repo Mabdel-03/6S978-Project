@@ -81,6 +81,7 @@ MODELS=$(read_json "['models']")
 POLICY=$(read_json "['policy']")
 META_DIRS=$(read_json "['meta_dirs']")
 LOG_MESSAGES=$(read_json "['log_messages']")
+FM_SCORES=$(read_json ".get('fm_scores') or ''")   # VEP Stage 5 Evo2 score table (*_fm arms); usually empty
 VLLM_KEY=$("$MAIN/python" -c "from dnaharness import config;print(config.load_secrets()['vllm_api_key'])")
 GW_PORT=$("$MAIN/python" -c "from dnaharness import config;print(config.paths()['gateway_port'])")
 export DNAH_GATEWAY_URL="http://127.0.0.1:$GW_PORT"
@@ -139,6 +140,7 @@ done
 GW_ARGS=(--models $MODELS --policy "$POLICY" --log-dir "$GWLOG")
 [ -n "$META_DIRS" ] && GW_ARGS+=(--meta-dirs $META_DIRS)
 [ "$LOG_MESSAGES" = "True" ] && GW_ARGS+=(--log-messages)
+[ -n "$FM_SCORES" ] && GW_ARGS+=(--fm-scores "$FM_SCORES")
 "$SERVE/python" -m dnaharness.serving.gateway "${GW_ARGS[@]}" > "$GWLOG/gateway.log" 2>&1 &
 PIDS+=($!)
 for i in $(seq 1 120); do curl -sf "http://127.0.0.1:$GW_PORT/health" >/dev/null && break; sleep 2; done

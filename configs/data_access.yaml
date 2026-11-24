@@ -11,12 +11,15 @@ eval:
   # SGE exons. Built by dnaharness.data.vep.build (roles asserted disjoint by gene / locus / exon).
   - vep-indel
   - vep-brca1
+  # VEP Stage 6 panels (adapters/vep/panel.py): the same BRCA1 eval variants, ~24 per panel, one exon per panel.
+  - vep-panel-brca1
 
 # Prompt and harness debugging only.
 dev:
   - kegg-dx-dev
   - vep-indel-dev
   - vep-brca1-dev
+  - vep-panel-brca1-dev
 
 # The only biological text and DNA post-training may see.
 train:

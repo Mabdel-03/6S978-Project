@@ -1,0 +1,17 @@
+# VEP Stage 5 (frozen grid): Qwen3-32B (the Stage 3 teacher; tensor parallel 2) in the coding REPL harness, with
+# and without evo2_score(). Same tasks, budgets and decoding policy as vep_harness_coding_qwen (1.7B root).
+name: vep_harness_coding_qwen32b
+purpose: eval
+serve:
+  models: [qwen3-32b]
+  policy: sampled
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.88}}
+row_subset: harness
+datasets: [vep-indel/raw-wt-chr, vep-indel/raw-revert_ref-chr, vep-brca1/raw-wt-chr, vep-brca1/raw-revert_ref-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: coding_repl, model: qwen3-32b}
+  - {arm: coding_repl_fm, model: qwen3-32b}

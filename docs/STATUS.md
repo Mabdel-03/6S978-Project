@@ -521,13 +521,60 @@ Fixes found by running it (all in the code now):
       - That is statistically level with the best host predictor (shallow + full LLR, 0.796) and with the consequence GBM.
       - The remaining BRCA1 gap in the direct arm is mostly sampling noise in single answers, not missing signal.
 
-## Running now (2026-11-23, 20:00)
+- **VEP Stage 5 setup: Evo2 score tool in the REPL harness** (2026-11-23; cell `experiments/harness_opt/fm-tool`).
+  - **Tool.** `evo2_score()` returns the zero-shot Evo2-1B log-likelihood ratio of the trial's own reference → variant pair:
+    - `llr_local` (the edit + 100 bp) and `llr_window` (2,048 bp), plus percentiles in the source's unlabelled train_pool;
+    - official TE-FP8 path; the table is precomputed (`python -m dnaharness.serving.evo2_score build` → `<root>/evo2_vep_te/scores.parquet`, 39,981 rows) and reproduces G1 exactly (indels 0.890 / 0.829, BRCA1 0.684 / 0.735 AUROC).
+    - The gateway serves it at `/t/{token}/fm/v1/evo2_score` only for trials registered with `fm=true`, and picks the pair from the trial's own task: the sandbox cannot score anything else. `revert_ref` scores exactly 0; `no_dna` gets 404. Every call is logged and counted (`fm_calls`).
+  - **Arms.** `coding_repl_fm` / `rlm_fm` = `coding_repl` / `rlm` + the tool; nothing else differs (test-enforced). Prompts are unchanged (`vep-v1`); the tool description is the only addition.
+  - **Sandbox image** rebuilt (`bio-sandbox.sif` sha256 `a2f1ff01…`; the previous image, which had no VEP prompts at all, is kept as `bio-sandbox.2026-11-22.sif`). Same `rlms` 0.1.3 and numpy; `openai` 3.57 → 3.58. KEGG prompt hashes unchanged.
+  - **Host threshold rules on the same score**, on the 300-row harness subset per source (weighted), balanced accuracy:
 
-- Nothing. All 12 recipe-v2 Stage 4 jobs are collected and recorded above.
-- **Not run, superseded by recipe v2:** eval sweeps for the v1 blocked-encoder DNA models (`vep_direct_dna`, `vep_direct_dna_s1`). Their dev balanced accuracy was ≈ 0.51.
-- **Next gated stages, not started:**
-  - Stage 5: harness/tool arms with an `evo2_score` tool on the official path.
-  - Stage 6: multi-variant panels.
+    | | Median rule (label-free), local / window | Tuned on train_pool, local / window |
+    |---|---|---|
+    | Indels | 0.801 / 0.733 | **0.862** / 0.791 |
+    | BRCA1 | 0.646 / 0.685 | 0.654 / **0.727** |
+
+    - Train-pool AUROC picks the score that is weaker on eval for both sources (window for indels, local for BRCA1), so reports show all four rules.
+  - **Dev smoke** (`results/fm_tool_dev_trials.parquet`, 184 trials, 0 exceptions, 9 min): plumbing works in real sandboxes.
+    - Qwen3-1.7B rarely uses the tool (0–25% of `*_fm` trials). Its usual failure is basic REPL use: it prints `context.keys()`, decides the sequences are missing and answers "unknown". 20–50% of answers are unmapped.
+    - Prompts were not tuned on this (frozen `vep-v1`).
+  - **Plan deviation:** the second root is Qwen3-32B (the Stage 3 teacher) instead of the native VEP model. BioReason-family roots failed the REPL competence pilot (0.03–0.07), and the VEP SFT models were trained on answer-only targets.
+  - Report: `python -m dnaharness.analysis.vep_harness results/vep_harness_*_trials.parquet --out results/report_vep_harness`.
+
+- **VEP Stage 6 setup: variant panels** (2026-11-23; `adapters/vep/panel.py`, task kind `vep_panel`, prompt `vep-panel-v1`).
+  - **Task.** Each BRCA1 held-out exon is shuffled and split into panels of 23–25 variants: 50 eval panels covering all 1,198 eval variants once, and 12 dev panels.
+    - Each variant has an id, its single-variant question (chr-level), raw windows, and (`native_raw`) handles. The answer is the set of ids judged pathogenic, scored strictly.
+    - The root never reads DNA. `evo2_score(variant_id)` resolves ids within the trial's own panel.
+  - **Arms**, Qwen3-32B root, identical panel budgets (96k tokens, 32 child calls, 16 turns, 3,400 s): `coding_repl`, `coding_repl_fm`, `rlm_fm` (raw panels), and `rlm_vep_child` (native_raw panels; the child is `bioreason-1.7b-vep-dna-te-v2`, called in its trained format).
+  - Panel tasks pin their own image, `sif/bio-sandbox.panel-v1.sif` (sha256 `e991c11c…`), so the running Stage 5 jobs keep theirs.
+  - Report: `python -m dnaharness.analysis.vep_panel results/vep_panel_*_trials.parquet --out results/report_vep_panel`. It gives per-variant balanced accuracy vs the host Evo2 rules and the native model answering one variant per call (direct and vote@10).
+
+## Running now (2026-11-23, 23:50)
+
+- **Stage 5 eval** (`configs/jobs/vep_harness_*.yaml`; 300-row harness subset per source, `wt` and `revert_ref`, 2 seeds, 4,800 trials per spec, 2 chunks each):
+  - `vep_harness_coding_qwen` (Qwen3-1.7B, `coding_repl` ± tool): chunk 0 done (2,400 trials, 0 exceptions; 62–82% valid answers; the tool is called in 6–8% of `coding_repl_fm` trials). Chunk 1 is running on ou_bcs_high.
+  - `vep_harness_rlm_qwen` (Qwen3-1.7B, `rlm` ± tool): both chunks running on pi_manoli. The first chunk-0 attempt landed on a B200 node, where vLLM cannot JIT FlashInfer (no `nvcc`); it was resubmitted without `mit_normal_gpu`.
+  - `vep_harness_coding_qwen32b` (Qwen3-32B, 2×A100): both chunks running on pi_manoli, about 4 trials/min each (≈10 h).
+  - Early, small n: Qwen3-32B calls the tool in 100% of `coding_repl_fm` trials; Qwen3-1.7B in about 10%.
+- **Stage 6 dev smoke: done** (`results/vep_panel_dev_trials.parquet`, 16 trials, 4 dev panels × 4 arms, 0 exceptions). Plumbing is clean; 4 panels is not a result.
+
+  | Arm | Valid | Mean F1 | Variant accuracy | `evo2_score` calls / panel | Child calls / panel (with DNA) | Median s |
+  |---|---|---|---|---|---|---|
+  | `coding_repl` | 1.00 | 0.34 | 0.21 | 0 | 0 | 297 |
+  | `coding_repl_fm` | 1.00 | 0.63 | 0.80 | 24.5 | 0 | 175 |
+  | `rlm_fm` | 1.00 | 0.60 | 0.76 | 24.0 | 0 | 187 |
+  | `rlm_vep_child` | 0.50 | 0.31 | 0.35 | 0 | 22.3 (22.3) | 346 |
+
+  - `coding_repl` without the tool lists every variant as pathogenic.
+  - `rlm_vep_child` had two invalid answers, both model behaviour:
+    - ids written as `v010` / `v014`;
+    - a budget-exhausted trial: the root collected all 24 child answers, then produced five consecutive 16k-token thinking-truncated calls. One child reply also did not stop (16,384 tokens of "pathogenic benign …"); the other child replies are short labels.
+  - Same budgets and decoding policy in every arm; nothing changed for the eval.
+- **Stage 6 eval** (`vep_panel_qwen32b` + `vep_panel_vep_child_qwen32b`, 50 panels, 2 seeds, 400 trials): 2 allocations, each pairing one chunk of both specs on 2×A100: 30285851 is running on pi_tpoggio, 30285852 is pending.
+  - The first attempt (30279380) failed at vLLM start: at `mem: 0.10` the native child had 2.9 GiB of KV cache, below the 3.5 GiB a 32k context needs.
+  - The panel specs, which have never run, now place the child at 0.14 and Qwen3-32B at 0.78.
+- Superseded and not run: the v1 blocked-encoder DNA eval sweeps (`vep_direct_dna`, `vep_direct_dna_s1`).
 
 ## Known limitations
 

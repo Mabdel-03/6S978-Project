@@ -22,7 +22,8 @@ import pandas as pd
 from dnaharness import config, tasks
 
 # Index fields copied into each trial row when a task family provides them (absent for KEGG / harness).
-EXTRA_INDEX_KEYS = ("task", "source", "dna_condition", "text_level", "geom_class", "sample_weight")
+EXTRA_INDEX_KEYS = ("task", "source", "dna_condition", "text_level", "geom_class", "sample_weight", "panel_id",
+                    "experiment", "n_variants")
 
 
 def _load_jsonl(p: Path) -> List[dict]:
@@ -53,7 +54,7 @@ def arm_label(agent_cfg: dict) -> str:
     if kw.get("label"):
         return kw["label"]
     if ip.endswith(":RlmAgent"):
-        return kw.get("arm", "rlm") + ("_tool" if kw.get("bioreason_tool") else "")
+        return kw.get("arm", "rlm") + ("_tool" if kw.get("bioreason_tool") else "") + ("_fm" if kw.get("evo2_tool") else "")
     if ip.endswith(":VoteAgent"):
         return f"vote@{kw.get('k', 5)}"
     if ip.endswith(":DirectAgent"):
@@ -190,6 +191,9 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
                                        "label", "donor_row_id", "donor_label", "type", "split")},
             # newer task families (VEP): only when present, so KEGG/harness parquets keep their columns
             **{k: idx[k] for k in EXTRA_INDEX_KEYS if k in idx},
+            # VEP Stage 5 evo2_score() calls: only when the gateway recorded them, so older parquets are unchanged
+            **({"fm_calls": usage["fm_calls"], "blocked_fm_calls": usage.get("blocked_fm_calls")}
+               if "fm_calls" in usage else {}),
         }
         kind = tasks.kind_of_index_row(idx)
         if kind == "vep":                                   # variant-effect task: strict binary scorer
@@ -201,6 +205,8 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
             if idx.get("donor_label"):
                 rec["follows_donor"] = rec["predicted_label"] == idx["donor_label"]
                 rec["follows_original"] = rec["predicted_label"] == rec["gold_label"]
+        elif kind == "vep_panel":                           # variant panel: strict id-list scorer (per-variant
+            rec.update(tasks.score("vep_panel", answer, idx))  # rows: analysis.vep_panel, from the index)
         elif idx.get("label") is not None:                  # KEGG task: bio-mirage metric
             from dnaharness.data.labels import score_answer
             s = score_answer(answer, idx["label"], _labels()) if answer else None

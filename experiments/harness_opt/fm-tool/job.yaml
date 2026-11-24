@@ -1,0 +1,14 @@
+# Dev smoke for the fm-tool cell (render with --chunk 0/20: ~8 indel + ~15 BRCA1 dev rows per condition).
+# Parents and *_fm arms side by side; reported runs are configs/jobs/vep_harness_*.yaml (purpose: eval).
+name: "harness_opt__fm-tool__coding_repl_fm__qwen3-1.7b"
+purpose: dev
+serve: {models: ["qwen3-1.7b"], policy: sampled, fm_scores: "${root}/evo2_vep_te/scores.parquet"}
+datasets: [vep-indel-dev/raw-wt-chr, vep-indel-dev/raw-revert_ref-chr, vep-brca1-dev/raw-wt-chr,
+           vep-brca1-dev/raw-revert_ref-chr]
+n_attempts: 1
+n_concurrent_trials: 28
+cells:
+  - {arm: coding_repl, model: qwen3-1.7b}
+  - {arm: coding_repl_fm, model: qwen3-1.7b}
+  - {arm: rlm, model: qwen3-1.7b}
+  - {arm: rlm_fm, model: qwen3-1.7b}

@@ -1,0 +1,17 @@
+# VEP Stage 6 panels (dev), native-child arm: Qwen3-32B root (never shown DNA) + depth-1 child
+# bioreason-1.7b-vep-dna-te-v2 reading each variant's handles natively (llm_query with the variant's two handles
+# and its single-variant question, the child's trained format). Same budgets as vep_panel_dev_qwen32b.
+name: vep_panel_dev_vep_child_qwen32b
+purpose: dev
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}  # child at 0.10 had 2.9 GiB KV < 3.5 GiB for 32k
+datasets: [vep-panel-brca1-dev/native_raw-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 16
+timeout_multiplier: 2.0
+cells:
+  - {arm: rlm_vep_child, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}

@@ -1,0 +1,14 @@
+# VEP Stage 5 (frozen grid): Qwen3-1.7B in the coding REPL harness, with and without the evo2_score() tool
+# (experiments/harness_opt/fm-tool). Raw DNA strings + seqtools in every arm; *_fm adds the zero-shot Evo2 score
+# of the trial's own pair (official TE-FP8 path). Pre-drawn 300-row harness subset per source (row_subset),
+# wt and revert_ref (the tool returns 0 there), chromosome-only text, 2 seeds.
+name: vep_harness_coding_qwen
+purpose: eval
+serve: {models: [qwen3-1.7b], policy: sampled, fm_scores: "${root}/evo2_vep_te/scores.parquet"}
+row_subset: harness
+datasets: [vep-indel/raw-wt-chr, vep-indel/raw-revert_ref-chr, vep-brca1/raw-wt-chr, vep-brca1/raw-revert_ref-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: coding_repl, model: qwen3-1.7b}
+  - {arm: coding_repl_fm, model: qwen3-1.7b}

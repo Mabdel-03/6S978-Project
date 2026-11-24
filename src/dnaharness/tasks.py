@@ -3,6 +3,8 @@
   kegg     KEGG variant -> disease, 37-label closed set (bio-mirage metric), manifest = paths.yaml `manifest`
   generic  non-biological harness pilot / train tasks (gold dict scored by collect.score_harness)
   vep      variant-effect prediction, benign | pathogenic (strict binary scorer), per-family manifest
+  vep_panel  K variants from one region; answer = ids judged pathogenic (strict id-list scorer); per-variant
+             rows live in the index (`variants`), analysis.vep_panel explodes trials into them
 
 The prompt text and the in-sandbox scorer live in dnaharness.runtime (baked into bio-sandbox.sif, which
 cannot import this module); this registry points at them and adds the host-only pieces: vocabulary,
@@ -48,6 +50,7 @@ TASKS = {
         manifest_cols=("row_id", "source", "gene", "chrom", "cluster", "pair_id", "seen_gene", "geom_class",
                        "role", "is_minority_label"),
         rename={"cluster": "text_group_id"}),
+    "vep_panel": TaskSpec(kind="vep_panel", prompt_version=prompts.prompt_version_for("vep_panel")),
 }
 
 
@@ -80,4 +83,11 @@ def score(kind: str, answer: Optional[str], idx: dict) -> dict:
         from dnaharness.data.labels import score_binary
         s = score_binary(answer, idx["gold"]["answer"])
         return {"predicted_label": s.predicted_label, "correct": s.correct, "mapped": s.mapped}
+    if kind == "vep_panel":
+        from dnaharness.runtime.scoring import score_panel
+        g = idx["gold"]
+        s = score_panel(answer, g["pathogenic"], g["ids"])
+        return {"panel_valid": s["valid"], "panel_predicted": None if s["predicted"] is None else ",".join(s["predicted"]),
+                "panel_f1": s["f1"], "panel_tp": s["tp"], "panel_fp": s["fp"], "panel_fn": s["fn"],
+                "panel_n_correct": s["n_correct"], "panel_n": s["n"], "correct": s["exact"], "mapped": s["valid"]}
     raise ValueError(f"score(): no host scorer registered for {kind!r}")

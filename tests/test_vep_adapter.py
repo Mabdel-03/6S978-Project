@@ -145,3 +145,41 @@ def test_tasks_isolated_and_well_formed(vep_built):
     for h, sha in json.loads((datasets / "vep-smoke" / "_meta" / "handles.json").read_text()).items():
         by_sha[sha].append(h)
     assert any(len(v) > 1 for v in by_sha.values())
+
+
+def test_panels_cover_eval_once_and_are_isolated(vep_built):
+    from dnaharness.adapters.vep import panel as P
+    _, man, datasets = vep_built
+    info = P.run("vep-panel-brca1", P.INTERFACES, ["wt", "revert_ref"])
+    assert info["panels"] == 50 and info["variants"] == 1198 and info["sizes"][0] >= 23 and info["sizes"][1] <= 25
+    meta = datasets / "vep-panel-brca1" / "_meta"
+    index = {json.loads(l)["task_name"]: json.loads(l) for l in (meta / "index.jsonl").read_text().splitlines()}
+    handles = json.loads((meta / "handles.json").read_text())
+    ev = man[(man.source == "brca1") & (man.role == "eval")]
+    label, exon = dict(zip(ev.row_id, ev.label)), dict(zip(ev.row_id, ev.experiment))
+    wt = [m for m in index.values() if m["dataset"] == "raw-wt-chr"]
+    rows = [v["row_id"] for m in wt for v in m["variants"].values()]
+    assert len(rows) == len(set(rows)) == 1198 and set(rows) == set(ev.row_id)
+    n = 0
+    for tdir in (datasets / "vep-panel-brca1").glob("*-*-*/vpn-*"):
+        m = index[tdir.name]
+        vm = m["variants"]
+        assert len({exon[v["row_id"]] for v in vm.values()}) == 1                     # one exon per panel
+        assert m["gold"]["pathogenic"] == [k for k in m["gold"]["ids"] if label[vm[k]["row_id"]] == "pathogenic"]
+        inputs = json.loads((tdir / "environment" / "inputs.json").read_text())
+        assert set(inputs) <= P.INPUT_KEYS and inputs["task_kind"] == "vep_panel"
+        assert [v["id"] for v in inputs["variants"]] == m["gold"]["ids"]
+        visible = (tdir / "instruction.md").read_text() + json.dumps(inputs) + (tdir / "task.toml").read_text()
+        assert not any(v["row_id"] in visible for v in vm.values())
+        assert not {"pathogenic\"", "benign\"", "Missense", "Nonsense", "Synonymous"} & {w for w in visible.split()}
+        for v in inputs["variants"]:
+            assert set(v) <= P.VARIANT_KEYS[m["interface"]]
+            if m["dna_condition"] == "revert_ref":
+                assert v["variant_sequence"] == v["reference_sequence"]
+            else:
+                assert v["variant_sequence"] != v["reference_sequence"]
+            for h in (v.get("dna_handles") or {}).values():
+                assert h in handles
+        assert sorted(p.name for p in (tdir / "tests").iterdir()) == ["gold.json", "score.py", "scoring.py", "test.sh"]
+        n += 1
+    assert n == 200

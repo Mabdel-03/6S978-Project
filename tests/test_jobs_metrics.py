@@ -55,9 +55,11 @@ def _assert_harbor_job(out):
 
 
 @pytest.mark.parametrize("spec", sorted(p.name for p in (config.CONFIG_DIR / "jobs").glob("*.yaml")))
-def test_job_specs_render_and_validate_with_harbor(spec, tmp_path):
+def test_job_specs_render_and_validate_with_harbor(spec, tmp_path, monkeypatch):
     # create empty dataset dirs so chunking / paths resolve
     s = yaml.safe_load((config.CONFIG_DIR / "jobs" / spec).read_text())
+    if s.get("row_subset"):     # the subset resolver reads the real VEP manifest; tested in test_fm_tool.py
+        monkeypatch.setattr(jobs, "_subset_task_names", lambda dpath, subset: ["vep-000000000000"])
     # audit.yaml (and other baseline specs) omit purpose so the access check is a no-op
     if spec == "audit.yaml":
         assert "purpose" not in s or s.get("purpose") is None
@@ -158,10 +160,12 @@ _CELL_SPECS = sorted(str(p.relative_to(config.CONFIG_DIR.parent)) for p in (conf
 
 
 @pytest.mark.parametrize("spec", _CELL_SPECS)
-def test_experiment_cell_specs_render(spec, tmp_path):
+def test_experiment_cell_specs_render(spec, tmp_path, monkeypatch):
     """Experiment cells (experiments/<kind>/<approach>/job.yaml) render and validate like the frozen grid."""
     path = config.CONFIG_DIR.parent / spec
     s = yaml.safe_load(path.read_text())
+    if s.get("row_subset"):
+        monkeypatch.setattr(jobs, "_subset_task_names", lambda dpath, subset: ["vep-000000000000"])
     assert "__" not in path.parent.name and s["name"].startswith(f"{path.parent.parent.name}__{path.parent.name}__")
     _ensure_dataset_dirs(s)
     out = jobs.render(str(path), jobs_dir=str(tmp_path))

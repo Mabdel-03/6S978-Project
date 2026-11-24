@@ -56,10 +56,11 @@ class _GatewayMixin:
     def _admin(self) -> dict:
         return {"X-Admin-Key": config.load_secrets()["gateway_admin_key"]}
 
-    async def _register(self, *, arm: str, subcalls: bool, tool: bool, episode_id: Optional[str]) -> str:
+    async def _register(self, *, arm: str, subcalls: bool, tool: bool, episode_id: Optional[str],
+                        fm: bool = False) -> str:
         token = uuid.uuid4().hex
         body = {"token": token, "model": self._served_model(), "arm": arm, "subcalls": subcalls,
-                "tool": tool, "episode_id": episode_id,
+                "tool": tool, "fm": fm, "episode_id": episode_id,
                 "max_generated_tokens": self.options.max_generated_tokens,
                 "max_child_calls": self.options.max_child_calls, "policy": self.options.policy}
         async with httpx.AsyncClient(timeout=30) as c:
@@ -109,6 +110,7 @@ class RlmOptions(_CommonOptions):
     agent_timeout_sec: int = Field(default=1700)
     root_sees_dna: Optional[bool] = Field(default=None, description="default: True when DNA handles are present")
     bioreason_tool: bool = Field(default=False)
+    evo2_tool: bool = Field(default=False, description="VEP Stage 5: evo2_score() tool (gateway /fm route, --fm-scores)")
     child_model: Optional[str] = Field(default=None, description="served name for depth-1 calls (default: same as root)")
     demos_file: Optional[str] = Field(default=None, description="host path of in-context demonstrations (Stage 3)")
     label: Optional[str] = Field(default=None, description="report label for analysis.collect (cell arm key); no effect on the run")
@@ -137,9 +139,9 @@ class RlmAgent(_GatewayMixin, BaseAgent):
         inputs = await self._read_inputs(environment)
         has_handles = "dna_handles" in inputs
         root_sees = has_handles if o.root_sees_dna is None else (o.root_sees_dna and has_handles)
-        token = await self._register(arm=o.arm if not o.bioreason_tool else f"{o.arm}+bioreason_tool",
-                                     subcalls=o.arm == "rlm", tool=o.bioreason_tool,
-                                     episode_id=await self._episode_id(environment))
+        arm = o.arm + ("+bioreason_tool" if o.bioreason_tool else "") + ("+evo2_tool" if o.evo2_tool else "")
+        token = await self._register(arm=arm, subcalls=o.arm == "rlm", tool=o.bioreason_tool,
+                                     episode_id=await self._episode_id(environment), fm=o.evo2_tool)
         cmd = ["python3", "-m", "dnah_runtime.run_rlm", "--inputs", "/task/inputs.json", "--arm", o.arm,
                "--model", self._served_model(), "--gateway", self._gw, "--token", token,
                "--max-iterations", str(o.max_iterations), "--max-timeout", str(o.agent_timeout_sec - 60),
@@ -148,6 +150,8 @@ class RlmAgent(_GatewayMixin, BaseAgent):
             cmd.append("--root-sees-dna")
         if o.bioreason_tool:
             cmd.append("--bioreason-tool")
+        if o.evo2_tool:
+            cmd.append("--evo2-tool")
         if o.child_model:
             cmd += ["--child-model", o.child_model]
         if o.demos_file:

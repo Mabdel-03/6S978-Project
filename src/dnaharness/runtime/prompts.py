@@ -14,7 +14,7 @@ PROMPT_VERSION = "v3"   # v2: fenced ```repl examples (v1 showed code unfenced; 
 
 # Prompt versions are scoped per task family (README: each family has its own frozen prompts). KEGG and the
 # generic harness tasks stay at PROMPT_VERSION; tests/test_prompts.py pins their text by hash.
-TASK_PROMPT_VERSIONS = {"kegg": PROMPT_VERSION, "generic": PROMPT_VERSION, "vep": "vep-v1"}
+TASK_PROMPT_VERSIONS = {"kegg": PROMPT_VERSION, "generic": PROMPT_VERSION, "vep": "vep-v1", "vep_panel": "vep-panel-v1"}
 
 
 def prompt_version_for(task: str) -> str:
@@ -50,16 +50,23 @@ GENERIC_ANSWER_RULE = 'answer["content"] must be exactly the final answer the ta
 VEP_LABELS = ("benign", "pathogenic")
 VEP_ANSWER_RULE = 'answer["content"] must be exactly one word, either benign or pathogenic, with no explanation.'
 
+# Variant panels (task_kind "vep_panel", prompt version vep-panel-v1; VEP Stage 6): K variants with ids v01..vK
+# from one region; the answer is the set judged pathogenic (runtime/scoring.score_panel: strict id list or "none").
+VEP_PANEL_ANSWER_RULE = ('answer["content"] must be the ids of the variants you judge pathogenic, separated by commas '
+                         '(for example "v03,v11"), or exactly none if you judge none of them pathogenic, with no explanation.')
+
 # NOTE: these strings go through str.format(custom_tools_section=...) inside rlms -> braces doubled.
 _TASK_KEGG = "The question describes a gene, its pathway context and (usually) a human DNA variant, and asks which disease the variant contributes to."
 _TASK_GENERIC = "The task statement says exactly what to compute and in which format to answer."
 _TASK_VEP = "The question describes a human DNA variant and its genomic context, and asks whether the variant is benign or pathogenic."
+_TASK_VEP_PANEL = "The question gives a panel of human DNA variants from one genomic region, each with an id, and asks which of them are pathogenic."
 
 # task -> (task line, answer rule, strategy phrase). KEGG/generic entries reproduce the v3 text exactly.
 _TASKS = {
     "kegg": (_TASK_KEGG, ANSWER_RULE, "reason about the gene, pathway and variant,"),
     "generic": (_TASK_GENERIC, GENERIC_ANSWER_RULE, "compute what is asked,"),
     "vep": (_TASK_VEP, VEP_ANSWER_RULE, "examine the variant and its sequence context,"),
+    "vep_panel": (_TASK_VEP_PANEL, VEP_PANEL_ANSWER_RULE, "examine every variant in the panel,"),
 }
 
 
@@ -119,6 +126,40 @@ _NATIVE_SUBCALL_TEXT = """The helper model reads DNA natively: when you put a ha
 _BIOREASON_TOOL = """- `bioreason_answer() -> str`: asks the model, in its trained question format (reference DNA, variant DNA, question), for its answer; returns that answer text. It takes no arguments.
 """
 
+# VEP Stage 5 foundation-model tool (arms coding_repl_fm / rlm_fm; part of vep-v1). Listed by rlms under
+# "Custom tools" exactly like the seqtools descriptions; the system prompt itself is unchanged, so the *_fm arms
+# differ from their parents only by this tool. Served by serving/evo2_score.py through the gateway.
+EVO2_TOOL_DESCRIPTION = (
+    "evo2_score() -> dict: scores this task's variant with the Evo2 DNA language model (zero-shot: no labels "
+    "were used). Takes no arguments; it always scores the reference/variant pair of this task. Keys: "
+    "'llr_local' = log P(variant) - log P(reference) in nats over the changed bases plus the next 100 bases; "
+    "'llr_window' = the same over the whole sequence window; '*_percentile' = percentage of a reference set of "
+    "other human variants of the same kind with a lower score. Negative scores mean Evo2 finds the variant "
+    "sequence less likely than the reference; the Evo2 authors report that more negative scores tend to "
+    "indicate damaging (pathogenic, loss-of-function) variants. Identical sequences score 0."
+)
+
+
+EVO2_PANEL_TOOL_DESCRIPTION = (
+    "evo2_score(variant_id: str) -> dict: scores one variant of this panel (e.g. evo2_score(\"v03\")) with the Evo2 "
+    "DNA language model (zero-shot: no labels were used). Keys: 'llr_local' = log P(variant) - log P(reference) in "
+    "nats over the changed bases plus the next 100 bases; 'llr_window' = the same over the whole sequence window; "
+    "'*_percentile' = percentage of a reference set of other human variants of the same kind with a lower score. "
+    "Negative scores mean Evo2 finds the variant sequence less likely than the reference; the Evo2 authors report "
+    "that more negative scores tend to indicate damaging (pathogenic, loss-of-function) variants. Identical "
+    "sequences score 0."
+)
+
+# Panels: the root never reads DNA (K variants x 2 windows would not fit one call). With a native-DNA helper
+# (rlm_vep_child), these replace _NATIVE_ROOT_TEXT / _NATIVE_SUBCALL_TEXT. The helper was trained on ONE variant in
+# the canonical format [ref][var] question, so the usage line shows that format.
+_PANEL_NATIVE_ROOT_TEXT = """
+DNA handles: each entry of `context["variants"]` has `dna_handles`, mapping "reference"/"variant" to handle strings such as "<DNA:0f3a...>". You cannot read the DNA behind a handle yourself: printing a handle only shows the handle text.
+"""
+
+_PANEL_NATIVE_SUBCALL_TEXT = """The helper model reads DNA natively and was trained on one variant at a time. To ask it about one variant `v` (an entry of `context["variants"]`), pass that variant's two handles followed by its question, exactly: `llm_query(v["dna_handles"]["reference"] + v["dna_handles"]["variant"] + v["question"])`. It replies with reasoning and a final line 'Answer: benign' or 'Answer: pathogenic'. One prompt may carry at most 4 handles.
+"""
+
 
 def _esc(x: str) -> str:
     return x.replace("{", "{{").replace("}", "}}")
@@ -126,6 +167,8 @@ def _esc(x: str) -> str:
 
 def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False, task: str = "kegg",
                   root_reads_dna: bool = True) -> str:
+    if task == "vep_panel":
+        return panel_system_prompt(subcalls=subcalls, native=native)
     """task='kegg' for the disease questions, 'generic' for pilot / SFT harness tasks, 'vep' for variant-effect
     prediction; any other value raises. root_reads_dna=False (root not shown the DNA, e.g. a text-only root
     over a native-DNA child) swaps the two native-handle paragraphs for the text-root variant; the default
@@ -141,6 +184,19 @@ def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False,
         s += _NATIVE_ROOT if root_reads_dna else _NATIVE_ROOT_TEXT
         if subcalls:
             s += _NATIVE_SUBCALL if root_reads_dna else _NATIVE_SUBCALL_TEXT
+    return s
+
+
+def panel_system_prompt(*, subcalls: bool, native: bool) -> str:
+    """vep-panel-v1: the shared REPL prompt with the panel task line / answer rule; native=True (handles in the
+    panel, native-DNA helper) adds the panel handle paragraphs. The root never reads DNA in a panel."""
+    task_line, rule, strategy = _task("vep_panel")
+    s = _HEAD.replace("{task_line}", task_line)
+    if subcalls:
+        s += _SUBCALLS
+    s += _TAIL.replace("__ANSWER_RULE__", _esc(rule)).replace("__STRATEGY__", strategy)
+    if native:
+        s += _PANEL_NATIVE_ROOT_TEXT + (_PANEL_NATIVE_SUBCALL_TEXT if subcalls else "")
     return s
 
 

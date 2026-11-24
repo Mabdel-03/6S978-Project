@@ -70,6 +70,39 @@ def _make_bioreason_tool(gateway: str, token: str, model: str, question: str, ha
     return bioreason_answer
 
 
+def _make_evo2_tool(gateway: str, token: str, panel: bool = False):
+    """VEP Stage 5/6 tool: the gateway's zero-shot Evo2 score of THIS trial's reference/variant pair (the gateway
+    picks the pair from the trial's registered task; nothing the model passes can change it). In a panel
+    (Stage 6) the model names one of the task's own variant ids; the gateway resolves it within the task."""
+    import urllib.error
+    import urllib.request
+
+    url = f"{gateway}/t/{token}/fm/v1/evo2_score"
+
+    def _post(body: dict) -> dict:
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:   # loopback gateway (NO_PROXY=127.0.0.1)
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read())["error"]["message"]
+            except Exception:
+                msg = f"HTTP {e.code}"
+            return {"error": msg}
+        except Exception as e:      # surfaced to the model as data, like rlms does for llm_query errors
+            return {"error": f"{type(e).__name__}: {e}"}
+
+    if panel:
+        def evo2_score(variant_id: str) -> dict:
+            return _post({"variant": str(variant_id)})
+    else:
+        def evo2_score() -> dict:
+            return _post({})
+    return evo2_score
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--inputs", default="/task/inputs.json")
@@ -82,6 +115,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-timeout", type=float, default=1500.0)
     ap.add_argument("--root-sees-dna", action="store_true")
     ap.add_argument("--bioreason-tool", action="store_true")
+    ap.add_argument("--evo2-tool", action="store_true", help="VEP Stage 5: evo2_score() via the gateway /fm route")
     ap.add_argument("--demos-file", default=None, help="in-context demonstrations appended to the system prompt")
     ap.add_argument("--out", default="/logs/agent")
     a = ap.parse_args(argv)
@@ -104,11 +138,13 @@ def main(argv=None) -> int:
         inputs = json.load(open(a.inputs))
         question = inputs["question"]
         handles = inputs.get("dna_handles")
-        task_kind = inputs.get("task_kind", "kegg")       # "generic" for pilot / SFT harness tasks; "vep"
+        task_kind = inputs.get("task_kind", "kegg")       # "generic" for pilot / SFT harness tasks; "vep"; "vep_panel"
         meta["task_kind"] = task_kind
         meta["prompt_version"] = prompts.prompt_version_for(task_kind)   # raises on an unknown task kind
-        has_raw = "reference_sequence" in inputs
-        native = handles is not None
+        panel = task_kind == "vep_panel"
+        variants = inputs.get("variants") or []
+        has_raw = "reference_sequence" in inputs or any("reference_sequence" in v for v in variants)
+        native = handles is not None or any("dna_handles" in v for v in variants)
 
         subcalls = a.arm == "rlm"
         if not subcalls:
@@ -124,6 +160,11 @@ def main(argv=None) -> int:
             tools["bioreason_answer"] = {
                 "tool": _make_bioreason_tool(a.gateway, a.token, a.model, question, handles),
                 "description": "bioreason_answer() -> str: the model's answer in its trained format"}
+        if a.evo2_tool:
+            tools["evo2_score"] = {"tool": _make_evo2_tool(a.gateway, a.token, panel=panel),
+                                   "description": prompts.EVO2_PANEL_TOOL_DESCRIPTION if panel
+                                   else prompts.EVO2_TOOL_DESCRIPTION}
+            meta["evo2_tool"] = True
 
         child = a.child_model or a.model
         # Pilot (2026-11-21): runaway 16k-token generations queued behind 24 concurrent trials took up to

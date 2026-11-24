@@ -153,3 +153,81 @@ def test_bioreason_tool_works_without_dna(server, tmp_path):
     assert rc == 0
     assert json.loads((out / "run_meta.json").read_text())["status"] == "ok"
     assert g.trials["tool"].n_calls["tool"] == 1
+
+
+def test_evo2_tool_scores_own_task_only(server, tmp_path):
+    """VEP Stage 5: evo2_score() reaches the gateway /fm route with the trial token; the gateway picks the pair."""
+    pd = pytest.importorskip("pandas")
+    from dnaharness.serving.evo2_score import ScoreTable
+    g, url, state = server
+    p = tmp_path / "scores.parquet"
+    pd.DataFrame([{"row_id": "t", "source": "indel", "role": "train_pool", "ref_sha": "x", "var_sha": "y",
+                   "llr_local": -1.0, "llr_window": -1.0},
+                  {"row_id": "e", "source": "indel", "role": "eval", "ref_sha": "a", "var_sha": "b",
+                   "llr_local": -7.25, "llr_window": -9.0}]).to_parquet(p, index=False)
+    p.with_suffix(".json").write_text(json.dumps({"mode": "official"}))
+    meta = tmp_path / "_meta"
+    meta.mkdir()
+    (meta / "index.jsonl").write_text(json.dumps({"task_name": "vep-e", "task": "vep", "source": "indel",
+                                                  "dna_shas": ["a", "b"]}))
+    g.scores = ScoreTable(p, [str(meta)])
+    state["script"], state["root_turn"] = [
+        "```repl\nprint('EVO2', evo2_score())\nanswer['content'] = 'pathogenic'\nanswer['ready'] = True\n```"], 0
+    g.register({"token": "fm", "model": "m", "arm": "coding_repl+evo2_tool", "subcalls": False, "fm": True,
+                "episode_id": "vep-e", "max_generated_tokens": 10**6})
+    (tmp_path / "inputs.json").write_text(json.dumps({"question": "A variant on chromosome 1. Benign or pathogenic?",
+                                                      "task_kind": "vep", "reference_sequence": "ACGT",
+                                                      "variant_sequence": "AGGT"}))
+    out = tmp_path / "out-fm"
+    rc = run_rlm.main(["--inputs", str(tmp_path / "inputs.json"), "--arm", "coding_repl", "--model", "m",
+                       "--gateway", url, "--token", "fm", "--evo2-tool", "--max-iterations", "3", "--out", str(out)])
+    assert rc == 0
+    meta_out = json.loads((out / "run_meta.json").read_text())
+    assert meta_out["status"] == "ok" and meta_out["evo2_tool"] is True
+    assert (out / "answer.txt").read_text() == "pathogenic"
+    assert g.trials["fm"].fm_calls == 1
+    log = [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    fm = [x for x in log if x["route"] == "fm"]
+    assert len(fm) == 1 and fm[0]["fm_result"]["llr_local"] == -7.25
+    # the tool output reached the REPL (rlms logs the cell stdout)
+    assert "-7.25" in "".join(p.read_text() for p in out.glob("*.jsonl"))
+
+
+def test_panel_evo2_tool_takes_a_variant_id(server, tmp_path):
+    """VEP Stage 6: in a panel, evo2_score(variant_id) resolves the id within the trial's own panel."""
+    pd = pytest.importorskip("pandas")
+    from dnaharness.serving.evo2_score import ScoreTable
+    g, url, state = server
+    p = tmp_path / "scores.parquet"
+    pd.DataFrame([{"row_id": "t", "source": "brca1", "role": "train_pool", "ref_sha": "x", "var_sha": "y",
+                   "llr_local": -1.0, "llr_window": -1.0},
+                  {"row_id": "e", "source": "brca1", "role": "eval", "ref_sha": "a", "var_sha": "b",
+                   "llr_local": -4.5, "llr_window": -6.0}]).to_parquet(p, index=False)
+    p.with_suffix(".json").write_text(json.dumps({"mode": "official"}))
+    meta = tmp_path / "_meta"
+    meta.mkdir()
+    (meta / "index.jsonl").write_text(json.dumps({"task_name": "vpn-e", "task": "vep_panel", "source": "brca1",
+                                                  "variants": {"v01": {"dna_shas": ["a", "a"]},
+                                                               "v02": {"dna_shas": ["a", "b"]}}}))
+    g.scores = ScoreTable(p, [str(meta)])
+    state["script"], state["root_turn"] = [
+        "```repl\nprint('EVO2', evo2_score('v02'), evo2_score('v09'))\nanswer['content'] = 'v02'\n"
+        "answer['ready'] = True\n```"], 0
+    g.register({"token": "pfm", "model": "m", "arm": "coding_repl+evo2_tool", "subcalls": False, "fm": True,
+                "episode_id": "vpn-e", "max_generated_tokens": 10**6})
+    variants = [{"id": f"v0{i}", "question": "A variant on chromosome 17. Is this variant benign or pathogenic?",
+                 "reference_sequence": "ACGT", "variant_sequence": "AGGT"} for i in (1, 2)]
+    (tmp_path / "inputs.json").write_text(json.dumps({"question": "A panel of 2 variants ...", "task_kind": "vep_panel",
+                                                      "variants": variants}))
+    out = tmp_path / "out-pfm"
+    rc = run_rlm.main(["--inputs", str(tmp_path / "inputs.json"), "--arm", "coding_repl", "--model", "m",
+                       "--gateway", url, "--token", "pfm", "--evo2-tool", "--max-iterations", "3", "--out", str(out)])
+    assert rc == 0
+    meta_out = json.loads((out / "run_meta.json").read_text())
+    assert meta_out["status"] == "ok" and meta_out["prompt_version"] == "vep-panel-v1"
+    assert (out / "answer.txt").read_text() == "v02"
+    log = [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines() if '"route": "fm"' in x]
+    assert [x["status"] for x in log] == [200, 404] and log[0]["fm_result"]["llr_local"] == -4.5
+    assert log[0]["fm_variant"] == "v02"
+    logs = "".join(q.read_text() for q in out.glob("*.jsonl"))
+    assert "-4.5" in logs and "unknown variant id" in logs

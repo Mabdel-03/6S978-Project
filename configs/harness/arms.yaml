@@ -32,6 +32,19 @@ arms:
     # root this differs from `rlm` only in that the root itself no longer sees the DNA.
     import_path: dnaharness.harbor_ext.agents:RlmAgent
     kwargs: {arm: rlm, child_model: bioreason-1.7b, root_sees_dna: false, label: rlm_bio_child}
+  coding_repl_fm:                 # VEP Stage 5 (experiments/harness_opt/fm-tool): coding_repl + the evo2_score()
+    # tool (zero-shot Evo2-1B score of the trial's own variant, official TE-FP8 path, via the gateway /fm route;
+    # the job's serve block must set fm_scores). Everything else is coding_repl.
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: coding_repl, evo2_tool: true, label: coding_repl_fm}
+  rlm_fm:                         # VEP Stage 5: rlm + the same evo2_score() tool
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: rlm, evo2_tool: true, label: rlm_fm}
+  rlm_vep_child:                  # VEP Stage 6 panels: the rlm arm with the depth-1 child fixed to the native VEP
+    # SFT model (bioreason-1.7b-vep-dna-te-v2, official TE-FP8 Evo2 rows) and the root never shown DNA. Use with
+    # native_raw panel datasets (handles per variant); the job must serve the child model too.
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: rlm, child_model: bioreason-1.7b-vep-dna-te-v2, root_sees_dna: false, label: rlm_vep_child}
   mini_swe:                       # off-the-shelf Harbor built-in agent (runs inside the sandbox); the
     # subclass only resolves the gateway endpoint at run time (per-allocation ports, resume)
     name: mini-swe-agent

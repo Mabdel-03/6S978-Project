@@ -5,6 +5,8 @@
   GET  /t/{token}/{route}/v1/models, /v1/models, /health
   POST /admin/trials            register a trial token (host-side agents; X-Admin-Key)
   GET  /admin/trials/{key}      usage summary for a trial (token or "session:<id>")
+  POST /t/{token}/fm/v1/evo2_score   VEP Stage 5 tool: zero-shot Evo2 score of the trial's OWN task
+                                (serving/evo2_score.py; trials registered with fm=true; needs --fm-scores)
 
 Responsibilities
   * one decoding policy for every arm (temperature/top_p/top_k/max_tokens/seed are overwritten)
@@ -45,12 +47,15 @@ class TrialState:
     arm: str
     subcalls: bool = False
     tool: bool = False
+    fm: bool = False                             # may call the Evo2 score tool (/fm route)
     max_generated_tokens: int = 48000
     max_child_calls: int = 8
     episode_id: Optional[str] = None
     policy: Optional[str] = None                 # override the job-wide policy (e.g. greedy repro)
     n_calls: Dict[str, int] = field(default_factory=lambda: {r: 0 for r in ROUTES})
     blocked_child_calls: int = 0
+    fm_calls: int = 0
+    blocked_fm_calls: int = 0
     prompt_tokens: int = 0
     dna_positions: int = 0
     completion_tokens: int = 0
@@ -68,11 +73,16 @@ class Gateway:
     max_model_len: int = int(os.environ.get("DNAH_MAX_MODEL_LEN", "32768"))
 
     def __init__(self, models: List[str], policy: str, meta_dirs: List[str], log_dir: str,
-                 log_messages: bool = False, session_defaults: Optional[dict] = None):
+                 log_messages: bool = False, session_defaults: Optional[dict] = None,
+                 fm_scores: Optional[str] = None):
         self.secrets = config.load_secrets()
         self.policy_name = policy
         self.policies = config.models()["decoding"]
         self.handle_map = N.load_handle_map(meta_dirs)
+        self.scores = None
+        if fm_scores:
+            from dnaharness.serving.evo2_score import ScoreTable
+            self.scores = ScoreTable(Path(fm_scores), meta_dirs)
         self.trials: Dict[str, TrialState] = {}
         self.session_defaults = session_defaults or {"arm": "mini_swe"}
         self.log_messages = log_messages
@@ -96,6 +106,7 @@ class Gateway:
     def register(self, body: dict) -> TrialState:
         st = TrialState(key=body["token"], model=body["model"], arm=body["arm"],
                         subcalls=bool(body.get("subcalls", False)), tool=bool(body.get("tool", False)),
+                        fm=bool(body.get("fm", False)),
                         max_generated_tokens=int(body.get("max_generated_tokens", 48000)),
                         max_child_calls=int(body.get("max_child_calls", 8)),
                         episode_id=body.get("episode_id"), policy=body.get("policy"))
@@ -209,6 +220,32 @@ class Gateway:
         }
 
 
+    async def fm_score(self, st: TrialState, body: Optional[dict] = None) -> dict:
+        """The Evo2 score of the trial's own task (its registered episode id); never another task's. In a panel
+        task, body["variant"] names one of that task's own variant ids."""
+        from dnaharness.serving.evo2_score import ScoreError
+        rec = {"ts": time.time(), "trial": st.key, "arm": st.arm, "model": st.model, "route": "fm",
+               "call_idx": st.next_call, "episode_id": st.episode_id}
+        st.next_call += 1
+        if not st.fm:
+            st.blocked_fm_calls += 1
+            await self.log({**rec, "status": 403})
+            raise GatewayError(403, "the Evo2 score tool is not enabled for this trial")
+        scores = getattr(self, "scores", None)
+        if scores is None:
+            await self.log({**rec, "status": 503})
+            raise GatewayError(503, "the Evo2 score tool is not configured on this gateway")
+        try:
+            out = scores.score(st.episode_id, (body or {}).get("variant"))
+        except ScoreError as e:
+            st.errors += 1
+            await self.log({**rec, "status": e.status, "error": e.msg})
+            raise GatewayError(e.status, e.msg)
+        st.fm_calls += 1
+        await self.log({**rec, "status": 200, "fm_result": out, "fm_variant": (body or {}).get("variant")})
+        return out
+
+
 class GatewayError(Exception):
     def __init__(self, status: int, msg: str):
         super().__init__(msg)
@@ -228,7 +265,8 @@ def create_app(gw: "Gateway"):
     @app.get("/health")
     async def health():
         return {"ok": True, "models": list(gw.backends), "policy": gw.policy_name,
-                "trials": len(gw.trials), "handles": len(gw.handle_map)}
+                "trials": len(gw.trials), "handles": len(gw.handle_map),
+                "fm_tasks": (len(gw.scores.tasks) + len(gw.scores.panels)) if getattr(gw, "scores", None) else 0}
 
     @app.post("/admin/trials")
     async def register(request: Request, x_admin_key: Optional[str] = Header(None)):
@@ -275,6 +313,20 @@ def create_app(gw: "Gateway"):
         except GatewayError as e:
             return err(e)
 
+    @app.post("/t/{token}/fm/v1/evo2_score")
+    async def evo2_score(token: str, request: Request):
+        st = gw.trials.get(token)
+        if st is None:
+            return err(GatewayError(401, "unregistered trial token"))
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        try:
+            return await gw.fm_score(st, body if isinstance(body, dict) else {})
+        except GatewayError as e:
+            return err(e)
+
     @app.post("/v1/chat/completions")
     async def chat_session(request: Request, x_session_id: Optional[str] = Header(None)):
         if not x_session_id:
@@ -297,12 +349,14 @@ def main(argv=None) -> None:
     ap.add_argument("--log-dir", required=True)
     ap.add_argument("--log-messages", action="store_true", help="store request messages (teacher/SFT jobs)")
     ap.add_argument("--session-max-generated-tokens", type=int, default=48000)
+    ap.add_argument("--fm-scores", default=None, help="Evo2 score table (serving/evo2_score.py) for the /fm route")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=int(config.paths()["gateway_port"]))
     a = ap.parse_args(argv)
     import uvicorn
     gw = Gateway(a.models, a.policy, a.meta_dirs, a.log_dir, a.log_messages,
-                 session_defaults={"arm": "mini_swe", "max_generated_tokens": a.session_max_generated_tokens})
+                 session_defaults={"arm": "mini_swe", "max_generated_tokens": a.session_max_generated_tokens},
+                 fm_scores=a.fm_scores)
     uvicorn.run(create_app(gw), host=a.host, port=a.port, log_level="warning")
 
 

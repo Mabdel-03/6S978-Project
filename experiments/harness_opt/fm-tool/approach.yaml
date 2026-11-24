@@ -1,0 +1,20 @@
+# VEP Stage 5: a foundation-model tool in the REPL harness. The coding_repl / rlm arms gain evo2_score(), the
+# zero-shot Evo2-1B log-likelihood ratio of the trial's own reference -> variant pair (official TE-FP8 path;
+# serving/evo2_score.py; gateway /fm route; the gateway picks the pair from the trial's task, so the sandbox
+# cannot score anything else). Label-free, so the arms are labelled *_fm rather than folded into seqtools.
+# Question: can a text-only LLM agent turn a DNA foundation model's signal into answers as well as
+#   (a) a plain threshold on the same score (host: label-free median rule / train_pool-tuned threshold) and
+#   (b) the native-DNA SFT model (Stage 4, vep-dna-te-v2: indel balanced accuracy 0.87-0.89; BRCA1 0.60-0.65)?
+# Roots: qwen3-1.7b (Exp A harness competence) and qwen3-32b (the Stage 3 teacher). BioReason-family roots are
+# not run: base BioReason fails the REPL competence pilot (0.03-0.07) and the VEP SFT models were trained on
+# answer-only targets.
+# Eval: configs/jobs/vep_harness_{coding,rlm}_qwen.yaml, vep_harness_coding_qwen32b.yaml (parents + *_fm arms,
+# same tasks, 2 seeds): raw interface, chr text, wt and revert_ref, on the pre-drawn 300-row harness subset per
+# source (row_subset: harness; manifest sample_weight for weighted estimates). job.yaml here is the dev smoke.
+owner: "Mabdel-03"
+kind: harness_opt
+parent_model: qwen3-1.7b
+parent_arm: coding_repl
+claim:
+  task_accuracy: "coding_repl_fm beats coding_repl on vep-indel / vep-brca1 raw-wt-chr and reaches the host threshold rule on the same Evo2 score (indel balanced accuracy 0.80-0.86, BRCA1 0.65-0.73 on the subset)."
+  dna_use: "The fm gain is variant-specific: under revert_ref the tool returns 0 and accuracy must fall to the parent arm's level; report tool-call rates and the agreement of answers with the score's sign / percentile."
