@@ -44,3 +44,11 @@ def normalize(text: str) -> str:
 
 def canonical_gold(gold: str) -> str:
     return _dna_metrics().canonical_gold(gold)
+
+
+def score_binary(answer_text: Optional[str], gold: str) -> Score:
+    """Strict binary scoring (variant-effect task): see dnaharness.runtime.scoring.score_binary."""
+    from dnaharness.runtime.scoring import score_binary as _sb
+    s = _sb(answer_text, gold)
+    return Score(predicted_label=s["predicted_label"], correct=bool(s["correct"]), mapped=bool(s["mapped"]),
+                 segment=s["segment"])

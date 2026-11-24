@@ -31,6 +31,7 @@ def main(argv=None) -> None:
     ap.add_argument("--adapter", required=True)
     ap.add_argument("--name", required=True)
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--evo2-cache", default=None, help="registry `evo2_cache` for this model (paths.yaml key or abs path)")
     a = ap.parse_args(argv)
 
     import torch
@@ -48,7 +49,11 @@ def main(argv=None) -> None:
     for f in CARRY:
         src = base_dir / f
         if src.exists():
+            (out / f).unlink(missing_ok=True)       # re-runs: copies of HF-cache files keep their read-only mode
             shutil.copy2(src.resolve(), out / f)
+    if (Path(a.adapter) / "dna_projection.pt").exists():     # sft.train_native --train-projection
+        (out / "dna_projection.pt").unlink(missing_ok=True)    # the base copy can be read-only (copy2 keeps mode)
+        shutil.copy2(Path(a.adapter) / "dna_projection.pt", out / "dna_projection.pt")
     base_cfg = json.loads((base_dir / "config.json").read_text())
     cfg = json.loads((out / "config.json").read_text())
     for k in ("rope_theta", "rope_parameters", "rope_scaling"):
@@ -61,6 +66,8 @@ def main(argv=None) -> None:
     entry = {k: v for k, v in base_entry.items() if k in ("native_dna", "template", "dna_projection", "dna_pad_id")}
     entry.update({"repo": f"local:{a.adapter}", "revision": adapter_hash, "base": a.base, "port": a.port,
                   "vllm_port_key": "extra"})
+    if a.evo2_cache:
+        entry["evo2_cache"] = a.evo2_cache
     reg_p = config.path("ckpts") / "registry.yaml"
     reg = yaml.safe_load(reg_p.read_text()) if reg_p.exists() else {"models": {}}
     reg["models"][a.name] = entry

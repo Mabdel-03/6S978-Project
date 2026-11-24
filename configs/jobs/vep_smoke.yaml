@@ -1,0 +1,14 @@
+# VEP family plumbing smoke (task_kind vep, prompts vep-v1): 10 dev rows (5 indel + 5 BRCA1), raw interface.
+# Expect oracle correct=1, nop valid_output=0, Qwen direct valid answers scored by the strict binary scorer.
+# Direct agents run on the host, so this needs no bio-sandbox.sif rebuild.
+name: vep_smoke
+purpose: plumbing
+serve: {models: [qwen3-1.7b], policy: sampled}
+dataset_root: vep-smoke
+datasets: [raw-wt-chr, raw-no_dna-geom]
+n_attempts: 1
+n_concurrent_trials: 8
+cells:
+  - {arm: oracle}
+  - {arm: nop}
+  - {arm: direct, model: qwen3-1.7b}

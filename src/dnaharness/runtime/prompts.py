@@ -12,6 +12,16 @@ PROMPT_VERSION = "v3"   # v2: fenced ```repl examples (v1 showed code unfenced; 
                         # v3: closed label list in every non-canonical KEGG prompt (dev: only 20-25% of Qwen's
                         #     free-text answers mapped to a label). BioReason's canonical prompt is unchanged.
 
+# Prompt versions are scoped per task family (README: each family has its own frozen prompts). KEGG and the
+# generic harness tasks stay at PROMPT_VERSION; tests/test_prompts.py pins their text by hash.
+TASK_PROMPT_VERSIONS = {"kegg": PROMPT_VERSION, "generic": PROMPT_VERSION, "vep": "vep-v1"}
+
+
+def prompt_version_for(task: str) -> str:
+    if task not in TASK_PROMPT_VERSIONS:
+        raise ValueError(f"unknown task_kind {task!r}; known: {sorted(TASK_PROMPT_VERSIONS)}")
+    return TASK_PROMPT_VERSIONS[task]
+
 # The closed answer set of the KEGG task (bio-mirage metrics/dna.py vocabulary; identical for every task, so
 # it reveals nothing about any one gold label). tests/test_prompts.py checks it against the dataset.
 KEGG_LABELS = (
@@ -35,9 +45,28 @@ ANSWER_RULE = (
 
 GENERIC_ANSWER_RULE = 'answer["content"] must be exactly the final answer the task asks for, in the requested format, with no explanation.'
 
+# Variant-effect prediction (task_kind "vep", prompt version vep-v1): closed binary answer, scored strictly
+# (runtime/scoring.score_binary: the final answer must be exactly one of these words).
+VEP_LABELS = ("benign", "pathogenic")
+VEP_ANSWER_RULE = 'answer["content"] must be exactly one word, either benign or pathogenic, with no explanation.'
+
 # NOTE: these strings go through str.format(custom_tools_section=...) inside rlms -> braces doubled.
 _TASK_KEGG = "The question describes a gene, its pathway context and (usually) a human DNA variant, and asks which disease the variant contributes to."
 _TASK_GENERIC = "The task statement says exactly what to compute and in which format to answer."
+_TASK_VEP = "The question describes a human DNA variant and its genomic context, and asks whether the variant is benign or pathogenic."
+
+# task -> (task line, answer rule, strategy phrase). KEGG/generic entries reproduce the v3 text exactly.
+_TASKS = {
+    "kegg": (_TASK_KEGG, ANSWER_RULE, "reason about the gene, pathway and variant,"),
+    "generic": (_TASK_GENERIC, GENERIC_ANSWER_RULE, "compute what is asked,"),
+    "vep": (_TASK_VEP, VEP_ANSWER_RULE, "examine the variant and its sequence context,"),
+}
+
+
+def _task(task: str):
+    if task not in _TASKS:
+        raise ValueError(f"unknown task_kind {task!r}; known: {sorted(_TASKS)}")
+    return _TASKS[task]
 _HEAD = """You are answering a question by working in a persistent Python REPL. {task_line} You will be queried turn by turn until you submit an answer.
 
 Write Python code inside a fenced block that starts with ```repl and ends with ```. Code outside such a block is NOT executed. The REPL persists across turns. Only print(...) output is shown back to you (long outputs are truncated), so wrap inspections in print(...). For example:
@@ -97,17 +126,17 @@ def _esc(x: str) -> str:
 
 def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False, task: str = "kegg",
                   root_reads_dna: bool = True) -> str:
-    """task='kegg' for the disease questions, 'generic' for pilot / SFT harness tasks.
-    root_reads_dna=False (root not shown the DNA, e.g. a text-only root over a native-DNA child) swaps the
-    two native-handle paragraphs for the text-root variant; the default leaves every v3 prompt unchanged."""
-    kegg = task == "kegg"
-    s = _HEAD.replace("{task_line}", _TASK_KEGG if kegg else _TASK_GENERIC)
+    """task='kegg' for the disease questions, 'generic' for pilot / SFT harness tasks, 'vep' for variant-effect
+    prediction; any other value raises. root_reads_dna=False (root not shown the DNA, e.g. a text-only root
+    over a native-DNA child) swaps the two native-handle paragraphs for the text-root variant; the default
+    leaves every v3 prompt unchanged."""
+    task_line, rule, strategy = _task(task)
+    s = _HEAD.replace("{task_line}", task_line)
     if subcalls:
         s += _SUBCALLS
     if bioreason_tool:
         s += _BIOREASON_TOOL
-    s += (_TAIL.replace("__ANSWER_RULE__", _esc(ANSWER_RULE if kegg else GENERIC_ANSWER_RULE))
-               .replace("__STRATEGY__", "reason about the gene, pathway and variant," if kegg else "compute what is asked,"))
+    s += _TAIL.replace("__ANSWER_RULE__", _esc(rule)).replace("__STRATEGY__", strategy)
     if native:
         s += _NATIVE_ROOT if root_reads_dna else _NATIVE_ROOT_TEXT
         if subcalls:
@@ -128,14 +157,24 @@ def root_prompt(question: str, handles: Optional[Dict[str, str]], root_sees_dna:
 
 DIRECT_FORMAT = "Think it through, then end your response with a final line of the form 'Answer: <disease name>'."
 LABEL_MENU = "Choose your answer from these disease names (copy one verbatim): " + LABEL_LIST + "."
+VEP_DIRECT_FORMAT = "Think it through, then end your response with a final line that is exactly 'Answer: benign' or 'Answer: pathogenic'."
+_DIRECT_TAIL = {"kegg": f"{LABEL_MENU}\n\n{DIRECT_FORMAT}", "vep": VEP_DIRECT_FORMAT}
+_HARNESS_ENDING = {"kegg": "'Answer: <disease name>'", "vep": "'Answer: benign' or 'Answer: pathogenic'"}
 
 
-def direct_raw_prompt(question: str, ref: Optional[str], var: Optional[str]) -> str:
+def _direct_task(task: str, table: dict) -> str:
+    if task not in table:
+        raise ValueError(f"no direct prompt for task_kind {task!r}; known: {sorted(table)}")
+    return table[task]
+
+
+def direct_raw_prompt(question: str, ref: Optional[str], var: Optional[str], task: str = "kegg") -> str:
     """Exp A direct arm (raw strings inline). Same text for Qwen and BioReason."""
+    tail = _direct_task(task, _DIRECT_TAIL)
     if ref is None:
-        return f"{question.strip()}\n\n{LABEL_MENU}\n\n{DIRECT_FORMAT}"
+        return f"{question.strip()}\n\n{tail}"
     return (f"Reference DNA sequence:\n{ref}\n\nVariant DNA sequence:\n{var}\n\n"
-            f"{question.strip()}\n\n{LABEL_MENU}\n\n{DIRECT_FORMAT}")
+            f"{question.strip()}\n\n{tail}")
 
 
 def canonical_native_prompt(question: str, handles: Optional[Dict[str, str]]) -> str:
@@ -146,9 +185,11 @@ def canonical_native_prompt(question: str, handles: Optional[Dict[str, str]]) ->
     return f"{handles['reference']}{handles['variant']}{question.strip()}"
 
 
-def direct_harness_messages(question: str, handles: Optional[Dict[str, str]], native: bool) -> list:
+def direct_harness_messages(question: str, handles: Optional[Dict[str, str]], native: bool,
+                            task: str = "kegg") -> list:
     """Exp B control: ONE call carrying the harness system prompt + handles (no REPL loop)."""
-    sys_p = system_prompt(subcalls=False, native=native).format(custom_tools_section="")
+    ending = _direct_task(task, _HARNESS_ENDING)
+    sys_p = system_prompt(subcalls=False, native=native, task=task).format(custom_tools_section="")
     user = (f"Answer the following: {root_prompt(question, handles, True)}\n\n"
-            "There is no REPL for this question: reply directly, ending with 'Answer: <disease name>'.")
+            f"There is no REPL for this question: reply directly, ending with {ending}.")
     return [{"role": "system", "content": sys_p}, {"role": "user", "content": user}]

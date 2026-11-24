@@ -52,3 +52,35 @@ def score(answer_text: Optional[str], gold: str, labels) -> dict:
     correct = pred is not None and normalize_label_text(pred) == canonical_gold(gold)
     return {"predicted_label": pred, "correct": bool(correct), "mapped": pred is not None,
             "segment": seg}
+
+
+# ------------------------------------------------------------------ strict binary scoring (task_kind "vep")
+# The KEGG matcher above takes the LONGEST contained label and falls back to the whole generation, which is
+# unsafe for a binary vocabulary ("not pathogenic" / "likely pathogenic" would map to "pathogenic", and any
+# mention in the reasoning would count). Here the final answer must be exactly one of the two words.
+
+BINARY_LABELS = ("benign", "pathogenic")
+
+
+def extract_binary_label(answer_text):
+    """(label or None, segment). Segment = text after the last 'Answer:' (whole text if absent), first
+    non-empty line, stripped of markdown/quotes/trailing punctuation, lower-cased. Exact match only."""
+    seg = answer_text or ""
+    if "<|im_start|>assistant" in seg:
+        seg = seg.rsplit("<|im_start|>assistant", 1)[-1]
+    if "Answer:" in seg:
+        seg = seg.rsplit("Answer:", 1)[-1]
+    if "<|im_end|>" in seg:
+        seg = seg.split("<|im_end|>", 1)[0]
+    lines = [l for l in seg.strip().splitlines() if l.strip()]
+    seg = lines[0] if lines else ""
+    norm = re.sub(r"^[\s*_`'\"\[\(]+|[\s*_`'\"\]\).!:;,]+$", "", seg).strip().lower()
+    return (norm if norm in BINARY_LABELS else None), seg.strip()
+
+
+def score_binary(answer_text, gold: str) -> dict:
+    pred, seg = extract_binary_label(answer_text)
+    g = (gold or "").strip().lower()
+    if g not in BINARY_LABELS:
+        raise ValueError(f"binary gold must be one of {BINARY_LABELS}, got {gold!r}")
+    return {"predicted_label": pred, "correct": pred == g, "mapped": pred is not None, "segment": seg}

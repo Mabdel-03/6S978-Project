@@ -1,0 +1,11 @@
+# VEP Stage 4 (frozen grid): the KEGG-trained BioReason checkpoint, zero-shot on VEP (never trained on it; its
+# DNA projection is effectively random) -- a reference point, not a BioReason skill. 1 seed.
+name: vep_direct_kegg
+purpose: eval
+serve: {models: [bioreason-1.7b], policy: sampled}
+datasets: [vep-indel/native-wt-chr, vep-indel/native-revert_ref-chr, vep-brca1/native-wt-chr,
+           vep-brca1/native-revert_ref-chr]
+n_attempts: 1
+n_concurrent_trials: 28
+cells:
+  - {arm: direct, model: bioreason-1.7b}

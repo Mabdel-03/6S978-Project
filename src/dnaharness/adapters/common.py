@@ -36,6 +36,11 @@ def seq_sha(seq: str) -> str:
     return hashlib.sha256(seq.encode()).hexdigest()
 
 
+def make_handle(key: str, episode_id: str, role: str, sha: str) -> str:
+    """Unguessable, self-identifying DNA handle: the gateway maps it to sha via _meta/handles.json."""
+    return f"<DNA:{hmac_hex(key, f'{episode_id}|{role}|{sha}', 16)}>"
+
+
 def toml_str(s: str) -> str:
     return json.dumps(s)  # JSON string literals are valid TOML basic strings
 

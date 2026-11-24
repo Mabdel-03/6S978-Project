@@ -187,15 +187,16 @@ class DirectAgent(_GatewayMixin, BaseAgent):
     def _messages(self, inputs: dict, variant: str) -> list:
         q = inputs["question"]
         handles = inputs.get("dna_handles")
+        task = inputs.get("task_kind", "kegg")             # KEGG inputs predate task_kind
         if variant == "auto":
             variant = "canonical" if handles else "raw"
         if variant == "canonical":
             return [{"role": "user", "content": prompts.canonical_native_prompt(q, handles)}]
         if variant == "raw":
             return [{"role": "user", "content": prompts.direct_raw_prompt(
-                q, inputs.get("reference_sequence"), inputs.get("variant_sequence"))}]
+                q, inputs.get("reference_sequence"), inputs.get("variant_sequence"), task=task)}]
         if variant == "harness":
-            return prompts.direct_harness_messages(q, handles, native=handles is not None)
+            return prompts.direct_harness_messages(q, handles, native=handles is not None, task=task)
         raise ValueError(variant)
 
     async def _call(self, messages: list) -> dict:
@@ -230,17 +231,27 @@ class VoteAgent(DirectAgent):
     def name() -> str:
         return "dnah-vote"
 
-    async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
-        from dnaharness.data.kegg import label_vocabulary
-        from dnaharness.data.labels import score_answer
+    @staticmethod
+    def _mapper(task: str):
+        """answer text -> mapped label (or None) for the task's closed vocabulary."""
+        if task == "vep":
+            from dnaharness.runtime.scoring import extract_binary_label
+            return lambda text: extract_binary_label(text)[0]
+        if task == "kegg":
+            from dnaharness.data.kegg import label_vocabulary
+            from dnaharness.data.labels import score_answer
+            labels = label_vocabulary()
+            return lambda text: score_answer(text, "", labels).predicted_label
+        raise ValueError(f"VoteAgent: no label mapping for task_kind {task!r}")
 
+    async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
         inputs = await self._read_inputs(environment)
         await self._register(arm=f"vote@{self.options.k}:{self.options.variant}", subcalls=False, tool=False,
                              episode_id=await self._episode_id(environment))
-        labels = label_vocabulary()
+        to_label = self._mapper(inputs.get("task_kind", "kegg"))
         msgs = self._messages(inputs, self.options.variant)
         samples = list(await asyncio.gather(*[self._call(msgs) for _ in range(self.options.k)]))
-        mapped = [score_answer(s.get("content"), "", labels).predicted_label for s in samples]
+        mapped = [to_label(s.get("content")) for s in samples]
         votes = Counter(m for m in mapped if m)
         winner = votes.most_common(1)[0][0] if votes else (samples[0].get("content") or "")
         (self.logs_dir / "answer.txt").write_text(winner)

@@ -84,8 +84,11 @@ class Gateway:
         for m in models:
             cfg = config.model_cfg(m)
             ckpt = str(config.path("ckpts") / m)
-            renderer = (N.BioReasonRenderer(ckpt, str(config.path("evo2_cache")))
-                        if cfg.get("native_dna") else N.TextRenderer(ckpt))
+            # A model's registry entry may name its own Evo2 cache (`evo2_cache`: a paths.yaml key or an absolute
+            # path), e.g. fixed-encoder models trained on official TE-FP8 Evo2 rows; default: the shared cache.
+            cache = cfg.get("evo2_cache") or "evo2_cache"
+            cache_dir = cache if cache.startswith("/") else str(config.path(cache))
+            renderer = (N.BioReasonRenderer(ckpt, cache_dir) if cfg.get("native_dna") else N.TextRenderer(ckpt))
             self.backends[m] = {"cfg": cfg, "renderer": renderer,
                                 "url": f"http://127.0.0.1:{config.model_port(m)}/v1/completions"}
 

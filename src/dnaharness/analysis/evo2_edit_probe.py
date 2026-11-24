@@ -10,8 +10,10 @@ KEGG rows whose windows are in the Evo2 cache (evo2_probe.py prepare).
 """
 from __future__ import annotations
 
+import argparse
 import collections
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,7 +24,7 @@ from dnaharness.analysis.evo2_probe import META
 SITE = 1024
 
 
-def run() -> dict:
+def run(cache=None) -> dict:
     import torch
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import GroupKFold
@@ -32,7 +34,7 @@ def run() -> dict:
     rows = pd.DataFrame([json.loads(l) for l in (meta / "rows.jsonl").read_text().splitlines()])
     seq = {d["sha"]: d["seq"] for d in map(json.loads, (meta / "sequences.jsonl").read_text().splitlines())}
     rows = rows.merge(pd.read_parquet(config.path("manifest"))[["row_id", "gene"]], on="row_id")
-    cache = config.path("evo2_cache")
+    cache = Path(cache) if cache else config.path("evo2_cache")
     st = torch.load(config.path("ckpts") / "bioreason-1.7b" / "dna_projection.pt", map_location="cpu")
     W, b = st["weight"].float().numpy(), st["bias"].float().numpy()
     R, V, yr, yv, genes = [], [], [], [], []
@@ -67,4 +69,7 @@ def run() -> dict:
 
 
 if __name__ == "__main__":
-    run()
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--cache", default=None, help="Evo2 row cache (default: paths.yaml evo2_cache; "
+                    "<root>/evo2_cache_te = official TE-FP8 path)")
+    run(ap.parse_args().cache)

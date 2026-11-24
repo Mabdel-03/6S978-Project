@@ -104,7 +104,9 @@ def main(argv=None) -> int:
         inputs = json.load(open(a.inputs))
         question = inputs["question"]
         handles = inputs.get("dna_handles")
-        task_kind = inputs.get("task_kind", "kegg")       # "generic" for pilot / SFT harness tasks
+        task_kind = inputs.get("task_kind", "kegg")       # "generic" for pilot / SFT harness tasks; "vep"
+        meta["task_kind"] = task_kind
+        meta["prompt_version"] = prompts.prompt_version_for(task_kind)   # raises on an unknown task kind
         has_raw = "reference_sequence" in inputs
         native = handles is not None
 

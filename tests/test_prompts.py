@@ -52,3 +52,67 @@ def test_text_root_variant_only_when_root_does_not_read_dna():
     assert "You cannot read the DNA behind a handle yourself" in t and "The helper model reads DNA natively" in t
     # identical outside the two native-handle paragraphs
     assert t.replace(P._NATIVE_ROOT_TEXT, P._NATIVE_ROOT).replace(P._NATIVE_SUBCALL_TEXT, P._NATIVE_SUBCALL) == v3
+
+
+# ---------------------------------------------------------------- frozen KEGG v3 text + task registry
+
+KEGG_V3_SNAPSHOT = "d9d8bac5970986a10d03f0555967e145db009713d9cee8a80b57a5c0a9d1eaab"   # 38 renderings, 2026-11-22
+
+
+def _kegg_v3_renderings():
+    import itertools
+    import json
+    h = {"reference": "<DNA:" + "a" * 16 + ">", "variant": "<DNA:" + "b" * 16 + ">"}
+    out = {}
+    for sub, nat, bt, task, rr in itertools.product((False, True), (False, True), (False, True),
+                                                    ("kegg", "generic"), (True, False)):
+        out[f"sys|{sub}|{nat}|{bt}|{task}|{rr}"] = P.system_prompt(subcalls=sub, native=nat, bioreason_tool=bt,
+                                                                    task=task, root_reads_dna=rr)
+    out["direct_raw|dna"] = P.direct_raw_prompt("Q?", "ACGT", "ACTT")
+    out["direct_raw|nodna"] = P.direct_raw_prompt("Q?", None, None)
+    out["canonical"] = P.canonical_native_prompt("Q?", h)
+    out["root"] = P.root_prompt("Q?", h, True)
+    for nat in (False, True):
+        out[f"direct_harness|{nat}"] = json.dumps(P.direct_harness_messages("Q?", h if nat else None, nat))
+    return out
+
+
+def test_kegg_and_generic_prompts_are_byte_identical_to_v3():
+    import hashlib
+    out = _kegg_v3_renderings()
+    blob = "\n\x00\n".join(f"{k}\n{v}" for k, v in sorted(out.items()))
+    assert len(out) == 38
+    assert hashlib.sha256(blob.encode()).hexdigest() == KEGG_V3_SNAPSHOT
+    assert P.prompt_version_for("kegg") == P.prompt_version_for("generic") == P.PROMPT_VERSION == "v3"
+
+
+def test_vep_prompts_closed_binary_rule_and_no_kegg_labels():
+    import pytest
+    assert P.prompt_version_for("vep") == "vep-v1"
+    h = {"reference": "<DNA:" + "a" * 16 + ">", "variant": "<DNA:" + "b" * 16 + ">"}
+    for sub in (False, True):
+        for native in (False, True):
+            s = P.system_prompt(subcalls=sub, native=native, task="vep").format(custom_tools_section="")
+            assert P.VEP_ANSWER_RULE in s and P.LABEL_LIST not in s and "disease name" not in s
+    raw = P.direct_raw_prompt("Q?", "ACGT", "ACTT", task="vep")
+    assert raw.endswith(P.VEP_DIRECT_FORMAT) and P.LABEL_LIST not in raw
+    msgs = P.direct_harness_messages("Q?", h, True, task="vep")
+    assert "'Answer: benign' or 'Answer: pathogenic'" in msgs[1]["content"] and P.LABEL_LIST not in msgs[0]["content"]
+    assert P.canonical_native_prompt("Q?", h) == f"{h['reference']}{h['variant']}Q?"      # task-independent
+    with pytest.raises(ValueError):
+        P.system_prompt(subcalls=True, native=False, task="vepp")
+    with pytest.raises(ValueError):
+        P.direct_raw_prompt("Q?", None, None, task="generic")
+    with pytest.raises(ValueError):
+        P.prompt_version_for("nope")
+
+
+def test_vep_coding_prompt_is_rlm_prompt_minus_subcall_sections():
+    for native in (False, True):
+        rlm = P.system_prompt(subcalls=True, native=native, task="vep").format(custom_tools_section="")
+        cod = P.system_prompt(subcalls=False, native=native, task="vep").format(custom_tools_section="")
+        removed = [l for l in difflib.ndiff(rlm.splitlines(), cod.splitlines()) if l.startswith("- ")]
+        added = [l for l in difflib.ndiff(rlm.splitlines(), cod.splitlines()) if l.startswith("+ ")]
+        assert not added
+        expected = P._SUBCALLS.splitlines() + (P._NATIVE_SUBCALL.splitlines() if native else [])
+        assert [l[2:] for l in removed] == [l for l in expected if l.strip()]

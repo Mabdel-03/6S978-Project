@@ -1,0 +1,12 @@
+# VEP Stage 4 (frozen grid): no-DNA SFT controls. vep-nodna: chromosome-only text (what SFT learns from text);
+# vep-geom-nodna: geometry/consequence as text, no DNA -> P1 = vep-dna@wt-chr - vep-geom-nodna@no_dna-geom.
+name: vep_direct_nodna
+purpose: eval
+serve: {models: [bioreason-1.7b-vep-nodna, bioreason-1.7b-vep-geom-nodna], policy: sampled}
+datasets: [vep-indel/native-no_dna-chr, vep-indel/native-no_dna-geom, vep-brca1/native-no_dna-chr,
+           vep-brca1/native-no_dna-geom]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: direct, model: bioreason-1.7b-vep-nodna}
+  - {arm: direct, model: bioreason-1.7b-vep-geom-nodna}

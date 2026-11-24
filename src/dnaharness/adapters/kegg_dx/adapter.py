@@ -24,8 +24,8 @@ from typing import Dict, Iterable, List, Optional
 import pandas as pd
 
 from dnaharness import config
-from dnaharness.adapters.common import (hmac_hex, reset_dir, seq_sha, sif_path, write_solution,
-                                        write_task_toml, write_verifier)
+from dnaharness.adapters.common import (hmac_hex, make_handle, reset_dir, seq_sha, sif_path,  # noqa: F401
+                                        write_solution, write_task_toml, write_verifier)
 from dnaharness.data import conditions as C
 from dnaharness.data.kegg import label_vocabulary
 
@@ -38,11 +38,6 @@ ALLOWED_KEYS = {
     "native": {"question", "dna_handles"},
     "native_raw": {"question", "reference_sequence", "variant_sequence", "dna_handles"},
 }
-
-
-def make_handle(key: str, episode_id: str, role: str, sha: str) -> str:
-    """Unguessable, self-identifying: the gateway maps it to sha via _meta/handles.json."""
-    return f"<DNA:{hmac_hex(key, f'{episode_id}|{role}|{sha}', 16)}>"
 
 
 def build_inputs(ci: C.ConditionInput, interface: str, episode_id: str, key: str,

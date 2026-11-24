@@ -43,6 +43,23 @@ def iter_sequences(meta_dirs):
                 yield rec["sha"], rec["seq"]
 
 
+def check_cache_mode(out: Path, mode: str = None) -> str:
+    """A cache dir holds rows from ONE Evo2 path. Records the mode on first use and refuses to mix:
+    'te_blocked' (BIOREASON_USE_VORTEX_PYTORCH_LINEAR=1, BioReason's setting), 'official' (TE FP8), or
+    'te_bf16' (Transformer Engine linears with FP8 off; runs on A100)."""
+    if mode is None:
+        mode = "te_blocked" if os.environ.get("BIOREASON_USE_VORTEX_PYTORCH_LINEAR", "1").lower() in ("1", "true", "yes") else "official"
+    marker = Path(out) / "_mode.json"
+    if marker.exists():
+        have = json.loads(marker.read_text())["mode"]
+        if have != mode:
+            raise SystemExit(f"[evo2] {out} holds '{have}' rows; refusing to add '{mode}' rows (use another --out)")
+    else:
+        Path(out).mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"mode": mode}))
+    return mode
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--meta-dirs", nargs="+", required=True)
@@ -73,6 +90,7 @@ def main(argv=None) -> None:
     else:
         out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    print(f"[evo2-cache] mode: {check_cache_mode(out)}", flush=True)
 
     todo = [(sha, s) for sha, s in iter_sequences(a.meta_dirs) if not (out / f"{sha}.pt").exists()]
     print(f"[evo2-cache] {len(todo)} sequences to encode -> {out}", flush=True)

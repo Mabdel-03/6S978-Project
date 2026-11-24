@@ -230,25 +230,42 @@ class BioReasonRenderer(TextRenderer):
                 msgs.append({"role": m["role"], "content": "".join(c["text"] for c in content)})
         return msgs
 
-    def build(self, res: Resolved, enable_thinking: bool = True) -> dict:
-        torch = self.torch
+    def template_ids(self, res: Resolved, enable_thinking: bool = True) -> List[int]:
+        """Token ids of the rendered prompt with ONE <|dna_pad|> per DNA part (before expansion)."""
         text = self.tok.apply_chat_template(self.to_hf_messages(res), tokenize=False,
                                             add_generation_prompt=True, enable_thinking=enable_thinking)
         ids = self.tok(text, add_special_tokens=False)["input_ids"]
         n_pads = sum(1 for i in ids if i == self.dna_pad_id)
         if n_pads != len(res.dna_shas):
             raise HandleError(f"template rendered {n_pads} DNA slots for {len(res.dna_shas)} sequences")
-        if not res.dna_shas:
-            return {"prompt": ids, "n_prompt": len(ids), "n_dna": 0}
-        rows = [self.projected_rows(s) for s in res.dna_shas]
+        return ids
+
+    def expand_pads(self, ids: List[int], lengths: List[int]) -> List[int]:
+        """Each <|dna_pad|> -> one slot per Evo2 row of the corresponding sequence."""
         expanded: List[int] = []
         k = 0
         for i in ids:
             if i == self.dna_pad_id:
-                expanded.extend([self.dna_pad_id] * rows[k].shape[0])
+                expanded.extend([self.dna_pad_id] * lengths[k])
                 k += 1
             else:
                 expanded.append(i)
+        return expanded
+
+    def raw_rows(self, sha: str):
+        """Unprojected Evo2 rows [L, 1920] (bf16) from the cache (used by sft.train_native)."""
+        p = self.evo2_dir / f"{sha}.pt"
+        if not p.exists():
+            raise FileNotFoundError(f"Evo2 embedding missing from cache: {p} (run serving.evo2_cache)")
+        return self.torch.load(p, map_location="cpu")
+
+    def build(self, res: Resolved, enable_thinking: bool = True) -> dict:
+        torch = self.torch
+        ids = self.template_ids(res, enable_thinking)
+        if not res.dna_shas:
+            return {"prompt": ids, "n_prompt": len(ids), "n_dna": 0}
+        rows = [self.projected_rows(s) for s in res.dna_shas]
+        expanded = self.expand_pads(ids, [r.shape[0] for r in rows])
         ids_t = torch.tensor(expanded, dtype=torch.long)
         emb = self.embed[ids_t].clone()
         mask = ids_t == self.dna_pad_id

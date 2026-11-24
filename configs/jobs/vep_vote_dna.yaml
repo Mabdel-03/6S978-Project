@@ -1,0 +1,10 @@
+# VEP Stage 4 (frozen grid): vote@10 of the vep-dna model on intact DNA -> an LLM score for AUROC
+# (score_pathogenic = fraction of mapped votes saying pathogenic).
+name: vep_vote_dna
+purpose: eval
+serve: {models: [bioreason-1.7b-vep-dna], policy: sampled}
+datasets: [vep-indel/native-wt-chr, vep-brca1/native-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 28
+cells:
+  - {arm: vote, model: bioreason-1.7b-vep-dna, kwargs: {k: 10}}

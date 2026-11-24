@@ -1,0 +1,10 @@
+# Dev smoke of the vep-sft cell (purpose dev, VEP dev sets). Reported runs are the frozen
+# configs/jobs/vep_direct_*.yaml specs.
+name: "model_opt__vep-sft__direct__bioreason-1.7b-vep-dna"
+purpose: dev
+serve: {models: ["bioreason-1.7b-vep-dna"], policy: sampled}
+datasets: [vep-indel-dev/native-wt-chr, vep-indel-dev/native-revert_ref-chr, vep-brca1-dev/native-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: direct, model: "bioreason-1.7b-vep-dna"}

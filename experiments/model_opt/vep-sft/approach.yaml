@@ -1,0 +1,10 @@
+# Variant-effect (VEP) model cell: BioReason-1.7B fine-tuned WITH native DNA on the VEP train pool
+# (dnaharness.sft.train_native; projection frozen -- it is effectively at its random init, see docs/STATUS.md).
+# The KEGG checkpoint never saw VEP data, so this cell fills the native-DNA role for the VEP family.
+owner: "Mabdel-03"
+kind: model_opt
+parent_model: bioreason-1.7b
+parent_arm: direct
+claim:
+  task_accuracy: "vep-dna direct beats the geometry+text model (P3 gap = best host Evo2 predictor - vep-dna)"
+  dna_use: "P1: vep-dna@wt_chr - vep-geom-nodna@no_dna_geom > 0; P2: vep-dna@wt_chr - vep-dna@revert_ref_chr > 0"

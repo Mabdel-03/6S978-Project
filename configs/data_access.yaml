@@ -7,17 +7,28 @@
 eval:
   - kegg-dx
   - harness-pilot
+  # Variant-effect family (task_kind vep): indel eval = the source's 873 test rows; BRCA1 eval = 4 held-out
+  # SGE exons. Built by dnaharness.data.vep.build (roles asserted disjoint by gene / locus / exon).
+  - vep-indel
+  - vep-brca1
 
 # Prompt and harness debugging only.
 dev:
   - kegg-dx-dev
+  - vep-indel-dev
+  - vep-brca1-dev
 
 # The only biological text and DNA post-training may see.
 train:
   - harness-train
   - kegg-dx-train_pool
+  # VEP train pool: manifest-only (no task dirs); SFT data is exported from it. No gene / locus / exon in common
+  # with vep-indel / vep-brca1.
+  - vep-indel-train_pool
+  - vep-brca1-train_pool
 
 # Smoke rows are cohort rows. Their accuracy is not a result.
 plumbing:
   - audit
   - kegg-dx-smoke
+  - vep-smoke

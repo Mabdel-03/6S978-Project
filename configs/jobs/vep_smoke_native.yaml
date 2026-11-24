@@ -1,0 +1,11 @@
+# VEP family plumbing smoke, native interface: the KEGG-trained BioReason checkpoint through the gateway's
+# Evo2 -> projection -> prompt_embeds path on VEP windows (needs the Evo2 cache for vep-smoke/_meta).
+name: vep_smoke_native
+purpose: plumbing
+serve: {models: [bioreason-1.7b], policy: sampled}
+dataset_root: vep-smoke
+datasets: [native-wt-chr, native-revert_ref-chr]
+n_attempts: 1
+n_concurrent_trials: 8
+cells:
+  - {arm: direct, model: bioreason-1.7b}

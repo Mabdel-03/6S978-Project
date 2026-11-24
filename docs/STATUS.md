@@ -66,6 +66,7 @@ Done on the cluster (2026-11-21):
   - A probe on the mean-pooled Evo2 embedding scores 0.73 [0.65, 0.81]. On minority-label rows it scores 0.53, against 0.30 for BioReason, which scores 0.54 overall.
   - The text-majority baseline scores 0.69, and the label-permutation null 0.58.
   - The projection preserves the signal (0.74), so the bottleneck is how BioReason's language model uses the embedding.
+    The projection is effectively untrained (see the checkpoint note under Known limitations); a random full-rank linear map preserves linear information.
   - A probe trained outside the cohort is impossible here: only 2–10% of cohort rows have a label that appears anywhere else in KEGG.
 
 Fixes found by running it (all in the code now):
@@ -322,10 +323,211 @@ Fixes found by running it (all in the code now):
     - ClinVar, zero-shot AUROC with 7B / 40B: coding SNV 0.83 / 0.84, coding non-SNV 0.92 / 0.91, noncoding SNV 0.98 / 0.99.
   - **Correction to the BioMirage reading.** Only BioReason and BioReason-Pro mostly follow text. ChatNT, Prot2Text-V2 (sequence favoured in 97.0% of conflicts), C2S-Scale (93.7%) and CellWhisperer (96.1%) use their biological input.
 
-## Running now (2026-11-22)
+- **The TE-blocked Evo2 path is broken** (verified 2026-11-23). BioReason trains and serves Evo2 with Transformer Engine blocked and FP8 input projections disabled (`BIOREASON_USE_VORTEX_PYTORCH_LINEAR=1`, required by bio-mirage). Every Evo2 embedding in this project, KEGG and VEP, used that path.
+  - **Comparison:** the same 521 windows (300 BRCA1 eval variants) on one H100, run with `serving/evo2_vep.py` in both modes. Outputs: `<root>/evo2_check/{block,te}/`, log `logs/evo2_check-30152003.out`.
 
-- Nothing. Stage 3 (`sft_eval_pilot`, `sft_eval_kegg`, `sft_eval_direct`) is complete.
-  - The direct chunks first failed the per-node audit: it probed only the standard vLLM ports, and the SFT models are served on registered ports ≥ 8010. The audit now also probes registered model ports (`adapters/audit.py`).
+    | | Blocked (BioReason setting) | Official path (Transformer Engine FP8) |
+    |---|---|---|
+    | Mean log-prob per base | −1.356 | −1.019 |
+    | Gain over base composition | +0.010 nats/base | +0.348 nats/base |
+    | Log-prob inside homopolymer runs ≥ 12 bp | −0.87 | −0.30 |
+    | BRCA1 zero-shot AUROC (−LLR, 2,048-bp window) | 0.495 | **0.740** (published 1B: ≈0.74) |
+    | Missense-only AUROC | 0.543 | 0.623 |
+  - **The embeddings differ too.** Cosine similarity between the two paths has a median of 0.19 at the variant site and 0.52 for the mean-pooled vector.
+  - **The cause is turning FP8 off, not the PyTorch fallback.** Transformer Engine linears with FP8 input projections disabled (`evo2_vep --engine te_bf16`, A100) break identically: log-prob −1.356 per base, BRCA1 AUROC 0.465, site-embedding cosine 0.19 to official.
+    - Evo2-1B only works with its FP8 input projections, which need an Ada or Hopper GPU. A100s can't run it correctly as shipped.
+    - Official-path jobs run on `ou_bcs_high` (H100).
+    - **L40S (Ada, sm_89) also works:** `mit_normal_gpu --gres=gpu:l40s:1`, same 521 windows, log-prob −1.018, BRCA1 AUROC 0.737, site-embedding cosine 0.999 to H100. FP8 needs Ada or Hopper, not specifically Hopper.
+  - **What survives:** the blocked path still keeps local sequence information. The edit probe reads the base at 0.89, and the VEP indel probe scores 0.80 AUROC. But it is not Evo2's representation, and its next-base predictions are no better than base composition.
+  - **Scope.** Verified in our `evo2.sif` (evo2 0.6.0, vtx 1.1.0, transformer_engine 2.2.0; reproduced on A100 and H100). BioReason's install script allows `evo2>=0.5.0`, so it is not verified whether the authors' own training environment broke the same way. Our served checkpoint and all our KEGG/BioReason results did use the broken path.
+  - **Consequences:**
+    - Zero-shot Evo2 likelihood scores from the blocked path are invalid; this includes the BRCA1 G1 result below.
+    - The KEGG probe numbers (ours and the paper's) describe a degraded encoder.
+    - Fixing the encoder is a candidate intervention in its own right, because it is the most direct way the DNA signal can reach the model.
+
+- **KEGG re-checked on official-path Evo2 embeddings** (2026-11-23; `results/evo2_signal_te/`, `evo2_edit_probe --cache <root>/evo2_cache_te`). The KEGG conclusions hold with a working encoder.
+  - Text + variant class (TV) still scores 0.784, and no embedding adds anything. Official-path Evo2 probe 0.704, or 0.738 when restricted to TV's labels; site embedding | TV 0.732; scrambled | TV 0.743; all features | TV 0.770.
+  - The edit is read even better. Leave-gene-out over 1,449 rows: variant base 0.975 (blocked path 0.894), projected 0.965, ref→var pair 0.826 / 0.785 (majority 0.215 / 0.095).
+  - So KEGG's lack of DNA signal is a property of the task, not of the broken encoder.
+
+- **VEP Stage 2 / Gate G1, on blocked-path Evo2 features** (2026-11-22; `results/vep_baselines/`, `python -m dnaharness.analysis.vep_baselines`).
+  - **Protocol:** predictors are fit on the train pool and evaluated once on eval. The Evo2 predictor is chosen by train-pool cross-validation grouped by gene or exon. CIs are cluster bootstraps.
+
+    | Source | Best shallow (geometry/consequence + chromosome) | Chosen Evo2 predictor | Evo2 minus shallow | G1 |
+    |---|---|---|---|---|
+    | Indels (eval 873; train pool 29,585, no gene or locus shared) | AUROC 0.659, balanced accuracy 0.615 | probe on pooled features: AUROC 0.800, balanced accuracy 0.740 | +0.142 AUROC [+0.053, +0.234], +0.125 balanced accuracy [+0.040, +0.213] | **pass** |
+    | BRCA1 (eval 1,198 = exons 2, 4, 15, 17) | GBM: AUROC 0.759 | shallow + Evo2 LLR: AUROC 0.739 | −0.020 [−0.070, +0.011] | fail (LLR invalid, see above) |
+  - **The indel signal holds within geometry strata.**
+    - Frameshift: probe AUROC 0.784 vs shallow 0.563.
+    - In-frame or substitution: probe 0.844 vs shallow 0.367.
+    - A probe on the locus-only feature (reference upstream mean, no variant) scores 0.612, so most of the gain is variant-specific.
+  - **Still to do:** re-run G1 with official-path features.
+
+- **VEP Gate G1 on official-path Evo2 features** (2026-11-23; `results/vep_baselines_te/`, `vep_baselines --features <root>/evo2_vep_te`). Same protocol as above, with a working encoder. Eval AUROC:
+
+  | | Shallow (best) | Evo2 LLR full | Evo2 LLR aligned | Probe, local | Probe, all | Probe, locus only | Shallow + LLR full / aligned |
+|---|---|---|---|---|---|---|---|
+  | Indels, blocked path | 0.659 | 0.615 | 0.592 | 0.607 | 0.800 | 0.612 | 0.737 / 0.726 |
+  | **Indels, official** | 0.659 | 0.829 | **0.890** | 0.848 | **0.935** | 0.631 | 0.888 / 0.918 |
+  | BRCA1, blocked path | 0.759 | 0.470 | 0.469 | 0.533 | 0.565 | 0.405 | 0.739 / 0.724 |
+  | BRCA1, official | 0.759 | **0.735** | 0.684 | 0.609 | 0.549 | 0.384 | **0.796** / 0.750 |
+
+  - **Indels: G1 passes decisively.** Probe minus shallow is +0.276 AUROC [+0.198, +0.356] and +0.260 balanced accuracy [+0.182, +0.340].
+    - Within frameshifts: probe 0.948, zero-shot LLR 0.895, shallow 0.563.
+    - Zero-shot Evo2-1B alone (aligned LLR, no training) reaches 0.890.
+    - Locus-only stays at 0.63, so the signal is the variant.
+  - **BRCA1: G1 fails as pre-registered.**
+    - Cross-validation chose shallow + aligned LLR: −0.009 AUROC [−0.069, +0.039].
+    - The full-window LLR reproduces the published 1B zero-shot result (0.735 vs ≈0.74). Shallow + full LLR reaches 0.796 (+0.037 over the GBM), but that predictor was not pre-selected.
+    - Missense-only zero-shot LLR scores 0.618. The consequence class already carries most of the label.
+  - **Encoder effect:** the broken path costs the zero-shot LLR everything (0.89 → 0.59 on indels, 0.74 → 0.47 on BRCA1) and the probe 0.135 AUROC on indels.
+
+- **VEP Qwen3-1.7B, raw DNA strings, direct** (`results/vep_direct_qwen_trials.parquet`, 13,522 trials, 2 seeds).
+
+  | Condition | Indels | BRCA1 | P(says pathogenic) | Valid |
+|---|---|---|---|---|
+  | wt, chromosome text | 0.401 [0.381, 0.420] | 0.396 [0.374, 0.422] | 0.01–0.03 | 0.78–0.81 |
+  | wt, gene text | 0.394 | — | 0.32 | 0.80 |
+  | revert_ref | 0.447 | 0.452 | 0.00 | 0.89–0.90 |
+  | no DNA, chromosome / gene text | 0.498 / 0.500 | — | 0.21 / 0.76 | ≈1.0 |
+
+  - Given the raw DNA, Qwen reasons that the two sequences are "nearly identical" and answers benign. With DNA in the prompt it falls below chance (0.39–0.45); without DNA it is at chance (0.50).
+  - 10–22% of DNA prompts hit the 16k-token thinking cap.
+
+- **VEP projection-trained ablation** (`bioreason-1.7b-vep-dna-proj`, port 8018; blocked encoder, projection trained jointly, recipe v1).
+  - The projection moved 7.1% (relative Frobenius norm) from its initialisation.
+  - Training loss 0.072 against 0.083 for the frozen-projection runs and 0.074 for geometry text.
+  - Dev balanced accuracy: indels 0.618 with the variant (`wt`) and 0.636 without it (`revert_ref`); BRCA1 0.451. It picks up signal from the locus, not the variant (dev, n = 151).
+  - **Eval** (`results/vep_direct_dna_proj_trials.parquet`, 10,516 trials, ≥99% valid). Balanced accuracy:
+
+    | Condition | Indels | BRCA1 |
+|---|---|---|
+    | wt | 0.627 [0.593, 0.661] | 0.464 |
+| revert_ref | 0.634 | 0.439 |
+| scramble (subset) | 0.462 | 0.516 |
+    | swap_geom (subset; scored against the original label) | 0.285 | 0.472 |
+
+    - P2 (wt − revert_ref): indels −0.007 [−0.043, +0.026], BRCA1 +0.024 [−0.019, +0.060].
+    - On indels the model uses the DNA as a **locus identifier**, not the variant: it is above chance on genes it never trained on, yet removing the variant changes nothing.
+    - A donor window from another gene, with the opposite label and the same geometry, flips its answers toward the donor's label (0.285).
+    - BRCA1, a single gene, is at chance.
+
+- **VEP zero-shot KEGG checkpoint** (`results/vep_direct_kegg_trials.parquet`, 4,142 trials). It says "pathogenic" in 94–96% of answers. Balanced accuracy is 0.47–0.50 under both `wt` and `revert_ref`, i.e. chance. It is a reference point only.
+
+- **VEP no-DNA SFT controls, eval** (`results/vep_direct_nodna_trials.parquet`, 16,568 trials, 100% valid). Balanced accuracy [95% CI]:
+
+  | Model | Prompt | Indels | BRCA1 |
+|---|---|---|---|
+  | `vep-geom-nodna` | geometry text | 0.570 [0.529, 0.611] | 0.596 [0.565, 0.631] |
+  | `vep-geom-nodna` | chromosome text | 0.498 | 0.524 |
+  | `vep-nodna` | chromosome text | 0.482 | 0.476 |
+
+  - Text without geometry carries nothing (chance), as the leak audit predicted.
+  - Geometry as text is learned, but SFT stays below the host shallow models (0.615 / 0.644).
+  - **DNA SFT models, broken encoder, 1 epoch:** the training loss equals the no-DNA control (0.083 vs geometry 0.074), and dev balanced accuracy is 0.51.
+    - SFT extracted nothing from native DNA, while a linear probe on the same embeddings gets 0.80 AUROC.
+    - A label-weighted recipe check is running (user decision), and so is a projection-trained ablation, whose loss is 0.076 at step 360.
+
+- **VEP SFT dev results and the recipe decision** (2026-11-23; dev sets: 151 indel rows from held-out genes, 292 BRCA1 rows from exon 3). Balanced accuracy:
+
+  | Model | Encoder | Recipe | Indels wt | Indels revert_ref | BRCA1 wt | BRCA1 revert_ref |
+|---|---|---|---|---|---|---|
+  | `vep-dna` | blocked | v1 (1 epoch, mean CE) | 0.512 | 0.457 | 0.520 | — |
+  | `vep-dna-proj` (projection trained) | blocked | v1 | 0.618 | 0.636 | 0.451 | — |
+  | `vep-dna-v2diag` | blocked | v2 (2 epochs, label-weighted) | 0.692 | 0.697 | 0.490 | 0.508 |
+  | `vep-dna-te` / `-te-s1` | **official** | v1 | **0.716 / 0.790** | 0.663 / 0.682 | 0.590 / 0.568 | 0.621 / 0.533 |
+
+  - **With the blocked encoder, only locus information gets through.** Better recipes (v2, a trained projection) lift indels above chance, but `wt` ≈ `revert_ref`.
+  - **Only the official encoder shows a variant effect:** indel `wt` beats `revert_ref` by +0.05 / +0.11 on dev.
+  - **Decision under the agreed rule:** the v2 check beat chance, so every cell is retrained with recipe v2. Cells: `vep-nodna-v2`, `vep-geom-nodna-v2`, `vep-dna-v2-s1`, `vep-dna-te-v2`, `vep-dna-te-v2-s1`; ports 8021–8026 (`experiments/model_opt/vep-sft/model.yaml`).
+  - The v1 fixed-encoder eval sweeps continue as well.
+
+- **VEP Stage 4, fixed-encoder DNA SFT, recipe v1** (`bioreason-1.7b-vep-dna-te` / `-te-s1`; official Evo2 rows; `results/vep_direct_dna_te_trials.parquet`, 21,032 trials, ≥99% valid). Balanced accuracy, seed 0 / seed 1:
+
+  | Condition | Indels | BRCA1 |
+|---|---|---|
+  | wt | 0.657 [0.605, 0.710] / 0.716 [0.661, 0.773] | 0.410 / 0.404 |
+  | revert_ref | 0.612 / 0.682 | 0.424 / 0.434 |
+  | scramble (subset) | 0.498 / 0.515 | 0.450 / 0.494 |
+  | swap_geom (subset; scored against the original label) | 0.343 / 0.274 | 0.574 / 0.607 |
+
+  - **P1 (DNA beyond geometry):** `vep-dna-te@wt` − `vep-geom-nodna@no_dna_geom` = **+0.087 [+0.042, +0.136] / +0.146 [+0.100, +0.195]** on indels, the first significant DNA-beyond-geometry effect from an LLM in this project. On BRCA1 it is −0.186 / −0.192.
+  - **P2 (reads the variant):** wt − revert_ref = +0.045 [−0.014, +0.106] / +0.035 [−0.050, +0.116] on indels, positive but not significant. Most of the gain is locus information that transfers to unseen genes, and the swap_geom donor flips predictions. BRCA1: −0.014 / −0.030.
+  - **P3 (utilization gap), indels:** on the same official embeddings, a host probe gets balanced accuracy 0.875 [0.850, 0.899], and zero-shot Evo2 aligned LLR, with no training, gets 0.852. The best native SFT model gets 0.716. Gap ≈ **0.16–0.22 balanced accuracy**.
+  - **AUROC from vote@10 (P3, AUROC form)** (`results/vep_vote_dna_te_trials.parquet`, 2,071 trials, 99.6% scored).
+    - **Indels:** vote AUROC **0.745 [0.670, 0.819]**.
+      - It beats the host shallow model by 0.086 [0.025, 0.148].
+      - It trails zero-shot Evo2 LLR by 0.084 (full window) and 0.145 (aligned), and a host probe on the same embeddings by **0.190 [0.119, 0.263]**.
+    - **BRCA1:** AUROC 0.317. The ranking is inverted: whatever the model learned from 8 training exons runs backwards on the 4 eval exons.
+  - **BRCA1 is below chance.** There are only 942 training rows from 8 exons, and what the model learned does not transfer to the held-out exons. The consequence text model gets 0.596, and host LLR + shallow 0.711.
+  - **Encoder effect:** on indels, fixed-encoder v1 (0.66–0.72) vs blocked v1 (dev ≈ 0.51) and the blocked projection ablation (0.627). A working encoder is necessary for any variant-level signal.
+
+- **VEP recipe v2, no-DNA controls, eval** (`results/vep_direct_nodna_v2_trials.parquet`, 16,568 trials, ≥99.9% valid). Balanced accuracy, recipe v1 in brackets:
+
+  | Model | Prompt | Indels | BRCA1 |
+|---|---|---|---|
+  | `vep-geom-nodna-v2` | geometry text | **0.566** [0.534, 0.604] (v1 0.570) | **0.610** [0.585, 0.645] (v1 0.596) |
+  | `vep-geom-nodna-v2` | chromosome text | 0.491 (v1 0.498) | 0.504 (v1 0.524) |
+  | `vep-nodna-v2` | chromosome text | 0.480 (v1 0.482) | 0.484 (v1 0.476) |
+
+  - Recipe v2 does not change the text-only controls: text without geometry is at chance, and geometry text sits at 0.57 / 0.61.
+  - The P1 reference for the v2 DNA cells is `vep-geom-nodna-v2` with geometry text.
+
+- **VEP Stage 4, recipe v2 DNA cells, eval** (2026-11-23; `results/vep_direct_{dna_te_v2,dna_te_v2_s1,dna_v2,dna_v2_s1}_trials.parquet`; 10,516 trials each, 0 exceptions, 98.8–99.7% valid).
+  - Recipe v2: 2 epochs, loss on the label-decision token, format tokens × 0.1. Balanced accuracy [95% cluster CI]:
+
+  | Model (encoder, seed) | Indels wt | Indels revert_ref | Indels scramble | Indels swap_geom* | BRCA1 wt | BRCA1 revert_ref |
+|---|---|---|---|---|---|---|
+  | **`vep-dna-te-v2` (official, s0)** | **0.873** [0.845, 0.900] | 0.472 | 0.506 | 0.106 | **0.651** [0.610, 0.703] | 0.467 |
+  | **`vep-dna-te-v2-s1` (official, s1)** | **0.885** [0.859, 0.911] | 0.487 | 0.490 | 0.092 | **0.604** [0.576, 0.683] | 0.478 |
+  | `vep-dna-v2diag` (blocked, s0) | 0.667 [0.629, 0.708] | 0.649 | 0.494 | 0.300 | 0.451 | 0.451 |
+  | `vep-dna-v2-s1` (blocked, s1) | 0.626 [0.574, 0.678] | 0.621 | 0.483 | 0.356 | 0.487 | 0.484 |
+  | *recipe v1, official (s0 / s1)* | *0.657 / 0.716* | *0.612 / 0.682* | | | *0.410 / 0.404* | |
+
+  *swap_geom is scored against the row's own label, so low values mean the model follows the donor variant.
+
+  | Contrast | `dna-te-v2` | `dna-te-v2-s1` | `dna-v2diag` | `dna-v2-s1` |
+|---|---|---|---|---|
+  | P1 indels (wt − `geom-nodna-v2`@geometry text) | **+0.308** [+0.263, +0.346] | **+0.320** [+0.275, +0.359] | +0.101 [+0.052, +0.152] | +0.061 [+0.010, +0.112] |
+  | P2 indels (wt − revert_ref) | **+0.401** [+0.371, +0.430] | **+0.398** [+0.372, +0.425] | +0.018 [−0.014, +0.051] | +0.006 [−0.027, +0.038] |
+  | P1 BRCA1 | +0.041 [+0.003, +0.080] | −0.007 [−0.045, +0.071] | −0.159 | −0.123 |
+  | P2 BRCA1 | **+0.184** [+0.138, +0.237] | **+0.126** [+0.095, +0.208] | −0.000 | +0.004 |
+  | P3 (host − native) | indels, host probe 0.875: **+0.002** [−0.028, +0.032] | **−0.010** [−0.042, +0.018] | | |
+  | | BRCA1, host shallow + LLR 0.711: +0.060 [+0.008, +0.121] | +0.107 [+0.066, +0.133] | | |
+
+  - **With a working encoder and the label-weighted recipe, native-DNA SFT reads the variant and closes the indel utilization gap.**
+    - Indel balanced accuracy is 0.87–0.89, statistically the same as a host probe on the same official Evo2 embeddings (0.875). Zero-shot Evo2 LLR is 0.852.
+    - Removing the variant drops it to chance (0.47–0.49).
+    - Swapping in another gene's variant with the opposite label and the same geometry flips 89–91% of answers.
+    - It holds within geometry classes (seed 0 / 1): frameshift deletion 0.873 / 0.898, frameshift insertion 0.882 / 0.887, in-frame deletion 0.827 / 0.752, in-frame insertion 0.883 / 0.914.
+    - Genes not in the upstream training split score 0.854 / 0.873, against 0.906 / 0.907 for seen genes.
+  - **Both ingredients are needed:**
+    - Recipe v1 with the official encoder: 0.66–0.72, mostly locus.
+    - Recipe v2 with the blocked encoder: 0.63–0.67, locus only (P2 ≈ 0).
+    - The blocked path (BioReason's setting) cannot carry the variant to the LLM.
+  - **BRCA1:** the official v2 cells now read the variant (P2 +0.13 to +0.18) and reach 0.60–0.65, up from below chance under v1.
+    - They still trail host shallow + LLR (0.711) by 0.06–0.11, and beat geometry text only for seed 0 (P1 +0.04).
+    - Only 942 BRCA1 training rows, from 8 exons.
+
+  - **vote@10 AUROC, `vep-dna-te-v2`** (`results/vep_vote_dna_te_v2_trials.parquet`, 2,071 trials, 99.8% scored; host minus native in brackets, paired cluster bootstrap):
+
+    | | Native vote AUROC | Balanced accuracy | v2 − v1 vote | Host probe | Zero-shot LLR aligned / full | Host shallow + LLR full | Shallow |
+|---|---|---|---|---|---|---|---|
+    | Indels | **0.929** [0.906, 0.952] | 0.892 | +0.184 [+0.118, +0.256] | 0.935 (+0.006 [−0.019, +0.030]) | 0.890 / 0.829 (vote higher by 0.040 / 0.100) | 0.888 (−0.041) | 0.659 |
+    | BRCA1 | **0.765** [0.734, 0.802] | 0.730 | +0.449 [+0.324, +0.526] | 0.549 | 0.684 / 0.735 (−0.082 / −0.030, n.s.) | 0.796 (+0.030 [−0.021, +0.097]) | 0.759 (−0.007) |
+
+    - **Indels:** the native LLM's ranking matches the host probe (P3 ≈ 0) and beats Evo2's own zero-shot likelihood.
+    - **BRCA1:** voting recovers what single answers lose. AUROC 0.765 and balanced accuracy 0.730, against 0.60–0.65 for single direct answers.
+      - That is statistically level with the best host predictor (shallow + full LLR, 0.796) and with the consequence GBM.
+      - The remaining BRCA1 gap in the direct arm is mostly sampling noise in single answers, not missing signal.
+
+## Running now (2026-11-23, 20:00)
+
+- Nothing. All 12 recipe-v2 Stage 4 jobs are collected and recorded above.
+- **Not run, superseded by recipe v2:** eval sweeps for the v1 blocked-encoder DNA models (`vep_direct_dna`, `vep_direct_dna_s1`). Their dev balanced accuracy was ≈ 0.51.
+- **Next gated stages, not started:**
+  - Stage 5: harness/tool arms with an `evo2_score` tool on the official path.
+  - Stage 6: multi-variant panels.
 
 ## Known limitations
 
@@ -336,3 +538,7 @@ Fixes found by running it (all in the code now):
 - **Harness prompts are out of distribution for BioReason**, which was trained only on `[ref][var][question]`. The `direct_harness` control measures how much this matters.
 - **No generalization track yet.** It is deferred until the checkpoint's training provenance has been audited. The manifest already reserves the fields for grouping by biological identity.
 - **Evo2 settings.** Evo2 runs with Transformer Engine blocked, because that is how BioReason's projection was trained. Do not "fix" this by enabling FP8.
+- **BioReason's DNA projection is effectively at its random initialisation** (verified 2026-11-22). The weights of `ckpts/bioreason-1.7b/dna_projection.pt` follow PyTorch's default U(±1/√1920): std 0.01318, equal to theory, and kurtosis 1.80 (uniform). Only 0.6% of weights exceed the init bound, and by at most 0.001. The SFT derivatives carry the same file.
+  - The upstream trainer marks the projection trainable (`third_party/bio-posttrain/BioReason/train_dna_qwen.py:197-199`), but training barely moved it.
+  - So the checkpoint reads Evo2 through a random full-rank map (condition number about 60, output norm close to the text embeddings'). Every learned DNA behaviour lives in the LoRA weights.
+  - Probe results "after the projection" therefore show that the information survives a random linear map. They say nothing about what the projection learned.

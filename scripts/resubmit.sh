@@ -2,11 +2,11 @@
 # Resubmit rendered job dirs (by name) through serve_and_run.sbatch; an existing job resumes and re-runs
 # infrastructure failures (default DNAH_RESUME_FILTER in the sbatch). Updates logs/sweep_jobs.tsv.
 #   bash scripts/resubmit.sh exp_a_shared-c2of8 [more job names...]
-# Partitions / exclusions: DNAH_PARTITIONS, DNAH_EXCLUDE (default: node3904, recovering from the sandbox leak).
+# Partitions / exclusions: DNAH_PARTITIONS, DNAH_EXCLUDE (default: none).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="${DNAH_ROOT:-$(sed -n 's/^root: *//p' configs/paths.yaml | sed 's/ *#.*//')}"
-EXC="${DNAH_EXCLUDE-node3904}"
+EXC="${DNAH_EXCLUDE-}"   # was node3904 during the 2026-11-21 sandbox-leak recovery; excluding a pi_* partition's only node makes jobs BadConstraints
 for name in "$@"; do
   d="$ROOT/jobs/$name"; [ -d "$d" ] || { echo "no job dir $d"; exit 2; }
   case "$name" in

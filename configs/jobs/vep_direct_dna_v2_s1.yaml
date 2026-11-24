@@ -1,0 +1,12 @@
+# VEP Stage 4 (frozen grid, recipe v2): bioreason-1.7b-vep-dna-v2-s1 (seed 1) -- blocked Evo2 path, label-weighted loss, 2 epochs.
+# P2 = wt-chr vs revert_ref-chr (reads the variant, not the locus); scramble / swap_geom on the harness subset.
+name: vep_direct_dna_v2_s1
+purpose: eval
+serve: {models: [bioreason-1.7b-vep-dna-v2-s1], policy: sampled}
+datasets: [vep-indel/native-wt-chr, vep-indel/native-revert_ref-chr, vep-indel/native-scramble-chr,
+           vep-indel/native-swap_geom-chr, vep-brca1/native-wt-chr, vep-brca1/native-revert_ref-chr,
+           vep-brca1/native-scramble-chr, vep-brca1/native-swap_geom-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: direct, model: bioreason-1.7b-vep-dna-v2-s1}

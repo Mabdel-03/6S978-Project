@@ -1,0 +1,28 @@
+# Served names this cell registers (sft.merge -> <ckpts>/registry.yaml). Identical recipe and steps; the cells
+# differ ONLY in what the input shows (sft.export_vep: same 9,850 class-balanced train-pool rows).
+#   sbatch slurm/train_native.sbatch bioreason-1.7b <root>/sft_data/vep/<data> <name> <port> [--seed N]
+base: bioreason-1.7b
+train_datasets: [vep-indel-train_pool, vep-brca1-train_pool]
+recipe: {trainer: dnaharness.sft.train_native, epochs: 1, lr: 1.0e-4, grad_accum: 16, lora_r: 64, lora_alpha: 128,
+         projection: frozen}
+models:
+  - {name: bioreason-1.7b-vep-dna,       data: vep-dna.jsonl,        seed: 0, port: 8014}
+  - {name: bioreason-1.7b-vep-dna-s1,    data: vep-dna.jsonl,        seed: 1, port: 8015}
+  - {name: bioreason-1.7b-vep-nodna,     data: vep-nodna.jsonl,      seed: 0, port: 8016}
+  - {name: bioreason-1.7b-vep-geom-nodna, data: vep-geom-nodna.jsonl, seed: 0, port: 8017}
+  # Fixed-encoder track (2026-11-23): identical recipe, but Evo2 rows from the OFFICIAL TE-FP8 path
+  # (training cache <root>/evo2_cache_vep_train_te; served with registry evo2_cache: evo2_cache_te).
+  - {name: bioreason-1.7b-vep-dna-te,    data: vep-dna.jsonl,        seed: 0, port: 8019, evo2: official}
+  - {name: bioreason-1.7b-vep-dna-te-s1, data: vep-dna.jsonl,        seed: 1, port: 8020, evo2: official}
+  # Ablation (broken-encoder rows, projection trained jointly: train_native --train-projection)
+  - {name: bioreason-1.7b-vep-dna-proj,  data: vep-dna.jsonl,        seed: 0, port: 8018, projection: trained}
+  # ablation (pre-registered; the shipped projection is at init): projection trained jointly (fp32), same steps
+  - {name: bioreason-1.7b-vep-dna-proj,  data: vep-dna.jsonl,        seed: 0, port: 8018, args: --train-projection}
+  # Recipe v2 (agreed rule, 2026-11-23: the v2 check beat chance on indel dev -> every cell retrained with v2):
+  # train_native --epochs 2 --label-weight 1.0 --format-weight 0.1 (loss on the label decision token, format x0.1)
+  - {name: bioreason-1.7b-vep-dna-v2diag,     data: vep-dna.jsonl,        seed: 0, port: 8021, recipe: v2}
+  - {name: bioreason-1.7b-vep-nodna-v2,       data: vep-nodna.jsonl,      seed: 0, port: 8022, recipe: v2}
+  - {name: bioreason-1.7b-vep-geom-nodna-v2,  data: vep-geom-nodna.jsonl, seed: 0, port: 8023, recipe: v2}
+  - {name: bioreason-1.7b-vep-dna-te-v2,      data: vep-dna.jsonl,        seed: 0, port: 8024, recipe: v2, evo2: official}
+  - {name: bioreason-1.7b-vep-dna-te-v2-s1,   data: vep-dna.jsonl,        seed: 1, port: 8025, recipe: v2, evo2: official}
+  - {name: bioreason-1.7b-vep-dna-v2-s1,      data: vep-dna.jsonl,        seed: 1, port: 8026, recipe: v2}

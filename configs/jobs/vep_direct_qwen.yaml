@@ -1,0 +1,11 @@
+# VEP Stage 4 (frozen grid): Qwen3-1.7B, direct arm, raw DNA strings inline. Text levels: chr (no gene) and
+# gene; revert_ref = locus without the variant. 2 seeds. Thinking-mode answers -> balanced accuracy only.
+name: vep_direct_qwen
+purpose: eval
+serve: {models: [qwen3-1.7b], policy: sampled}
+datasets: [vep-indel/raw-wt-chr, vep-indel/raw-no_dna-chr, vep-indel/raw-wt-gene, vep-indel/raw-no_dna-gene,
+           vep-indel/raw-revert_ref-chr, vep-brca1/raw-wt-chr, vep-brca1/raw-revert_ref-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: direct, model: qwen3-1.7b}

@@ -19,7 +19,10 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
-from dnaharness import config
+from dnaharness import config, tasks
+
+# Index fields copied into each trial row when a task family provides them (absent for KEGG / harness).
+EXTRA_INDEX_KEYS = ("task", "source", "dna_condition", "text_level", "geom_class", "sample_weight")
 
 
 def _load_jsonl(p: Path) -> List[dict]:
@@ -185,8 +188,20 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
             "started_at": res.get("started_at"), "finished_at": res.get("finished_at"),
             **{k: idx.get(k) for k in ("episode_id", "row_id", "condition", "interface", "dataset",
                                        "label", "donor_row_id", "donor_label", "type", "split")},
+            # newer task families (VEP): only when present, so KEGG/harness parquets keep their columns
+            **{k: idx[k] for k in EXTRA_INDEX_KEYS if k in idx},
         }
-        if idx.get("label") is not None:                    # KEGG task: bio-mirage metric
+        kind = tasks.kind_of_index_row(idx)
+        if kind == "vep":                                   # variant-effect task: strict binary scorer
+            rec["gold_label"] = idx["gold"]["answer"]
+            rec.update(tasks.score("vep", answer, idx))
+            frac = _vote_fraction(tdir, "pathogenic")
+            if frac is not None:
+                rec["score_pathogenic"] = frac
+            if idx.get("donor_label"):
+                rec["follows_donor"] = rec["predicted_label"] == idx["donor_label"]
+                rec["follows_original"] = rec["predicted_label"] == rec["gold_label"]
+        elif idx.get("label") is not None:                  # KEGG task: bio-mirage metric
             from dnaharness.data.labels import score_answer
             s = score_answer(answer, idx["label"], _labels()) if answer else None
             rec.update(predicted_label=s.predicted_label if s else None, correct=bool(s and s.correct),
@@ -208,15 +223,43 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
         rows.append(rec)
     df = pd.DataFrame(rows)
     if not df.empty and "row_id" in df and df["row_id"].notna().any():
-        man = pd.read_parquet(config.path("manifest"))[[
-            "row_id", "split", "text_group_id", "pair_id", "gene", "group_majority_label",
-            "is_minority_label", "in_cohort"]].rename(columns={"split": "orig_split"})
-        df = df.merge(man, on="row_id", how="left")
+        df = _merge_manifests(df)
     # attempt index within (task, arm, model) by start time -> seed id
     if not df.empty:
         df = df.sort_values("started_at")
         df["attempt"] = df.groupby(["task_name", "arm", "model"]).cumcount()
     return df
+
+
+def _merge_manifests(df: pd.DataFrame) -> pd.DataFrame:
+    """Join each row's task-family manifest (tasks.TASKS[kind].manifest_cols, renamed). Jobs without a
+    `task` column (all KEGG / harness jobs) take exactly the original KEGG merge."""
+    def merge(d: pd.DataFrame, kind: str) -> pd.DataFrame:
+        spec = tasks.get(kind)
+        cols = [c for c in spec.manifest_cols if c == "row_id" or spec.rename.get(c, c) not in d.columns]
+        man = pd.read_parquet(spec.manifest())[cols].rename(columns=spec.rename)
+        return d.merge(man, on="row_id", how="left")
+    if "task" not in df.columns:
+        return merge(df, "kegg")
+    parts = []
+    for kind, d in df.groupby(df["task"].fillna("kegg"), sort=False):
+        parts.append(merge(d, kind) if tasks.get(kind).manifest else d)
+    return pd.concat(parts, ignore_index=True)
+
+
+def _vote_fraction(tdir: Path, positive: str) -> Optional[float]:
+    """VoteAgent: fraction of mapped samples equal to `positive` (an LLM score for AUROC)."""
+    rp = tdir / "agent" / "response.json"
+    if not rp.exists():
+        return None
+    try:
+        mapped = json.loads(rp.read_text()).get("mapped")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(mapped, list):
+        return None
+    m = [x for x in mapped if x]
+    return (sum(x == positive for x in m) / len(m)) if m else None
 
 
 def gate_audit(job_dir: Path) -> bool:

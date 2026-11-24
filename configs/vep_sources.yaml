@@ -1,0 +1,21 @@
+# Pinned inputs of the variant-effect (VEP) task family. src/dnaharness/data/vep/sources.py downloads each
+# file into <root>/reference/vep/<path> and refuses to use it unless its sha256 matches.
+indel:
+  # BioReason's non-SNV variant-effect set (ClinVar indels; train_dna_qwen.py --dataset_type variant_effect_non_snv)
+  hf_repo: wanglab/variant_effect_non_snv
+  revision: aeba75d031b8cb507b3962ab486aa22700afa31c
+  files:
+    train: {path: indel/train-00000-of-00001.parquet, sha256: 8cb9cc00a13de4a8b38046e2e1d41963b4ad47ff9049e0b157ea6664e0aee12c,
+            url: "https://huggingface.co/datasets/wanglab/variant_effect_non_snv/resolve/aeba75d031b8cb507b3962ab486aa22700afa31c/train-00000-of-00001.parquet"}
+    test:  {path: indel/test-00000-of-00001.parquet, sha256: 41d1e1062cc6dc5f32dd63725026057505c7e78404938aa951b168bb555465ee,
+            url: "https://huggingface.co/datasets/wanglab/variant_effect_non_snv/resolve/aeba75d031b8cb507b3962ab486aa22700afa31c/test-00000-of-00001.parquet"}
+brca1:
+  # Findlay et al. 2018 (Nature 562:217) saturation genome editing of BRCA1, as bundled with the Evo2 repo's
+  # zero-shot BRCA1 notebook; hg19 coordinates, so the chr17 FASTA is GRCh37.p13.
+  repo: ArcInstitute/evo2
+  commit: 80b237fb8c8b5e9a535308a67e3429178a928fbf
+  files:
+    table: {path: brca1/41586_2018_461_MOESM3_ESM.xlsx, sha256: 0100fc651b6ec6015f02a5813660afdcf9cf3969790992104e99e74f7348d0fd,
+            url: "https://raw.githubusercontent.com/ArcInstitute/evo2/80b237fb8c8b5e9a535308a67e3429178a928fbf/notebooks/brca1/41586_2018_461_MOESM3_ESM.xlsx"}
+    fasta: {path: brca1/GRCh37.p13_chr17.fna.gz, sha256: d50b4616790d7352c5025bcf9070a4de4f76bab41c6d2dcd504382c67c5534fb,
+            url: "https://raw.githubusercontent.com/ArcInstitute/evo2/80b237fb8c8b5e9a535308a67e3429178a928fbf/notebooks/brca1/GRCh37.p13_chr17.fna.gz"}

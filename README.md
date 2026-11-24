@@ -52,10 +52,17 @@ does today. `purpose: train` and `purpose: dev` cannot name an eval dataset.
 
 | Class | Datasets | Purpose |
 |---|---|---|
-| `eval` | `kegg-dx` (165-row cohort, every interface and condition), `harness-pilot` | Report-only |
-| `dev` | `kegg-dx-dev` | Prompt and harness debugging |
-| `train` | `harness-train`, `kegg-dx-train_pool` | The only biological text and DNA post-training may see |
-| `plumbing` | `audit`, `kegg-dx-smoke` | Smoke rows are cohort rows; their accuracy is not a result |
+| `eval` | `kegg-dx` (165-row cohort, every interface and condition), `harness-pilot`, `vep-indel`, `vep-brca1` | Report-only |
+| `dev` | `kegg-dx-dev`, `vep-indel-dev`, `vep-brca1-dev` | Prompt and harness debugging |
+| `train` | `harness-train`, `kegg-dx-train_pool`, `vep-indel-train_pool`, `vep-brca1-train_pool` | The only biological text and DNA post-training may see |
+| `plumbing` | `audit`, `kegg-dx-smoke`, `vep-smoke` | Smoke rows are cohort / dev rows; their accuracy is not a result |
+
+The variant-effect (VEP) family (`task_kind: vep`) has its own manifest, built by
+`python -m dnaharness.data.vep.build` from the pinned inputs in
+[`configs/vep_sources.yaml`](configs/vep_sources.yaml). Its train pool shares no gene or locus (indels)
+and no exon (BRCA1) with its eval sets, stays manifest-only (no task dirs), and is exported for SFT by
+`dnaharness.sft.export_vep`. `python -m dnaharness.analysis.vep_leak_audit` is a hard gate before any
+LLM run on it.
 
 The Hugging Face KEGG `train` / `val` / `test` split is BioReason’s history (126 of 165 cohort
 rows are `train`). `orig_split` stays a reporting column in
@@ -92,9 +99,10 @@ Copy [`experiments/_template`](experiments/_template) to `experiments/<kind>/<ap
   `exp_a_shared-*` or `sft_eval_*`.
 
 The first render is a smoke of the new cell on `kegg-dx-dev` or `harness-pilot` only. Reported
-numbers use `purpose: eval` datasets. Prompts stay at `PROMPT_VERSION = v3` in
-[`src/dnaharness/runtime/prompts.py`](src/dnaharness/runtime/prompts.py). A dev-only edit bumps
-that version.
+numbers use `purpose: eval` datasets. Prompt versions are scoped per task family
+(`TASK_PROMPT_VERSIONS` in [`src/dnaharness/runtime/prompts.py`](src/dnaharness/runtime/prompts.py)):
+KEGG and the harness tasks stay at `PROMPT_VERSION = v3` (pinned by hash in `tests/test_prompts.py`),
+VEP is `vep-v1`. A dev-only edit bumps the version of the family it touches.
 
 Submit the copied spec. Leave the baseline YAMLs in `configs/jobs/` unchanged.
 
@@ -299,7 +307,8 @@ Qwen3 thinking-mode sampling (T=0.6, top_p=0.95, top_k=20), 3 seeds per episode.
 
 ### Frozen baseline
 
-Specs in `configs/jobs/` are the frozen grid. New work does not edit them. Numbers are in
+Specs in `configs/jobs/` are the frozen grid, one set per task family (`vep_*.yaml` for the
+variant-effect family; adding a family adds files and edits none). New work does not edit them. Numbers are in
 [docs/STATUS.md](docs/STATUS.md).
 
 | Stage | Question | Cells |

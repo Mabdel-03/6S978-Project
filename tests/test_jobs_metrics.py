@@ -152,3 +152,17 @@ def test_bootstrap_runs_and_brackets_point():
     assert lo <= p <= hi
     p, lo, hi = M.paired_bootstrap(d, d, M.accuracy, n=100)
     assert p == 0 and lo == 0 and hi == 0
+
+
+_CELL_SPECS = sorted(str(p.relative_to(config.CONFIG_DIR.parent)) for p in (config.CONFIG_DIR.parent / "experiments").glob("*/*/job.yaml"))
+
+
+@pytest.mark.parametrize("spec", _CELL_SPECS)
+def test_experiment_cell_specs_render(spec, tmp_path):
+    """Experiment cells (experiments/<kind>/<approach>/job.yaml) render and validate like the frozen grid."""
+    path = config.CONFIG_DIR.parent / spec
+    s = yaml.safe_load(path.read_text())
+    assert "__" not in path.parent.name and s["name"].startswith(f"{path.parent.parent.name}__{path.parent.name}__")
+    _ensure_dataset_dirs(s)
+    out = jobs.render(str(path), jobs_dir=str(tmp_path))
+    _assert_harbor_job(out)

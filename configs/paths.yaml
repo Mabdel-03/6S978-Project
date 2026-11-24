@@ -7,6 +7,9 @@ sif_dir: ${root}/sif
 sandbox_sif: ${root}/sif/bio-sandbox.sif
 evo2_sif: ${root}/sif/evo2.sif
 evo2_cache: ${root}/evo2_cache          # {sha256(window)}.pt  bf16 [L, 1920]  (pre-projection)
+evo2_cache_te: ${root}/evo2_cache_te    # same layout, OFFICIAL Evo2 path (Transformer Engine FP8, Hopper GPU).
+                                        # The TE-blocked path above (BioReason's setting) is broken in our stack:
+                                        # docs/STATUS.md, 2026-11-23. Fixed-encoder models name this cache.
 ckpts: ${root}/ckpts                    # patched / merged checkpoints
 datasets: ${root}/datasets              # generated Harbor task dirs
 manifest: ${root}/datasets/manifest.parquet
