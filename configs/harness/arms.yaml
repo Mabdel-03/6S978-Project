@@ -14,6 +14,9 @@ arms:
   direct_harness:                 # Exp B control: harness system prompt + handles, one call
     import_path: dnaharness.harbor_ext.agents:DirectAgent
     kwargs: {variant: harness}
+  direct_skills:                  # single call with every Evo2 skill readout pre-rendered (skills* interfaces only)
+    import_path: dnaharness.harbor_ext.agents:DirectAgent
+    kwargs: {variant: skills}
   vote:                           # Exp B control: compute-matched majority vote (set k from RLM token spend)
     import_path: dnaharness.harbor_ext.agents:VoteAgent
     kwargs: {variant: auto, k: 5}

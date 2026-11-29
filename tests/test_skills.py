@@ -109,3 +109,19 @@ def test_normalize_label(guess, want):
 
 def test_skills_prompt_has_no_format_braces():
     assert "{" not in RS.SKILLS_PROMPT and "}" not in RS.SKILLS_PROMPT
+
+
+def test_hidden_tools_are_dropped():
+    e = {**_entry("cv"), "hide": ["embedding_probe"]}
+    e.pop("probe")
+    assert "embedding_probe" not in RS.make_tools(e) and "similar_variants" in RS.make_tools(e)
+    assert RS.tool_names({"regime": "cv_group"})[-2:] == ["embedding_probe", "similar_variants"]
+
+
+def test_direct_skills_prompt_carries_every_readout():
+    from dnaharness.runtime import prompts
+    p = prompts.direct_skills_prompt("Which disease?", REF, SNV, _entry("cv"))
+    for k in ("variant_effect", "embedding_delta", "embedding_probe", "similar_variants", "melanoma", "Answer:"):
+        assert k in p
+    assert "normalize_label" not in p
+    assert "No DNA" in prompts.direct_skills_prompt("Q?", None, None, {"regime": "cv"})

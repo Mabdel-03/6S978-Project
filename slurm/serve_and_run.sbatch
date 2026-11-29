@@ -160,7 +160,9 @@ echo
 if [ "${DNAH_AUDIT:-1}" = "1" ] && [[ "$(basename "$FIRST")" != audit* ]]; then
   AJ="$ROOT/jobs/_audits/${SLURM_JOB_ID:-local-$$}"
   # audit task generated for THIS allocation's ports (DNAH_PORT_OFFSET) into its own dataset dir
-  DNAH_DATASETS="$AJ/datasets" "$MAIN/python" -m dnaharness.adapters.audit >/dev/null
+  # API-only allocations (no vLLM model) cannot have a listening vLLM port; any that listens must still need a key
+  DNAH_AUDIT_EXPECT_VLLM=$([ -n "${MODELS// /}" ] && echo 1 || echo 0) \
+    DNAH_DATASETS="$AJ/datasets" "$MAIN/python" -m dnaharness.adapters.audit >/dev/null
   DNAH_DATASETS="$AJ/datasets" "$MAIN/python" -m dnaharness.jobs render configs/jobs/audit.yaml --jobs-dir "$AJ" >/dev/null
   harbor_ run -c "$AJ/audit/harbor_config.yaml" > "$AJ/harbor.log" 2>&1 || true
   "$MAIN/python" -m dnaharness.analysis.collect --gate-audit "$AJ/audit" \

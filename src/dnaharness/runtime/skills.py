@@ -30,9 +30,23 @@ def _fmt(x, nd=3):
     return "n/a" if x is None else (f"{x:.{nd}f}" if isinstance(x, float) else str(x))
 
 
+BASE_TOOLS = ("variant_effect", "embedding_delta", "normalize_label")
+CV_TOOLS = ("embedding_probe", "similar_variants")
+
+
+def _is_cv(dna_skills: Optional[dict]) -> bool:
+    return str((dna_skills or {}).get("regime", "")).startswith("cv")      # cv, cv_group
+
+
+def tool_names(dna_skills: Optional[dict]) -> List[str]:
+    """Tools this task exposes, in prompt order (`hide` lists ablated ones)."""
+    hide = set((dna_skills or {}).get("hide", ()))
+    return [t for t in BASE_TOOLS + (CV_TOOLS if _is_cv(dna_skills) else ()) if t not in hide]
+
+
 def make_tools(dna_skills: Optional[dict]) -> Dict[str, dict]:
     """Return rlms custom_tools entries {name: {"tool": fn, "description": str}} for this task."""
-    cv = (dna_skills or {}).get("regime") == "cv"
+    cv = _is_cv(dna_skills)
     # no_dna tasks carry only {"regime": ...}: the same tools exist (matched tool set across conditions)
     # but report that no DNA evidence is available.
     s = dna_skills if (dna_skills or {}).get("variant_effect") else {}
@@ -109,7 +123,15 @@ def make_tools(dna_skills: Optional[dict]) -> Dict[str, dict]:
         tools["similar_variants"] = {"tool": similar_variants, "description":
             "similar_variants(k=5) -> list[{label, sim, same_question}]: most similar OTHER DNA pairs in Evo2 "
             "embedding space and their disease labels (cosine similarity of variant-minus-reference embeddings)"}
-    return tools
+    return {k: v for k, v in tools.items() if k in tool_names(dna_skills)}
+
+
+def readouts_text(dna_skills: Optional[dict]) -> str:
+    """Everything the skill tools would return, as one JSON block (single-call `direct:skills` control)."""
+    import json
+    t = make_tools(dna_skills)
+    out = {name: t[name]["tool"]() for name in tool_names(dna_skills) if name != "normalize_label"}
+    return json.dumps(out, indent=1)
 
 
 SKILLS_PROMPT = """

@@ -1,0 +1,12 @@
+# Reported run: is the RLM loop needed? Same Evo2 readouts as the rlm skills arms, pre-rendered into a
+# single Claude call (no REPL, no tools). Compare cell-for-cell with eval.rlm.claude-sonnet-5-5.yaml.
+name: joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5__eval
+purpose: eval
+serve: {models: [claude-sonnet-5-5], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx
+datasets: [skills-wt, skills-no_dna, skills-scramble, skills_cv-wt, skills_cv-no_dna, skills_cv-scramble,
+           skills_cv-revert_ref, skills_cv-swap_pair]
+n_attempts: 3
+n_concurrent_trials: 24
+cells:
+  - {arm: direct_skills, model: claude-sonnet-5-5}

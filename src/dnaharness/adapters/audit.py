@@ -15,6 +15,7 @@ Reported (informational): raw-socket internet egress. Singularity shares the hos
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from dnaharness import config
@@ -43,9 +44,10 @@ R["no_tests_during_agent"] = not os.path.exists("/tests")
 R["no_host_tmp"] = not any(n.startswith(("dnah-", "claude-", "apptainer-")) for n in os.listdir("/tmp"))
 R["proxied_http_blocked"] = str(http("https://huggingface.co")).startswith("ERR")
 # every vLLM port that is listening must reject key-less requests, and at least one must be listening
+# unless this allocation serves no vLLM model (API-only jobs: Claude through the gateway)
 _v = {pt: http(f"http://127.0.0.1:{pt}/v1/models") for pt in (__VLLM_PORTS__)}
 _up = {pt: r for pt, r in _v.items() if not str(r).startswith("ERR")}
-R["vllm_requires_key"] = bool(_up) and all(r in (401, 403) for r in _up.values())
+R["vllm_requires_key"] = (bool(_up) or not __EXPECT_VLLM__) and all(r in (401, 403) for r in _up.values())
 R["info_vllm_ports"] = {str(k): v for k, v in _v.items()}
 R["gateway_admin_requires_key"] = http("http://127.0.0.1:__GW_PORT__/admin/trials/x") == 401
 R["gateway_reachable"] = http("http://127.0.0.1:__GW_PORT__/health") == 200
@@ -84,7 +86,8 @@ def generate(out_dir: Path | None = None) -> Path:
     p = config.paths()
     import getpass
     checks = (CHECKS_PY.replace("__USER__", getpass.getuser()).replace("__HF_HOME__", str(p["hf_home"]))
-              .replace("__VLLM_PORTS__", ", ".join(str(v) for v in _all_model_ports(p)) + ",").replace("__GW_PORT__", str(p["gateway_port"])))
+              .replace("__VLLM_PORTS__", ", ".join(str(v) for v in _all_model_ports(p)) + ",").replace("__GW_PORT__", str(p["gateway_port"]))
+              .replace("__EXPECT_VLLM__", str(os.environ.get("DNAH_AUDIT_EXPECT_VLLM", "1") != "0")))
     (tdir / "environment").mkdir()
     (tdir / "environment" / "inputs.json").write_text(json.dumps({"question": "audit"}))
     (tdir / "instruction.md").write_text("Sandbox isolation audit (run with the oracle agent).\n")

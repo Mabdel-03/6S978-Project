@@ -27,7 +27,8 @@ def tasks(manifest, tmp_path_factory):
             g = gold[d["row_id"]]
             table[f"{d['row_id']}|{d['condition']}"] = {
                 "free": {"regime": "free", **free},
-                "cv": {"regime": "cv", **free, "probe": [{"label": g, "p": 0.5}], "neighbors": [{"label": g, "sim": 0.9}]}}
+                **{r: {"regime": r, **free, "probe": [{"label": g, "p": 0.5}], "neighbors": [{"label": g, "sim": 0.9}]}
+                   for r in ("cv", "cv_group")}}
     (out / "_meta" / "skills_table.json").write_text(json.dumps(table))
     A.run(out, interfaces=list(A.SKILL_REGIME), conditions=conds, limit=6)
     return out
@@ -45,7 +46,7 @@ def test_inputs_whitelist_and_no_labels(tasks, manifest):
         assert set(inputs) <= A.ALLOWED_KEYS[meta["interface"]]
         if meta["condition"] == "no_dna":
             if meta["interface"] in A.SKILL_REGIME:      # same tools as with DNA; they report "no DNA"
-                assert set(inputs) == {"question", "dna_skills"} and set(inputs["dna_skills"]) == {"regime"}
+                assert set(inputs) == {"question", "dna_skills"} and set(inputs["dna_skills"]) <= {"regime", "hide"}
             else:
                 assert set(inputs) == {"question"}
         cv_labels = []
@@ -55,7 +56,9 @@ def test_inputs_whitelist_and_no_labels(tasks, manifest):
             # cv readouts are label-trained by design (held-out pair); they may name any closed-list label
             cv_labels = [x["label"] for k in ("probe", "neighbors") for x in sk.pop(k, [])]
             assert all(l.lower() in labels for l in cv_labels)
-            assert sk["regime"] == "cv" or not cv_labels
+            assert sk["regime"].startswith("cv") or not cv_labels
+            for f in A.SKILL_HIDE.get(meta["interface"], ()):      # ablated readouts are absent, not just hidden
+                assert f not in inputs["dna_skills"]
         assert sorted(p.name for p in (tdir / "environment").iterdir()) == ["inputs.json"]
         # nothing agent-visible names the gold label unless the original question text already does --
         # apart from the closed answer list, which is the SAME text in every task (checked here)

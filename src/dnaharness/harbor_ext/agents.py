@@ -164,7 +164,7 @@ class RlmAgent(_GatewayMixin, BaseAgent):
 
 
 class DirectOptions(_CommonOptions):
-    variant: str = Field(default="auto", description="auto | canonical | raw | harness")
+    variant: str = Field(default="auto", description="auto | canonical | raw | harness | skills")
 
 
 class DirectAgent(_GatewayMixin, BaseAgent):
@@ -193,6 +193,9 @@ class DirectAgent(_GatewayMixin, BaseAgent):
         if variant == "raw":
             return [{"role": "user", "content": prompts.direct_raw_prompt(
                 q, inputs.get("reference_sequence"), inputs.get("variant_sequence"))}]
+        if variant == "skills":
+            return [{"role": "user", "content": prompts.direct_skills_prompt(
+                q, inputs.get("reference_sequence"), inputs.get("variant_sequence"), inputs.get("dna_skills"))}]
         if variant == "harness":
             return prompts.direct_harness_messages(q, handles, native=handles is not None)
         raise ValueError(variant)

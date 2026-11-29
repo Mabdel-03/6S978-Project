@@ -126,6 +126,17 @@ def direct_raw_prompt(question: str, ref: Optional[str], var: Optional[str]) -> 
             f"{question.strip()}\n\n{LABEL_MENU}\n\n{DIRECT_FORMAT}")
 
 
+def direct_skills_prompt(question: str, ref: Optional[str], var: Optional[str], dna_skills: Optional[dict]) -> str:
+    """Single-call control for the skills interfaces: the raw-inline prompt plus every Evo2 skill readout
+    the REPL arm could have requested, pre-computed into the prompt (no loop, no tools)."""
+    from .skills import readouts_text
+    dna = "" if ref is None else f"Reference DNA sequence:\n{ref}\n\nVariant DNA sequence:\n{var}\n\n"
+    ev = ("Evo2 embedding readouts for this task (Evo2 is a DNA language model; these are evidence about the "
+          "DNA itself, weigh them against the question text and say which evidence decided the answer):\n"
+          f"{readouts_text(dna_skills)}\n\n")
+    return f"{dna}{ev}{question.strip()}\n\n{LABEL_MENU}\n\n{DIRECT_FORMAT}"
+
+
 def canonical_native_prompt(question: str, handles: Optional[Dict[str, str]]) -> str:
     """Exactly BioReason's training format: [dna ref][dna var][question], no system prompt, no
     instruction. Adjacent handles render as <|dna_start|>..<|dna_end|><|dna_start|>..<|dna_end|>."""

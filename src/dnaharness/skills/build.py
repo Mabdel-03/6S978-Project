@@ -211,6 +211,9 @@ def build(meta: Path, label_meta: Optional[Path] = None, n_pca: int = 32) -> dic
     lab = manifest.loc[lab_rows, ["pair_id", "label", "text_group_id"]].reset_index()
     X = np.stack([pair_vector(*lidx[(r, "wt")]["dna_shas"], st) for r in lab_rows])
     cv = CV(lab, X, n_pca=n_pca)
+    # cv_group: hold out every pair that appears under the queried question (and the donor's question),
+    # so the probe never saw a labelled example of this question. Pairs can recur across questions.
+    group_pairs = lab.groupby("text_group_id").pair_id.agg(set).to_dict()
 
     table: Dict[str, dict] = {}
     hits = collections.Counter()
@@ -222,17 +225,31 @@ def build(meta: Path, label_meta: Optional[Path] = None, n_pca: int = 32) -> dic
         exclude = {m.pair_id}
         if d.get("donor_row_id"):
             exclude.add(manifest.loc[d["donor_row_id"], "pair_id"])
-        ro = cv.readouts(pair_vector(*d["dna_shas"], st), frozenset(exclude), m.text_group_id)
+        groups = {m.text_group_id}
+        if d.get("donor_row_id"):
+            groups.add(manifest.loc[d["donor_row_id"], "text_group_id"])
+        exclude_g = set(exclude).union(*(group_pairs.get(g, set()) for g in groups))
+        x = pair_vector(*d["dna_shas"], st)
+        ro = cv.readouts(x, frozenset(exclude), m.text_group_id)
+        rog = cv.readouts(x, frozenset(exclude_g), m.text_group_id)
         f = free[key]
-        table[key] = {"free": {"regime": "free", **f}, "cv": {"regime": "cv", **f, **ro}}
+        table[key] = {"free": {"regime": "free", **f}, "cv": {"regime": "cv", **f, **ro},
+                      "cv_group": {"regime": "cv_group", **f, **rog}}
         if cond == "wt":
             hits["n"] += 1
             hits["probe_top1"] += ro["probe"][0]["label"] == m.label
             hits["probe_top5"] += m.label in {x["label"] for x in ro["probe"]}
+            hits["group_top1"] += rog["probe"][0]["label"] == m.label
+            hits["group_top5"] += m.label in {x["label"] for x in rog["probe"]}
+            kept = set(lab.label[~lab.pair_id.isin(exclude_g)])
+            hits["group_label_seen"] += m.label in kept
     (meta / "skills_table.json").write_text(json.dumps(table))
     report = {"entries": len(table), "fits": len(cv._fits), "label_meta": str(label_meta),
               "wt_probe_top1": hits["probe_top1"] / max(hits["n"], 1),
-              "wt_probe_top5": hits["probe_top5"] / max(hits["n"], 1), "n_wt": hits["n"], "n_pca": n_pca}
+              "wt_probe_top5": hits["probe_top5"] / max(hits["n"], 1), "n_wt": hits["n"], "n_pca": n_pca,
+              "wt_group_probe_top1": hits["group_top1"] / max(hits["n"], 1),
+              "wt_group_probe_top5": hits["group_top5"] / max(hits["n"], 1),
+              "wt_group_gold_label_in_train": hits["group_label_seen"] / max(hits["n"], 1)}
     (meta / "skills_report.json").write_text(json.dumps(report, indent=2))
     return report
 

@@ -12,6 +12,9 @@ Interfaces (what the sandbox sees in /task/inputs.json; whitelisted keys only):
   native_raw  question, reference_sequence, variant_sequence, dna_handles
   skills      native_raw + dna_skills (label-free Evo2 readouts; runtime/skills.py)
   skills_cv   native_raw + dna_skills (+ in-cohort cross-validated probe / neighbours)
+  skills_cv_noprobe / skills_cv_nonbr   skills_cv without embedding_probe / similar_variants (ablations;
+              the hidden readout is removed from inputs.json, not just from the tool list)
+  skills_cvgroup  skills_cv with every DNA pair of the queried question (text group) held out of the fit
               dna_skills comes from <meta>/skills_table.json (dnaharness.skills.build)
   (no_dna drops every DNA key, for every interface)
 
@@ -33,8 +36,13 @@ from dnaharness.data import conditions as C
 from dnaharness.data.kegg import label_vocabulary
 
 TEMPLATES = Path(__file__).parent / "templates"
-INTERFACES = ("raw", "native", "native_raw", "skills", "skills_cv")
-SKILL_REGIME = {"skills": "free", "skills_cv": "cv"}
+INTERFACES = ("raw", "native", "native_raw", "skills", "skills_cv", "skills_cv_noprobe", "skills_cv_nonbr",
+              "skills_cvgroup")
+SKILL_REGIME = {"skills": "free", "skills_cv": "cv", "skills_cv_noprobe": "cv", "skills_cv_nonbr": "cv",
+                "skills_cvgroup": "cv_group"}
+# skill-table field -> REPL tool it backs; SKILL_HIDE drops both for the ablation interfaces
+SKILL_FIELDS = {"probe": "embedding_probe", "neighbors": "similar_variants"}
+SKILL_HIDE = {"skills_cv_noprobe": ("probe",), "skills_cv_nonbr": ("neighbors",)}
 # Stamped into task.toml only when a task dir is written. Existing dirs are skipped by reset_dir.
 ROLE_ACCESS = {"cohort": "eval", "dev": "dev", "train_pool": "train"}
 ALLOWED_KEYS = {
@@ -44,6 +52,8 @@ ALLOWED_KEYS = {
     "skills": {"question", "reference_sequence", "variant_sequence", "dna_handles", "dna_skills"},
     "skills_cv": {"question", "reference_sequence", "variant_sequence", "dna_handles", "dna_skills"},
 }
+for _i in SKILL_REGIME:
+    ALLOWED_KEYS.setdefault(_i, ALLOWED_KEYS["skills_cv"])
 
 
 def make_handle(key: str, episode_id: str, role: str, sha: str) -> str:
@@ -58,10 +68,10 @@ def build_inputs(ci: C.ConditionInput, interface: str, episode_id: str, key: str
     inputs: dict = {"question": ci.question}
     if ci.dna:
         ref, var = ci.dna
-        if interface in ("raw", "native_raw", "skills", "skills_cv"):
+        if interface == "raw" or interface == "native_raw" or interface in SKILL_REGIME:
             inputs["reference_sequence"] = ref
             inputs["variant_sequence"] = var
-        if interface in ("native", "native_raw", "skills", "skills_cv"):
+        if interface == "native" or interface == "native_raw" or interface in SKILL_REGIME:
             hs = {}
             for role, s in (("reference", ref), ("variant", var)):
                 sha = seq_sha(s)
@@ -76,9 +86,14 @@ def build_inputs(ci: C.ConditionInput, interface: str, episode_id: str, key: str
             if not skills or regime not in skills:
                 raise KeyError(f"no skills_table entry for {ci.row_id}|{ci.condition} ({regime}); "
                                "run python -m dnaharness.skills.build first")
-            inputs["dna_skills"] = skills[regime]
+            inputs["dna_skills"] = dict(skills[regime])
         else:
             inputs["dna_skills"] = {"regime": regime}     # same tools, which report that no DNA was given
+        hide = SKILL_HIDE.get(interface, ())
+        for f in hide:
+            inputs["dna_skills"].pop(f, None)
+        if hide:
+            inputs["dna_skills"]["hide"] = [SKILL_FIELDS[f] for f in hide]
     assert set(inputs) <= ALLOWED_KEYS[interface], (interface, set(inputs))
     return inputs
 
@@ -94,9 +109,9 @@ def render_instruction(inputs: dict) -> str:
     if "dna_handles" in inputs:
         lines.append("- `dna_handles`: opaque handles standing for the reference and variant DNA.")
     if "dna_skills" in inputs:
-        lines.append("- Evo2 embedding skills (variant_effect, embedding_delta, normalize_label"
-                     + (", embedding_probe, similar_variants" if inputs["dna_skills"].get("regime") == "cv" else "")
-                     + ") are available as REPL functions.")
+        from dnaharness.runtime.skills import tool_names
+        lines.append(f"- Evo2 embedding skills ({', '.join(tool_names(inputs['dna_skills']))}) "
+                     "are available as REPL functions.")
     tmpl = (TEMPLATES / "instruction.md").read_text()
     from dnaharness.runtime.prompts import LABEL_LIST
     return tmpl.format(input_lines="\n".join(lines) + ("\n" if lines else ""), tool_lines=tools,
