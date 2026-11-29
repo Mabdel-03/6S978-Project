@@ -77,7 +77,12 @@ export DNAH_PORT_OFFSET=$((100 * PORT_SLOT))
 FIRST="$1"
 SERVE_JSON="$FIRST/serve.json"
 read_json() { "$MAIN/python" -c "import json,sys;d=json.load(open('$SERVE_JSON'));v=d$1;print(' '.join(v) if isinstance(v,list) else v)"; }
-MODELS=$(read_json "['models']")
+ALL_MODELS=$(read_json "['models']")
+# claude-* names are served by the gateway via the Messages API; everything else gets a vLLM server
+MODELS=""; API_MODELS=""
+for M in $ALL_MODELS; do case "$M" in claude-*) API_MODELS+=" $M" ;; *) MODELS+=" $M" ;; esac; done
+CLAUDE_EFFORT=$(read_json ".get('claude_effort', 'medium')")
+CLAUDE_FALLBACKS=$(read_json ".get('claude_fallbacks', False)")
 POLICY=$(read_json "['policy']")
 META_DIRS=$(read_json "['meta_dirs']")
 LOG_MESSAGES=$(read_json "['log_messages']")
@@ -108,7 +113,7 @@ ALLOC_GPUS="${CUDA_VISIBLE_DEVICES:-0}"
 # given one on mixed partitions (e.g. B300 3g.135gb), so always request a full-GPU type.
 case "$ALLOC_GPUS" in *MIG-*) echo "[serve] got a MIG slice ($ALLOC_GPUS); request a full GPU type, e.g. --gres=gpu:l40s:1"; exit 4;; esac
 N_MODELS=$(echo $MODELS | wc -w)
-MEM_FRAC=$("$MAIN/python" -c "print(round(0.85/$N_MODELS, 2))")
+MEM_FRAC=$("$MAIN/python" -c "print(round(0.85/max($N_MODELS, 1), 2))")
 for M in $MODELS; do
   PORT=$("$MAIN/python" -c "from dnaharness import config as c;print(c.model_port('$M'))")
   NATIVE=$("$MAIN/python" -c "from dnaharness import config as c;print(int(bool(c.model_cfg('$M').get('native_dna'))))")
@@ -137,6 +142,12 @@ for M in $MODELS; do
 done
 
 GW_ARGS=(--models $MODELS --policy "$POLICY" --log-dir "$GWLOG")
+if [ -n "$API_MODELS" ]; then
+  [ -n "${ANTHROPIC_API_KEY:-}${ANTHROPIC_AUTH_TOKEN:-}" ] || { echo "[serve] Claude models$API_MODELS need ANTHROPIC_API_KEY in the job env"; exit 5; }
+  echo "[serve] Claude via Messages API:$API_MODELS (effort=$CLAUDE_EFFORT fallbacks=$CLAUDE_FALLBACKS)"
+  GW_ARGS+=(--api-models $API_MODELS --claude-effort "$CLAUDE_EFFORT")
+  [ "$CLAUDE_FALLBACKS" = "True" ] && GW_ARGS+=(--claude-fallbacks)
+fi
 [ -n "$META_DIRS" ] && GW_ARGS+=(--meta-dirs $META_DIRS)
 [ "$LOG_MESSAGES" = "True" ] && GW_ARGS+=(--log-messages)
 "$SERVE/python" -m dnaharness.serving.gateway "${GW_ARGS[@]}" > "$GWLOG/gateway.log" 2>&1 &

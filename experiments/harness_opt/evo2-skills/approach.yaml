@@ -1,0 +1,12 @@
+# Embedding-reading REPL skills (src/dnaharness/runtime/skills.py): the agent can query what Evo2-1B
+# computes from THIS task's DNA (likelihood change, per-position embedding change; in the cv regime also a
+# held-out-pair linear probe and nearest pairs) instead of only forwarding opaque handles.
+# Interfaces: skills (label-free) and skills_cv (in-cohort, queried pair + donor pair held out), each
+# native_raw + dna_skills; compare against exp_b_native_raw (same arms, same checkpoints, no skills).
+owner: "haramor"
+kind: harness_opt
+parent_model: bioreason-1.7b
+parent_arm: rlm
+claim:
+  task_accuracy: "rlm on skills / skills_cv beats rlm on native_raw (Exp B: 0.13) on the kegg-dx cohort, intact DNA"
+  dna_use: "intact minus scramble (and minus revert_ref) is positive for skills arms, where it is ~0 for every Exp B arm"

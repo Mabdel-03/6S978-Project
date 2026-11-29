@@ -20,7 +20,7 @@ dependencies = [
 # Orchestration env (Python >= 3.12 because Harbor requires it).
 harbor = ["harbor==0.27.*"]
 # GPU serving env: vLLM + the LM gateway (FastAPI) + native BioReason embedding construction.
-serve = ["vllm==0.21.0", "fastapi>=0.110", "uvicorn>=0.29", "safetensors>=0.4", "transformers>=5.6"]
+serve = ["vllm==0.21.0", "fastapi>=0.110", "uvicorn>=0.29", "safetensors>=0.4", "transformers>=5.6", "anthropic>=2.0"]
 # Stage-3 SFT.
 train = ["trl>=0.19", "peft>=0.15", "accelerate>=1.0", "transformers>=5.6", "safetensors>=0.4"]
 analysis = ["scipy>=1.11", "matplotlib>=3.8", "tabulate>=0.9", "scikit-learn>=1.5"]

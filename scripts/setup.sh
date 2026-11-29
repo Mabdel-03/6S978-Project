@@ -14,16 +14,20 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 ROOT="${DNAH_ROOT:-$(sed -n 's/^root: *//p' configs/paths.yaml | sed 's/ *#.*//')}"
 export UV_CACHE_DIR="$ROOT/uv_cache" HF_HOME="$ROOT/hf_cache" DNAH_ROOT="$ROOT"
+# uv-managed CPython (ships Python.h): Triton JIT-compiles a C helper when vLLM starts, which fails on a
+# system interpreter without development headers ("fatal error: Python.h: No such file or directory").
+export UV_PYTHON_INSTALL_DIR="$ROOT/uv_python" UV_PYTHON_PREFERENCE=only-managed
 mkdir -p "$ROOT"/{envs,hf_cache,sif,jobs,evo2_cache,ckpts,datasets,logs}
 MAIN="$ROOT/envs/main/bin/python"
 SERVE="$ROOT/envs/serve/bin/python"
 
 envs() {
   git submodule update --init --recursive
+  uv python install 3.12
   [ -x "$MAIN" ] || uv venv --python 3.12 "$ROOT/envs/main"
   VIRTUAL_ENV="$ROOT/envs/main" uv pip install -e ".[harbor,analysis,dev]"
   [ -x "$SERVE" ] || uv venv --python 3.12 "$ROOT/envs/serve"
-  VIRTUAL_ENV="$ROOT/envs/serve" uv pip install -e ".[serve,train,dev]"
+  VIRTUAL_ENV="$ROOT/envs/serve" uv pip install -e ".[serve,train,analysis,dev]"
 }
 secrets() { "$MAIN" -c "from dnaharness import config; config.load_secrets(create=True); print('secrets at', config.path('secrets'))"; }
 ckpts() { "$SERVE" -m dnaharness.serving.prepare_ckpt qwen3-1.7b bioreason-1.7b; }

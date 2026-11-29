@@ -1,0 +1,11 @@
+# Claude Sonnet 5.5 as the RLM root controller (Messages API via the gateway; serving/claude_backend.py)
+# with the Evo2 embedding skills, and BioReason-1.7B as the depth-1 llm_query child, which reads DNA
+# handles natively (Evo2 prompt_embeds). Continues the progress report's Claude RLM (Table 1: 62.4% with
+# tools, 45.1% raw DNA, text-majority 70.3%) on the shared harness, sandbox, budgets and conditions.
+owner: "haramor"
+kind: joint
+parent_model: bioreason-1.7b
+parent_arm: rlm
+claim:
+  task_accuracy: "Claude-root rlm on skills_cv beats the text-majority baseline (0.70) and BioReason direct (0.55) on the kegg-dx cohort"
+  dna_use: "intact minus scramble / revert_ref is positive and its answers follow swap_pair donor DNA more often than BioReason direct"

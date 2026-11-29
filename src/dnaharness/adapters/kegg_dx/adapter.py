@@ -10,6 +10,9 @@ Interfaces (what the sandbox sees in /task/inputs.json; whitelisted keys only):
   raw         question, reference_sequence, variant_sequence
   native      question, dna_handles {reference, variant}       (no raw sequence anywhere)
   native_raw  question, reference_sequence, variant_sequence, dna_handles
+  skills      native_raw + dna_skills (label-free Evo2 readouts; runtime/skills.py)
+  skills_cv   native_raw + dna_skills (+ in-cohort cross-validated probe / neighbours)
+              dna_skills comes from <meta>/skills_table.json (dnaharness.skills.build)
   (no_dna drops every DNA key, for every interface)
 
     python -m dnaharness.adapters.kegg_dx.adapter --interfaces raw native --conditions wt no_dna scramble
@@ -30,13 +33,16 @@ from dnaharness.data import conditions as C
 from dnaharness.data.kegg import label_vocabulary
 
 TEMPLATES = Path(__file__).parent / "templates"
-INTERFACES = ("raw", "native", "native_raw")
+INTERFACES = ("raw", "native", "native_raw", "skills", "skills_cv")
+SKILL_REGIME = {"skills": "free", "skills_cv": "cv"}
 # Stamped into task.toml only when a task dir is written. Existing dirs are skipped by reset_dir.
 ROLE_ACCESS = {"cohort": "eval", "dev": "dev", "train_pool": "train"}
 ALLOWED_KEYS = {
     "raw": {"question", "reference_sequence", "variant_sequence"},
     "native": {"question", "dna_handles"},
     "native_raw": {"question", "reference_sequence", "variant_sequence", "dna_handles"},
+    "skills": {"question", "reference_sequence", "variant_sequence", "dna_handles", "dna_skills"},
+    "skills_cv": {"question", "reference_sequence", "variant_sequence", "dna_handles", "dna_skills"},
 }
 
 
@@ -46,14 +52,16 @@ def make_handle(key: str, episode_id: str, role: str, sha: str) -> str:
 
 
 def build_inputs(ci: C.ConditionInput, interface: str, episode_id: str, key: str,
-                 handles_out: Dict[str, str], seqs_out: Dict[str, str]) -> dict:
+                 handles_out: Dict[str, str], seqs_out: Dict[str, str],
+                 skills: Optional[dict] = None) -> dict:
+    """`skills`: this (row, condition)'s entry of skills_table.json, {"free": {...}, "cv": {...}}."""
     inputs: dict = {"question": ci.question}
     if ci.dna:
         ref, var = ci.dna
-        if interface in ("raw", "native_raw"):
+        if interface in ("raw", "native_raw", "skills", "skills_cv"):
             inputs["reference_sequence"] = ref
             inputs["variant_sequence"] = var
-        if interface in ("native", "native_raw"):
+        if interface in ("native", "native_raw", "skills", "skills_cv"):
             hs = {}
             for role, s in (("reference", ref), ("variant", var)):
                 sha = seq_sha(s)
@@ -62,6 +70,15 @@ def build_inputs(ci: C.ConditionInput, interface: str, episode_id: str, key: str
                 seqs_out[sha] = s
                 hs[role] = h
             inputs["dna_handles"] = hs
+    if interface in SKILL_REGIME:
+        regime = SKILL_REGIME[interface]
+        if ci.dna:
+            if not skills or regime not in skills:
+                raise KeyError(f"no skills_table entry for {ci.row_id}|{ci.condition} ({regime}); "
+                               "run python -m dnaharness.skills.build first")
+            inputs["dna_skills"] = skills[regime]
+        else:
+            inputs["dna_skills"] = {"regime": regime}     # same tools, which report that no DNA was given
     assert set(inputs) <= ALLOWED_KEYS[interface], (interface, set(inputs))
     return inputs
 
@@ -76,6 +93,10 @@ def render_instruction(inputs: dict) -> str:
                  "reverse_complement, gc_content, translate, find_motif).\n")
     if "dna_handles" in inputs:
         lines.append("- `dna_handles`: opaque handles standing for the reference and variant DNA.")
+    if "dna_skills" in inputs:
+        lines.append("- Evo2 embedding skills (variant_effect, embedding_delta, normalize_label"
+                     + (", embedding_probe, similar_variants" if inputs["dna_skills"].get("regime") == "cv" else "")
+                     + ") are available as REPL functions.")
     tmpl = (TEMPLATES / "instruction.md").read_text()
     from dnaharness.runtime.prompts import LABEL_LIST
     return tmpl.format(input_lines="\n".join(lines) + ("\n" if lines else ""), tool_lines=tools,
@@ -112,6 +133,13 @@ def run(out_dir: Path, interfaces: Iterable[str], conditions: Iterable[str], rol
             d = json.loads(line)
             index[d["task_name"]] = d
 
+    skills_table: Dict[str, dict] = {}
+    if any(i in SKILL_REGIME for i in interfaces):
+        sp = meta / "skills_table.json"
+        if not sp.exists():
+            raise SystemExit(f"{sp} missing: run python -m dnaharness.skills.build first")
+        skills_table = json.loads(sp.read_text())
+
     n_written = 0
     for rid in ids:
         cis = C.build(rid, conditions=tuple(conditions), manifest=manifest)
@@ -120,7 +148,8 @@ def run(out_dir: Path, interfaces: Iterable[str], conditions: Iterable[str], rol
                 episode_id = hmac_hex(key, f"{rid}|{cond}|{itf}", 12)
                 task_name = f"kdx-{episode_id}"
                 tdir = out_dir / f"{itf}-{cond}" / task_name
-                inputs = build_inputs(ci, itf, episode_id, key, handles, seqs)
+                inputs = build_inputs(ci, itf, episode_id, key, handles, seqs,
+                                      skills_table.get(f"{rid}|{cond}"))
                 index[task_name] = {
                     "task_name": task_name, "episode_id": episode_id, "row_id": rid,
                     "condition": cond, "interface": itf, "dataset": f"{itf}-{cond}",

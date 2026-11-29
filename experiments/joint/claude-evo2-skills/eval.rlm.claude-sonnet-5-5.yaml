@@ -1,0 +1,14 @@
+# Reported run (purpose eval): Claude Sonnet 5.5 rlm root on the locked kegg-dx cohort, core conditions, 3 seeds.
+# native_raw = the same arm without skills (in-job comparator); skills = label-free; skills_cv = + held-out probe.
+# Render in chunks (6 h GPU limit): python -m dnaharness.jobs render <this> --chunk i/3
+name: joint__claude-evo2-skills__rlm__claude-sonnet-5-5__eval
+purpose: eval
+serve: {models: [claude-sonnet-5-5, bioreason-1.7b], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx
+datasets: [native_raw-wt, native_raw-no_dna, native_raw-scramble,
+           skills-wt, skills-no_dna, skills-scramble,
+           skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 3
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: claude-sonnet-5-5, kwargs: {child_model: bioreason-1.7b}}
