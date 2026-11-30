@@ -1,0 +1,12 @@
+# Reported run: can the 1.7B models use the readouts when no tool use is needed? One call with every
+# Evo2 readout pre-rendered (direct_skills); BioReason-1.7B and its base Qwen3-1.7B, 1 seed.
+name: harness_opt__evo2-skills__direct_skills__small__eval
+purpose: eval
+serve: {models: [qwen3-1.7b, bioreason-1.7b], policy: sampled}
+dataset_root: kegg-dx
+datasets: [native_raw-wt, skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: direct_skills, model: qwen3-1.7b}
+  - {arm: direct_skills, model: bioreason-1.7b}

@@ -38,6 +38,21 @@ models:
     dna_projection: dna_projection.pt
     dna_pad_id: 151670
 
+  # Open-controller scaling (same family and chat template as qwen3-1.7b; single GPU each).
+  qwen3-8b:
+    repo: Qwen/Qwen3-8B
+    revision: b968826d9c46dd6066d109eabc6255188de91218
+    port: 8004
+    native_dna: false
+    template: hf
+
+  qwen3-14b:
+    repo: Qwen/Qwen3-14B
+    revision: 40c069824f4251a91eefaf281ebe4c544efd3e18
+    port: 8005
+    native_dna: false
+    template: hf
+
   # Stage-3 teacher (root model for trajectory generation).
   qwen3-32b:
     repo: Qwen/Qwen3-32B

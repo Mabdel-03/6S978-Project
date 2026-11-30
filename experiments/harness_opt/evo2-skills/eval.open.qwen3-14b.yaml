@@ -1,0 +1,13 @@
+# Reported run: open-controller scaling (Qwen3 family, same template as qwen3-1.7b), 1 seed.
+# Two cells on the same tasks: rlm (REPL loop with the skills as functions) and direct_skills (one call,
+# every readout pre-rendered; on native_raw-wt it is the plain raw-inline single call).
+name: harness_opt__evo2-skills__open__qwen3-14b__eval
+purpose: eval
+serve: {models: [qwen3-14b], policy: sampled}
+dataset_root: kegg-dx
+datasets: [native_raw-wt, skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: qwen3-14b}
+  - {arm: direct_skills, model: qwen3-14b}

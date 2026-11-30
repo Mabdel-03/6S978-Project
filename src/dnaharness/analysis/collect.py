@@ -129,6 +129,23 @@ def load_gateway_calls(job_dir: Path) -> List[dict]:
     return out
 
 
+INFRA_ERRORS = {"billing": ("credit balance is too low", "billing"), "auth": ("authentication_error",)}
+
+
+def _infra_error(run_meta: dict, res: dict, response_json: Optional[Path] = None) -> Optional[str]:
+    """Provider-side failures (no model behaviour behind them): such trials are dropped from analysis,
+    not scored as wrong answers. 2026-11-29: an exhausted API balance turned a whole job into 0/0 rows."""
+    blob = str(run_meta.get("error") or "") + str((res.get("exception_info") or {}).get("exception_message") or "")
+    if response_json is not None and response_json.exists():         # direct / vote arms
+        r = json.loads(response_json.read_text())
+        blob += " ".join(str(x.get("error") or "") for x in ([r] + list(r.get("samples", []))) if isinstance(x, dict))
+    blob = blob.lower()
+    for kind, needles in INFRA_ERRORS.items():
+        if any(n in blob for n in needles):
+            return kind
+    return None
+
+
 def collect_job(job_dir: Path) -> pd.DataFrame:
     job_dir = Path(job_dir)
     gw_calls = load_gateway_calls(job_dir)
@@ -169,6 +186,7 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
             "verifier_correct": rewards.get("correct"),
             "exception": (res.get("exception_info") or {}).get("exception_type"),
             "status": run_meta.get("status"), "n_iterations": run_meta.get("n_iterations"),
+            "infra_error": _infra_error(run_meta, res, tdir / "agent" / "response.json"),
             # REPL arms: answer came from rlms' out-of-turns fallback call (never submitted in-protocol)
             "fallback_answer": run_meta.get("fallback_answer"), "n_code_blocks": run_meta.get("n_code_blocks"),
             "prompt_version": run_meta.get("prompt_version"),
@@ -210,6 +228,11 @@ def collect_job(job_dir: Path) -> pd.DataFrame:
             "row_id", "split", "text_group_id", "pair_id", "gene", "group_majority_label",
             "is_minority_label", "in_cohort"]].rename(columns={"split": "orig_split"})
         df = df.merge(man, on="row_id", how="left")
+    if not df.empty and df["infra_error"].notna().any():
+        bad = df[df.infra_error.notna()]
+        print(f"[collect] {job_dir.name}: dropping {len(bad)} trials with provider-side errors "
+              f"{bad.infra_error.value_counts().to_dict()}; rerun them", file=sys.stderr)
+        df = df[df.infra_error.isna()]
     # attempt index within (task, arm, model) by start time -> seed id
     if not df.empty:
         df = df.sort_values("started_at")

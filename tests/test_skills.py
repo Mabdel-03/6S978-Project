@@ -125,3 +125,13 @@ def test_direct_skills_prompt_carries_every_readout():
         assert k in p
     assert "normalize_label" not in p
     assert "No DNA" in prompts.direct_skills_prompt("Q?", None, None, {"regime": "cv"})
+
+
+def test_infra_errors_are_tagged_not_scored(tmp_path):
+    from dnaharness.analysis.collect import _infra_error
+    msg = "BadRequestError: 400 - Your credit balance is too low to access the Anthropic API."
+    assert _infra_error({"error": msg}, {}) == "billing"
+    assert _infra_error({"status": "ok"}, {}) is None
+    rj = tmp_path / "response.json"
+    rj.write_text('{"error": "{\\"message\\": \\"Your credit balance is too low\\"}", "content": null}')
+    assert _infra_error({}, {}, rj) == "billing"
