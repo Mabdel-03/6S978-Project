@@ -6,20 +6,30 @@ target can't fix this. 97% of KEGG reasonings name the disease, so after the rea
 doesn't depend on the DNA. Here the target is the ANSWER ONLY, with thinking off
 (`<think>\n\n</think>\n\nAnswer: <label><|im_end|>`), and the DNA path is trained directly.
 
-Objectives (per training row r with gold y; s(c) = summed log p(answer tokens | prompt with condition c's DNA)):
-  sft       CE(y | wt)                                                   (control: more of BioReason's SFT)
-  contrast  CE(y | wt) + lam * [ relu(m - (s(wt) - s(scramble)))
-                                 + relu(m - (s(wt) - s(text_conflict))) ]
-text_conflict is the SAME question with a same-gene donor variant that has a DIFFERENT label. That hinge
-can only be met by reading the variant itself, not by spotting shuffled DNA. Donors stay within the
-training fold because folds are by gene.
+Folds. Which DNA features separate one label from another is specific to each gene, so a native model
+can't learn it for a gene it never saw (a first leave-gene-out run, 2026-11-30, gave a constant majority
+prediction). The folds here therefore hold out DNA PAIRS (`pairKofN`), the protocol the 0.74 probe uses.
+Text-majority information is available to the model, as to the text-majority baseline, so the DNA-use
+test is wt > scramble (and minority-row accuracy). The gene folds (`prnp`, `rest`) still work.
+
+Objectives (s(L | c) = summed log p(label L's tokens | prompt with condition c's DNA, "Answer: "); the
+format prefix is NOT scored. A first hinge on the whole answer was met by no longer writing "Answer:".)
+  sft       CE("Answer: y" | wt), rows uniform                        (BioReason's recipe, answer only)
+  sft_bal   the same with rows sampled so each (question group, label) cell has equal weight
+  pair_bal  sft_bal + lam * CE over the labels of the row's question group: softmax_L s(L | own DNA).
+            Rows in a group share the question text, so only the DNA can separate their labels.
+
+--summary appends two pooled tokens after the variant block, proj(mean var) and proj(mean var - mean
+ref). That is the mean-pooled view the 0.74 probe reads, given to the LM. It tests whether the
+per-position DNA tokens are the bottleneck (pair_bal alone barely fit its training rows: pair CE
+0.61 vs 0.69 chance after 3 epochs).
 
 Trainable: LoRA on the LM + the DNA projection (full). Evo2 is not run: rows come from <evo2_cache>,
 exactly as the gateway builds prompt_embeds (serving/native.py). Thinking-off is also how we evaluate
 (`--eval`): greedy answer per held-out row and condition, plus log p(gold).
 
-    python -m dnaharness.posttrain.native_contrast --fold prnp --objective contrast --out <dir>
-    python -m dnaharness.posttrain.native_contrast --fold prnp --eval --ckpt <dir or 'base'> --out <dir>
+    python -m dnaharness.posttrain.native_contrast --fold pair0of5 --objective pair_bal --out <dir>
+    python -m dnaharness.posttrain.native_contrast --fold pair0of5 --eval --ckpt <dir or 'base'> --out <dir>
 """
 from __future__ import annotations
 
@@ -49,10 +59,25 @@ def episodes(dataset_root: Path) -> Dict[tuple, dict]:
     return out
 
 
+def fold_rows(fold: str, man) -> set:
+    """Held-out row ids. `prnp` / `rest`: gene folds (posttrain/data.py). `pairKofN`: every row whose
+    DNA pair falls in shard K of N (pairs shuffled with a fixed seed), so a pair never straddles folds."""
+    import re
+    from dnaharness.posttrain.data import held_out_rows
+    m = re.fullmatch(r"pair(\d+)of(\d+)", fold)
+    if not m:
+        return held_out_rows(fold, man)
+    k, n = int(m.group(1)), int(m.group(2))
+    pairs = sorted(man.pair_id.unique())
+    random.Random(1234).shuffle(pairs)
+    shard = {p for i, p in enumerate(pairs) if i % n == k}
+    return set(man.index[man.pair_id.isin(shard)])
+
+
 class Native:
     """BioReason prompt -> inputs_embeds with a (possibly trainable) projection. Mirrors BioReasonRenderer."""
 
-    def __init__(self, ckpt_dir: Path, evo2_dir: Path, device="cuda"):
+    def __init__(self, ckpt_dir: Path, evo2_dir: Path, device="cuda", summary: bool = False):
         import torch
         from transformers import AutoTokenizer
         config.ensure_bioreason_on_path()
@@ -64,6 +89,7 @@ class Native:
         self.pad_id = self.tok.convert_tokens_to_ids("<|dna_pad|>")
         self.im_end = self.tok.convert_tokens_to_ids("<|im_end|>")
         self._rows: Dict[str, object] = {}
+        self.summary = summary          # append proj(mean var) and proj(mean var - mean ref) after the variant block
 
     def evo2(self, sha: str):
         if sha not in self._rows:
@@ -83,7 +109,7 @@ class Native:
         ids = self.prompt_ids(ep["question"], len(shas))
         tgt = self.tok(target, add_special_tokens=False)["input_ids"] + [self.im_end] if target else []
         emb_layer = model.get_input_embeddings()
-        parts, k = [], 0
+        parts, k, means = [], 0, []
         seg: List[int] = []
         for i in ids + tgt:
             if i == self.pad_id:
@@ -92,7 +118,11 @@ class Native:
                     seg = []
                 rows = self.evo2(shas[k]).to(self.device, dtype=proj.weight.dtype)
                 parts.append(proj(rows).to(torch.bfloat16))
+                means.append(rows.float().mean(0))
                 k += 1
+                if self.summary and k == 2:        # the probe's view (pair_vector in skills/build.py), as 2 extra tokens
+                    summ = torch.stack([means[1], means[1] - means[0]]).to(proj.weight.dtype)
+                    parts.append(proj(summ).to(torch.bfloat16))
             else:
                 seg.append(i)
         if seg:
@@ -101,11 +131,12 @@ class Native:
         return torch.cat(parts, 0)[None], tgt
 
 
-def answer_logprob(model, emb, tgt: List[int]):
-    """Summed log p(target tokens) given inputs_embeds whose last len(tgt) positions are the target."""
+def answer_logprob(model, emb, tgt: List[int], skip: int = 0):
+    """Log p of the target tokens (the last len(tgt) positions of inputs_embeds), ignoring the first
+    `skip` of them. Returns (sum, mean) over the scored tokens."""
     import torch
     out = model(inputs_embeds=emb).logits[0, -len(tgt) - 1:-1].float()
-    lp = torch.log_softmax(out, -1).gather(-1, torch.tensor(tgt, device=out.device)[:, None]).squeeze(-1)
+    lp = torch.log_softmax(out, -1).gather(-1, torch.tensor(tgt, device=out.device)[:, None]).squeeze(-1)[skip:]
     return lp.sum(), lp.mean()
 
 
@@ -132,15 +163,29 @@ def load(ckpt_dir: Path, lora_r: int = 0, train_proj: bool = False, adapter: Opt
 
 
 # ------------------------------------------------------------------ train
+def balanced_order(rows: List[str], man, rng: random.Random) -> List[str]:
+    """len(rows) draws with replacement; each (question group, label) cell gets equal weight inside its group."""
+    import collections
+    cell = collections.Counter((man.loc[r, "text_group_id"], man.loc[r, "label"]) for r in rows)
+    n_lab = collections.Counter(g for (g, _) in cell)
+    w = [1.0 / (cell[(man.loc[r, "text_group_id"], man.loc[r, "label"])] * n_lab[man.loc[r, "text_group_id"]]) for r in rows]
+    return rng.choices(rows, weights=w, k=len(rows))
+
+
 def train(a) -> None:
+    import collections
     import torch
-    from dnaharness.posttrain.data import cohort_manifest, held_out_rows
+    from dnaharness.posttrain.data import cohort_manifest
     root = config.path("ckpts") / "bioreason-1.7b"
-    nat = Native(root, config.path("evo2_cache"))
+    nat = Native(root, config.path("evo2_cache"), summary=a.summary)
     eps = episodes(config.path("datasets") / "kegg-dx")
     man = cohort_manifest()
-    held = held_out_rows(a.fold, man)
+    held = fold_rows(a.fold, man)
     rows = sorted({r for (r, c) in eps if r not in held})
+    group_labels = collections.defaultdict(set)              # labels seen in TRAINING rows of each question
+    for r in rows:
+        group_labels[man.loc[r, "text_group_id"]].add(man.loc[r, "label"])
+    prefix = nat.tok("Answer:", add_special_tokens=False)["input_ids"]
     model, proj = load(root, lora_r=a.lora_r, train_proj=True)
     model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
@@ -153,23 +198,28 @@ def train(a) -> None:
     step, t0 = 0, time.time()
     model.train()
     for epoch in range(a.epochs):
-        order = rows[:]
-        rng.shuffle(order)
+        if a.objective == "sft":
+            order = rows[:]
+            rng.shuffle(order)
+        else:
+            order = balanced_order(rows, man, rng)
         for n, rid in enumerate(order):
             gold = man.loc[rid, "label"]
-            target = f"Answer: {gold}"
-            emb, tgt = nat.embeds(model, proj, eps[(rid, "wt")], target)
+            emb, tgt = nat.embeds(model, proj, eps[(rid, "wt")], f"Answer: {gold}")
+            assert tgt[:len(prefix)] == prefix, "tokenizer split 'Answer:' differently"
             s_wt, m_wt = answer_logprob(model, emb, tgt)
             loss = -m_wt
             rec = {"epoch": epoch, "row": rid, "s_wt": float(s_wt)}
-            if a.objective == "contrast":
-                for c in ("scramble", "text_conflict"):
-                    if (rid, c) not in eps:
-                        continue
-                    e2, _ = nat.embeds(model, proj, eps[(rid, c)], target)
-                    s_c, _ = answer_logprob(model, e2, tgt)
-                    loss = loss + a.lam * torch.relu(a.margin - (s_wt - s_c))
-                    rec[f"s_{c}"] = float(s_c)
+            cands = sorted(group_labels[man.loc[rid, "text_group_id"]] | {gold})
+            if a.objective == "pair_bal" and len(cands) > 1:
+                scores = []
+                for lab in cands:
+                    e2, t2 = (emb, tgt) if lab == gold else nat.embeds(model, proj, eps[(rid, "wt")], f"Answer: {lab}")
+                    scores.append(answer_logprob(model, e2, t2, skip=len(prefix))[0])
+                logits = torch.stack(scores)
+                pair_ce = -torch.log_softmax(logits, 0)[cands.index(gold)]
+                loss = loss + a.lam * pair_ce
+                rec["pair_ce"] = float(pair_ce)
             (loss / a.grad_accum).backward()
             rec["loss"] = float(loss)
             log.write(json.dumps(rec) + "\n")
@@ -182,7 +232,7 @@ def train(a) -> None:
                     print(f"epoch {epoch} step {step} loss {rec['loss']:.3f} {time.time() - t0:.0f}s", flush=True)
     model.save_pretrained(str(out))
     torch.save({k: v.to(torch.bfloat16).cpu() for k, v in proj.state_dict().items()}, out / "dna_projection.pt")
-    (out / "dnah_train.json").write_text(json.dumps({**vars(a), "train_rows": len(rows)}, indent=2))
+    (out / "dnah_train.json").write_text(json.dumps({**vars(a), "train_rows": len(rows), "held_out_rows": len(held)}, indent=2))
 
 
 # ------------------------------------------------------------------ eval
@@ -190,12 +240,13 @@ def evaluate(a) -> None:
     import torch
     from dnaharness.data.kegg import label_vocabulary
     from dnaharness.data.labels import score_answer
-    from dnaharness.posttrain.data import cohort_manifest, held_out_rows
+    from dnaharness.posttrain.data import cohort_manifest
     root = config.path("ckpts") / "bioreason-1.7b"
-    nat = Native(root, config.path("evo2_cache"))
+    summary = a.ckpt != "base" and json.loads((Path(a.ckpt) / "dnah_train.json").read_text()).get("summary", False)
+    nat = Native(root, config.path("evo2_cache"), summary=summary)
     eps = episodes(config.path("datasets") / "kegg-dx")
     man = cohort_manifest()
-    rows = sorted(held_out_rows(a.fold, man)) if a.fold != "all" else sorted(man.index)
+    rows = sorted(fold_rows(a.fold, man)) if a.fold != "all" else sorted(man.index)
     adapter = None if a.ckpt == "base" else Path(a.ckpt)
     model, proj = load(root, adapter=adapter)
     model.eval()
@@ -234,19 +285,19 @@ def evaluate(a) -> None:
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--fold", required=True, help="prnp | rest (held-out genes), or 'all' for --eval")
+    ap.add_argument("--fold", required=True, help="pairKofN (held-out DNA pairs), prnp | rest (held-out genes), or 'all' for --eval")
     ap.add_argument("--out", required=True)
     ap.add_argument("--eval", action="store_true")
     ap.add_argument("--ckpt", default="base", help="--eval: adapter dir from training, or 'base'")
     ap.add_argument("--tag", default="", help="--eval: output file suffix")
-    ap.add_argument("--objective", choices=["sft", "contrast"], default="contrast")
+    ap.add_argument("--objective", choices=["sft", "sft_bal", "pair_bal"], default="pair_bal")
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--proj-lr", type=float, default=1e-5)
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lam", type=float, default=1.0)
-    ap.add_argument("--margin", type=float, default=2.0, help="nats, on the summed answer log-prob")
+    ap.add_argument("--summary", action="store_true", help="add 2 pooled DNA summary tokens (see Native)")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
     if not a.tag:
