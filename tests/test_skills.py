@@ -135,3 +135,12 @@ def test_infra_errors_are_tagged_not_scored(tmp_path):
     rj = tmp_path / "response.json"
     rj.write_text('{"error": "{\\"message\\": \\"Your credit balance is too low\\"}", "content": null}')
     assert _infra_error({}, {}, rj) == "billing"
+
+
+def test_direct_skills_without_skills_is_the_raw_call():
+    from dnaharness.harbor_ext.agents import DirectAgent
+    from dnaharness.runtime import prompts
+    inp = {"question": "Q?", "reference_sequence": REF, "variant_sequence": SNV,
+           "dna_handles": {"reference": "<DNA:aaaaaaaaaaaaaaaa>", "variant": "<DNA:bbbbbbbbbbbbbbbb>"}}
+    msgs = DirectAgent._messages(None, inp, "skills")
+    assert msgs[0]["content"] == prompts.direct_raw_prompt("Q?", REF, SNV)

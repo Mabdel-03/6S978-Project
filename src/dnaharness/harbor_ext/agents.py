@@ -186,6 +186,8 @@ class DirectAgent(_GatewayMixin, BaseAgent):
     def _messages(self, inputs: dict, variant: str) -> list:
         q = inputs["question"]
         handles = inputs.get("dna_handles")
+        if variant == "skills" and "dna_skills" not in inputs:
+            variant = "raw"            # non-skills interfaces (native_raw-*): the plain raw-inline baseline
         if variant == "auto":
             variant = "canonical" if handles else "raw"
         if variant == "canonical":
@@ -193,8 +195,6 @@ class DirectAgent(_GatewayMixin, BaseAgent):
         if variant == "raw":
             return [{"role": "user", "content": prompts.direct_raw_prompt(
                 q, inputs.get("reference_sequence"), inputs.get("variant_sequence"))}]
-        if variant == "skills" and "dna_skills" not in inputs:
-            variant = "raw"            # non-skills interfaces (native_raw-*): the plain raw-inline baseline
         if variant == "skills":
             return [{"role": "user", "content": prompts.direct_skills_prompt(
                 q, inputs.get("reference_sequence"), inputs.get("variant_sequence"), inputs.get("dna_skills"))}]
