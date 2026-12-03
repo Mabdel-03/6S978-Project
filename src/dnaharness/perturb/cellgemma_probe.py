@@ -13,7 +13,8 @@ moa_pilot (ten complexes), we vary one input at a time and ask which input the p
 
 Scored against the observed Replogle K562 signature of A (Enrichr, target gene removed): signed overlap
 of the predicted top-50 up/down with the observed top-50, the complex recovered by nearest-neighbour
-lookup of the predicted signature in the labelled pool (A excluded), and Jaccard to the `real` output.
+lookup of the predicted signature in the labelled pool (A excluded), the complex recovered among the other
+knockdowns' predictions under the same condition (cell-agnostic), and Jaccard to the `real` output.
 CellGemma was fine-tuned on Replogle K562, so `real` may be partly recall; symbol_only vs kg_anon
 separates recall of the name from use of the described mechanism.
 
@@ -155,12 +156,23 @@ def score(data: Path, preds: Path, out: Path | None) -> None:
         rows.append({"pert": a, "cls": pool[a][0], "condition": cond, "sample": r["sample"],
                      "n_up": len(up), "n_down": len(down),
                      "overlap_true": len(pv & V[a]) / max(1, (len(pv) * len(V[a])) ** 0.5),
-                     "knn_class_correct": max(set(labs), key=labs.count) == pool[a][0] if labs else False})
+                     "knn_class_correct": max(labs, key=labs.count) == pool[a][0] if labs else False})
     df = pd.DataFrame(rows)
     df["jaccard_to_real"] = [len(texts[(r.pert, r.condition, r.sample)] & texts.get((r.pert, "real", r.sample), set())) /
                              max(1, len(texts[(r.pert, r.condition, r.sample)] | texts.get((r.pert, "real", r.sample), set())))
                              for r in df.itertuples()]
-    s = df.groupby("condition")[["overlap_true", "knn_class_correct", "jaccard_to_real", "n_up", "n_down"]].mean()
+    # cell-agnostic structure: complex recovered among the other knockdowns' predictions in the same condition
+    # and sample (needs no observed signature, so it is fair to the source_tahoe swap)
+    within = []
+    for r in df.itertuples():
+        R = [(b, v) for (b, c, sm), v in texts.items() if c == r.condition and sm == r.sample and b != r.pert]
+        me = texts[(r.pert, r.condition, r.sample)]
+        sims = sorted(((len(me & v) / max(1, (len(me) * len(v)) ** 0.5), pool[b][0]) for b, v in R), key=lambda t: -t[0])
+        labs = [c for _, c in sims[:3]]
+        within.append(bool(labs) and max(labs, key=labs.count) == r.cls)
+    df["within_cond_knn_correct"] = within
+    s = df.groupby("condition")[["overlap_true", "knn_class_correct", "within_cond_knn_correct", "jaccard_to_real",
+                                 "n_up", "n_down"]].mean()
     print(s.reindex([c for c in CONDITIONS if c in s.index]).round(3).to_string())
     rng = np.random.default_rng(0)
     perts = df.pert.unique()

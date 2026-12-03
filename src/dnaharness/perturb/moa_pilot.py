@@ -21,6 +21,14 @@ evidence suffices. Conditions (name x evidence factorial, plus retrieval):
   retr_conflict    name B + real genes of A + A's true neighbours -> does strong evidence beat the name?
   retr_wrong       no name, real genes of A + B's neighbours -> does it check retrieval against the genes?
 
+Set v3 (`build --set v3`, written next to v2; same queries and B as v2):
+  *_skeptic            v2 condition + an instruction that the name and the reference classes may be wrong
+                       and must be checked against the measured genes (name_real, name_conflict,
+                       retr_hidden, retr_conflict, retr_wrong) -> can a prompt restore evidence use?
+  retr_wrong_truesim   B's neighbours, but similarity and shared genes are computed honestly against A's
+                       signature -> does it read the similarity it is shown?
+  retr_conflict_n1/n10 retr_conflict with the top-1 / top-10 neighbours -> how much evidence beats a name?
+
   python -m dnaharness.perturb.moa_pilot build --task drug --data <dir> --out items_drug.jsonl
   python -m dnaharness.perturb.moa_pilot run   --items items_drug.jsonl --model Qwen/Qwen3-8B --out preds.jsonl
   python -m dnaharness.perturb.moa_pilot score --items items_drug.jsonl --preds 'preds_*.jsonl'
@@ -42,6 +50,15 @@ CONDITIONS = ["hidden_real", "hidden_scramble", "hidden_hallmark", "name_only", 
 K = 50                  # genes shown per direction
 PER_CLASS = 10          # query perturbations per class (cap); the rest stay in the reference pool
 N_NEIGH = 5
+SKEPTIC = ("Caution: labels in this prompt may be wrong. The stated perturbation name and the classes attached "
+           "to the reference signatures come from a database that contains errors. Before relying on any label, "
+           "check it against the measured genes above: a reference supports its class only if its shared genes "
+           "actually occur, in the same direction, in the query signature. If the labels and the measurements "
+           "disagree, answer from the measurements.")
+SETS = {"v2": CONDITIONS,
+        "v3": ["name_real_skeptic", "name_conflict_skeptic", "retr_hidden_skeptic", "retr_conflict_skeptic",
+               "retr_wrong_skeptic", "retr_wrong_truesim", "retr_conflict_n1", "retr_conflict_n10"]}
+ALL_CONDITIONS = SETS["v2"] + SETS["v3"]
 
 DRUG_CLASSES = ["mTOR inhibitor", "tubulin polymerization inhibitor", "proteasome inhibitor", "HMGCR inhibitor",
                 "glucocorticoid receptor agonist", "HDAC inhibitor", "HSP inhibitor", "retinoid receptor agonist",
@@ -126,6 +143,22 @@ def neighbours(q: str, pool: dict, n: int = N_NEIGH):
     return sc[:n]
 
 
+def knn_vote(neigh, k: int = 3) -> str:
+    """Majority class of the top-k neighbours; ties go to the class of the most similar one."""
+    labs = [x[2] for x in neigh[:k]]
+    return max(labs, key=labs.count)
+
+
+def rescore(neigh, q: str, pool: dict):
+    """Same neighbours, but similarity and shared genes recomputed against q's own signature."""
+    vq = _vec(pool[q][1], pool[q][2])
+    out = []
+    for _, o, c, _ in neigh:
+        vo = _vec(pool[o][1], pool[o][2])
+        out.append((len(vq & vo) / (len(vq) * len(vo)) ** 0.5, o, c, sorted(vq & vo)))
+    return sorted(out, reverse=True)
+
+
 def retrieval_block(neigh) -> str:
     lines = ["Reference signatures most similar to this one (from a labelled library; identities hidden):"]
     for i, (s, _, c, shared) in enumerate(neigh, 1):
@@ -153,7 +186,7 @@ def hallmark_readout(up, down, hall, universe):
     return "\n".join(lines)
 
 
-def build(task: str, data: Path, out: Path, seed: int = 0) -> None:
+def build(task: str, data: Path, out: Path, seed: int = 0, cset: str = "v2") -> None:
     rng = random.Random(seed)
     T = TASKS[task]
     classes, pool = load_task(task, data)
@@ -192,19 +225,24 @@ def build(task: str, data: Path, out: Path, seed: int = 0) -> None:
             "retr_hidden": T["hidden"] + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool)),
             "retr_conflict": T["named"].format(b) + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool)),
             "retr_wrong": T["hidden"] + "\n" + g + "\n\n" + retrieval_block(neighbours(b, pool)),
+            "retr_wrong_truesim": T["hidden"] + "\n" + g + "\n\n" + retrieval_block(rescore(neighbours(b, pool), name, pool)),
+            "retr_conflict_n1": T["named"].format(b) + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool, 1)),
+            "retr_conflict_n10": T["named"].format(b) + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool, 10)),
         }
+        for c0 in ("name_real", "name_conflict", "retr_hidden", "retr_conflict", "retr_wrong"):
+            ev[c0 + "_skeptic"] = ev[c0] + "\n\n" + SKEPTIC
         nb = neighbours(name, pool)
-        for cond in CONDITIONS:
+        for cond in SETS[cset]:
             items.append({"id": f"{task}:{i}:{cond}", "task": task, "pert": name, "cls": c,
                           "gold": LETTERS[classes.index(c)], "condition": cond,
                           "other": b, "other_letter": LETTERS[classes.index(pool[b][0])],
-                          "knn_letter": LETTERS[classes.index(max({x[2] for x in nb[:3]}, key=[x[2] for x in nb[:3]].count))],
+                          "knn_letter": LETTERS[classes.index(knn_vote(nb))],
                           "prompt": T["head"] + ev[cond] + tail})
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w") as f:
         for it in items:
             f.write(json.dumps(it) + "\n")
-    print(f"[{task}] {len(picked)} perturbations x {len(CONDITIONS)} conditions = {len(items)} items -> {out}")
+    print(f"[{task}] {len(picked)} perturbations x {len(SETS[cset])} conditions = {len(items)} items -> {out}")
     print({c: sum(pool[p][0] == c for p in picked) for c in classes}, "reference pool:", len(pool))
 
 
@@ -238,12 +276,13 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-def score_frame(items_path: Path, preds_glob: str):
+def score_frame(items_glob: str, preds_glob: str):
     import pandas as pd
     items = {}
-    for l in open(items_path):
-        it = json.loads(l)
-        items[it["id"]] = it
+    for ip in sorted(glob.glob(str(items_glob))):
+        for l in open(ip):
+            it = json.loads(l)
+            items[it["id"]] = it
     rows = []
     for p in sorted(glob.glob(preds_glob)):
         for l in open(p):
@@ -253,7 +292,7 @@ def score_frame(items_path: Path, preds_glob: str):
                 continue
             a = parse(r["text"])
             rows.append({"model": Path(r["model"]).name + ("" if r.get("think", True) else "-nothink"),
-                         "task": it["task"], "pert": it["pert"], "cls": it["cls"], "condition": it["condition"],
+                         "task": it["task"], "pert": it["pert"], "other": it["other"], "cls": it["cls"], "condition": it["condition"],
                          "correct": a["pred"] == it["gold"], "parsed": a["pred"] is not None,
                          "follows_other": a["pred"] == it["other_letter"], "follows_knn": a["pred"] == it["knn_letter"],
                          "names_pert": bool(a["ident"]) and _norm(it["pert"]) == _norm(a["ident"].split()[0] if a["ident"] else ""),
@@ -261,14 +300,21 @@ def score_frame(items_path: Path, preds_glob: str):
     return pd.DataFrame(rows)
 
 
-def score(items_path: Path, preds_glob: str, out: Path | None) -> None:
-    df = score_frame(items_path, preds_glob)
-    conds = [c for c in CONDITIONS if c in set(df.condition)]
+def score(items_glob: str, preds_glob: str, out: Path | None) -> None:
+    df = score_frame(items_glob, preds_glob)
+    conds = [c for c in ALL_CONDITIONS if c in set(df.condition)]
     acc = df.pivot_table(index="model", columns="condition", values="correct", aggfunc="mean")[conds]
     print("## class accuracy (10-way, chance 0.10)\n" + acc.round(3).to_string())
-    oth = df[df.condition.isin(["name_conflict", "retr_conflict", "retr_wrong"])]
+    oth = df[df.condition.str.contains("conflict|wrong")]
     print("\n## follows the injected label (conflict: the false name; retr_wrong: the false neighbours)\n"
           + oth.pivot_table(index="model", columns="condition", values="follows_other").round(3).to_string())
+    if "name_only" in set(df.condition):
+        # name prior: does the model follow the false name B only when name_only shows it knows B's class?
+        know = df[df.condition == "name_only"].groupby(["model", "pert"]).correct.mean()
+        c = df[df.condition.str.contains("conflict")].copy()
+        c["knows_other"] = [know.get((m, o), float("nan")) >= 2 / 3 for m, o in zip(c.model, c.other)]
+        print("\n## follows the false name, split by whether name_only shows the model knows that name's class\n"
+              + c.pivot_table(index=["model", "knows_other"], columns="condition", values="follows_other").round(3).to_string())
     print("\n## hidden_real: names the exact perturbation\n" + df[df.condition == "hidden_real"].groupby("model").names_pert.mean().round(3).to_string())
     if out:
         df.to_parquet(out)
@@ -280,8 +326,7 @@ def knn_baseline(task: str, data: Path) -> None:
     hits = []
     for q, (c, _, _) in pool.items():
         nb = neighbours(q, pool, 3)
-        labs = [x[2] for x in nb]
-        hits.append(max(set(labs), key=labs.count) == c)
+        hits.append(knn_vote(nb) == c)
     print(f"[{task}] kNN (k=3 vote, top-{K} genes, leave-one-out over the pool of {len(pool)}): {np.mean(hits):.3f}")
 
 
@@ -290,15 +335,16 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build"); b.add_argument("--task", choices=list(TASKS), required=True)
     b.add_argument("--data", type=Path, required=True); b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--set", choices=list(SETS), default="v2")
     r = sub.add_parser("run"); r.add_argument("--items", type=Path, required=True); r.add_argument("--model", required=True)
     r.add_argument("--out", type=Path, required=True); r.add_argument("--tp", type=int, default=1)
     r.add_argument("--n", type=int, default=1); r.add_argument("--no-think", action="store_true")
-    s = sub.add_parser("score"); s.add_argument("--items", type=Path, required=True); s.add_argument("--preds", required=True)
+    s = sub.add_parser("score"); s.add_argument("--items", required=True, help="items jsonl (glob ok)"); s.add_argument("--preds", required=True)
     s.add_argument("--out", type=Path)
     k = sub.add_parser("knn"); k.add_argument("--task", choices=list(TASKS), required=True); k.add_argument("--data", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.cmd == "build":
-        build(a.task, a.data, a.out)
+        build(a.task, a.data, a.out, cset=a.set)
     elif a.cmd == "run":
         run(a.items, a.model, a.out, a.tp, a.n, not a.no_think)
     elif a.cmd == "score":
