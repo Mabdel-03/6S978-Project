@@ -29,6 +29,12 @@ Set v3 (`build --set v3`, written next to v2; same queries and B as v2):
                        signature -> does it read the similarity it is shown?
   retr_conflict_n1/n10 retr_conflict with the top-1 / top-10 neighbours -> how much evidence beats a name?
 
+Set v4 (mechanism check: is the shared-gene list what a model verifies?):
+  retr_hidden_badshared   A's true neighbours, but each "shared genes" list is replaced by genes absent from A's
+                          signature -> a model that checks shared genes should now reject correct neighbours
+  retr_wrong_fakeshared   B's neighbours, but each "shared genes" list is drawn from A's own signature -> a model
+                          that checks shared genes should now be fooled into following them
+
   python -m dnaharness.perturb.moa_pilot build --task drug --data <dir> --out items_drug.jsonl
   python -m dnaharness.perturb.moa_pilot run   --items items_drug.jsonl --model Qwen/Qwen3-8B --out preds.jsonl
   python -m dnaharness.perturb.moa_pilot score --items items_drug.jsonl --preds 'preds_*.jsonl'
@@ -57,8 +63,9 @@ SKEPTIC = ("Caution: labels in this prompt may be wrong. The stated perturbation
            "disagree, answer from the measurements.")
 SETS = {"v2": CONDITIONS,
         "v3": ["name_real_skeptic", "name_conflict_skeptic", "retr_hidden_skeptic", "retr_conflict_skeptic",
-               "retr_wrong_skeptic", "retr_wrong_truesim", "retr_conflict_n1", "retr_conflict_n10"]}
-ALL_CONDITIONS = SETS["v2"] + SETS["v3"]
+               "retr_wrong_skeptic", "retr_wrong_truesim", "retr_conflict_n1", "retr_conflict_n10"],
+        "v4": ["retr_hidden_badshared", "retr_wrong_fakeshared"]}
+ALL_CONDITIONS = SETS["v2"] + SETS["v3"] + SETS["v4"]
 
 DRUG_CLASSES = ["mTOR inhibitor", "tubulin polymerization inhibitor", "proteasome inhibitor", "HMGCR inhibitor",
                 "glucocorticoid receptor agonist", "HDAC inhibitor", "HSP inhibitor", "retinoid receptor agonist",
@@ -159,6 +166,11 @@ def rescore(neigh, q: str, pool: dict):
     return sorted(out, reverse=True)
 
 
+def fake_shared(neigh, source: list, rng: random.Random):
+    """Same neighbours and similarities, but each shared-gene list is resampled from `source` (signed genes)."""
+    return [(s, o, c, sorted(rng.sample(source, min(len(sh), len(source))))) for s, o, c, sh in neigh]
+
+
 def retrieval_block(neigh) -> str:
     lines = ["Reference signatures most similar to this one (from a labelled library; identities hidden):"]
     for i, (s, _, c, shared) in enumerate(neigh, 1):
@@ -229,6 +241,11 @@ def build(task: str, data: Path, out: Path, seed: int = 0, cset: str = "v2") -> 
             "retr_conflict_n1": T["named"].format(b) + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool, 1)),
             "retr_conflict_n10": T["named"].format(b) + "\n" + g + "\n\n" + retrieval_block(neighbours(name, pool, 10)),
         }
+        vq = sorted(_vec(up, down))
+        absent = sorted({d + x for x in universe for d in "+-"} - set(vq) - {"-" + x for x in up} - {"+" + x for x in down})
+        rs = random.Random(f"{seed}:{name}")
+        ev["retr_hidden_badshared"] = T["hidden"] + "\n" + g + "\n\n" + retrieval_block(fake_shared(neighbours(name, pool), absent, rs))
+        ev["retr_wrong_fakeshared"] = T["hidden"] + "\n" + g + "\n\n" + retrieval_block(fake_shared(neighbours(b, pool), vq, rs))
         for c0 in ("name_real", "name_conflict", "retr_hidden", "retr_conflict", "retr_wrong"):
             ev[c0 + "_skeptic"] = ev[c0] + "\n\n" + SKEPTIC
         nb = neighbours(name, pool)
