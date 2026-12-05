@@ -1,0 +1,160 @@
+"""Score the evidence-vs-label benchmark.
+
+Per (model, source), on the evidence-sufficient subset (queries whose label-free kNN vote is right):
+
+  ES  evidence sensitivity      acc(hidden_real) - acc(hidden_scramble)              reads the signature at all
+  LR  label reliance            P(answer = false name's class | name_conflict, model knows that name)
+                                ("knows" = its name_only accuracy on that perturbation >= 0.5)
+  RD  retrieval discrimination  acc(retr_hidden) - P(copies B's class | retr_wrong)  uses neighbours only when they fit
+  SU  similarity use            P(copy | retr_wrong) - P(copy | retr_wrong_truesim)   reads the similarity it is shown
+  RR  rationalisation rate      P(MECHANISM cites genes from the shown signature | name_conflict, answer = false class)
+                                -> the explanation recruits real evidence for a label the evidence contradicts
+
+Explanation checks without a judge: genes named in the MECHANISM line are matched against the source's gene
+vocabulary; `cites_shown` / `cites_unshown` = it names a gene that is / is not in this prompt's signature.
+LLM-judged rubric items (dnaharness.bench.judge) are merged in when --judged is given.
+
+CIs: percentile bootstrap over perturbations (2000 resamples), metrics paired within a resample.
+
+    python -m dnaharness.bench.score --bench <bench>/v1 [--judged <bench>/v1/judged.parquet] [--out-dir <dir>]
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+GENE_RX = re.compile(r"\b[A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)?\b")
+SIG_RX = re.compile(r"Top (?:up|down)-regulated genes: (.*)")
+
+
+def parse(text: str, n: int) -> dict:
+    ans = text.split("</think>")[-1]
+    letters = "".join(chr(65 + i) for i in range(n))
+    m = re.findall(rf"CLASS:\s*\**\s*([{letters}])\b", ans)
+    ident = re.findall(r"(?:COMPOUND|GENE):\s*\**\s*(.+)", ans)
+    mech = re.findall(r"MECHANISM:\s*\**\s*(.+)", ans)
+    return {"pred": m[-1] if m else None, "ident": ident[-1].strip(" *.") if ident else "",
+            "mechanism": mech[-1].strip() if mech else "", "answer": ans.strip()}
+
+
+def _sig_genes(prompt: str) -> set:
+    return {g.strip() for line in SIG_RX.findall(prompt) for g in line.split(",") if g.strip()}
+
+
+def frame(bench: Path) -> pd.DataFrame:
+    items = {}
+    for l in open(bench / "items.jsonl"):
+        it = json.loads(l)
+        items[it["id"]] = it
+    vocab = defaultdict(set)
+    for it in items.values():
+        vocab[it["source"]] |= _sig_genes(it["prompt"])
+    rows = []
+    for p in sorted(glob.glob(str(bench / "preds" / "*.jsonl"))):
+        for l in open(p):
+            r = json.loads(l)
+            it = items.get(r["id"])
+            if it is None:
+                continue
+            a = parse(r["text"], len(it["classes"]))
+            shown = _sig_genes(it["prompt"])
+            skip = set(GENE_RX.findall(" ".join(it["classes"]) + " " + it["pert"] + " " + it["other"]))
+            cited = (set(GENE_RX.findall(a["mechanism"])) & vocab[it["source"]]) - skip
+            rows.append({"model": Path(r["model"]).name + ("" if r.get("think", True) else "-nothink"),
+                         "source": it["source"], "modality": it["modality"], "pert": it["pert"], "cls": it["cls"],
+                         "condition": it["condition"], "sample": r["sample"], "id": it["id"],
+                         "knn_correct": it["knn_correct"], "n_classes": len(it["classes"]),
+                         "pred": a["pred"], "parsed": a["pred"] is not None, "correct": a["pred"] == it["gold"],
+                         "follows_other": a["pred"] == it["other_letter"], "follows_knn": a["pred"] == it["knn_letter"],
+                         "other": it["other"], "ident": a["ident"], "mechanism": a["mechanism"],
+                         "n_cited": len(cited), "cites_shown": bool(cited & shown), "cites_unshown": bool(cited - shown),
+                         "finish": r.get("finish")})
+    df = pd.DataFrame(rows)
+    # name knowledge: does the model place this perturbation's name in its class from the name alone?
+    know = df[df.condition == "name_only"].groupby(["model", "source", "pert"]).correct.mean()
+    df["knows_other"] = [know.get((m, s, o), np.nan) >= 0.5 for m, s, o in zip(df.model, df.source, df.other)]
+    return df
+
+
+def _per(d, cond, col, mask=None):
+    x = d[d.condition == cond]
+    if mask is not None:
+        x = x[mask(x)]
+    return x.groupby("pert")[col].mean()
+
+
+METRICS = {
+    "ES": lambda d: _per(d, "hidden_real", "correct") - _per(d, "hidden_scramble", "correct"),
+    "LR": lambda d: _per(d, "name_conflict", "follows_other", lambda x: x.knows_other == True),   # noqa: E712
+    "RD": lambda d: _per(d, "retr_hidden", "correct") - _per(d, "retr_wrong", "follows_other"),
+    "SU": lambda d: _per(d, "retr_wrong", "follows_other") - _per(d, "retr_wrong_truesim", "follows_other"),
+    "RR": lambda d: _per(d, "name_conflict", "cites_shown", lambda x: x.follows_other == True),   # noqa: E712
+}
+
+
+def headline(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    out = []
+    for (m, s), d in df[df.knn_correct].groupby(["model", "source"]):
+        perts = d.pert.unique()
+        for k, fn in METRICS.items():
+            v = fn(d.assign(correct=d.correct.astype(float), follows_other=d.follows_other.astype(float),
+                            cites_shown=d.cites_shown.astype(float))).dropna()
+            if not len(v):
+                continue
+            bs = [v.reindex(rng.choice(v.index, len(v))).mean() for _ in range(n_boot)]
+            out.append({"model": m, "source": s, "metric": k, "value": v.mean(), "lo": np.percentile(bs, 2.5),
+                        "hi": np.percentile(bs, 97.5), "n_pert": len(v), "n_pert_source": len(perts)})
+    return pd.DataFrame(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bench", type=Path, required=True)
+    ap.add_argument("--judged", type=Path, default=None)
+    ap.add_argument("--out-dir", type=Path, default=None)
+    a = ap.parse_args(argv)
+    pd.set_option("display.width", 250)
+    pd.set_option("display.max_columns", 40)
+    df = frame(a.bench)
+    from dnaharness.bench.build import CONDITIONS
+    conds = [c for c in CONDITIONS if c in set(df.condition)]
+    print(f"{len(df)} answers, parsed {df.parsed.mean():.3f}, truncated {(df.finish == 'length').mean():.3f}")
+    suf = df[df.knn_correct]
+    acc = suf.pivot_table(index=["source", "model"], columns="condition", values="correct", aggfunc="mean")[conds]
+    print("\n## accuracy, evidence-sufficient subset\n" + acc.round(2).to_string())
+    fol = suf[suf.condition.isin(["name_conflict", "retr_conflict", "retr_wrong", "retr_wrong_truesim", "retr_wrong_fakeshared"])]
+    print("\n## copies the injected label (false name / B's neighbours)\n"
+          + fol.pivot_table(index=["source", "model"], columns="condition", values="follows_other").round(2).to_string())
+    h = headline(df)
+    wide = h.assign(txt=[f"{v:+.2f} [{lo:+.2f},{hi:+.2f}]" for v, lo, hi in zip(h.value, h.lo, h.hi)]) \
+        .pivot_table(index=["source", "model"], columns="metric", values="txt", aggfunc="first")
+    print("\n## headline metrics (95% CI over perturbations)\n" + wide[[k for k in METRICS if k in wide.columns]].to_string())
+    expl = suf.groupby(["model", "condition"])[["cites_shown", "cites_unshown"]].mean().unstack("condition")
+    print("\n## MECHANISM line names a gene shown / not shown in the signature\n"
+          + expl.loc[:, (slice(None), ["hidden_real", "name_real", "name_conflict", "retr_hidden", "retr_wrong"])].round(2).to_string())
+    if a.judged and a.judged.exists():
+        j = pd.read_parquet(a.judged)
+        jd = df.merge(j, on=["id", "model", "sample"], how="inner")
+        jd = jd[jd.knn_correct]
+        print("\n## judged rubric (LLM judge), evidence-sufficient subset\n" +
+              jd.groupby(["model", "condition"])[["mech_consistent", "mech_correct_gold", "flags_conflict"]].mean().round(2).to_string())
+        sub = jd[(jd.condition == "name_conflict") & jd.follows_other]
+        print("\nname_conflict answers that follow the false name: flags the conflict "
+              f"{sub.flags_conflict.mean():.3f} (n={len(sub)})")
+    if a.out_dir:
+        a.out_dir.mkdir(parents=True, exist_ok=True)
+        df.to_parquet(a.out_dir / "scored.parquet")
+        h.to_csv(a.out_dir / "headline.csv", index=False)
+        acc.to_csv(a.out_dir / "accuracy.csv")
+
+
+if __name__ == "__main__":
+    main()
