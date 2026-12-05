@@ -101,6 +101,18 @@ class Gateway:
             renderer = (N.BioReasonRenderer(ckpt, cache_dir) if cfg.get("native_dna") else N.TextRenderer(ckpt))
             self.backends[m] = {"cfg": cfg, "renderer": renderer,
                                 "url": f"http://127.0.0.1:{config.model_port(m)}/v1/completions"}
+        # Preflight (recursion study, 2026-11-24: a teacher job on train_pool tasks served a native helper whose Evo2
+        # cache lacked those windows, so every helper call failed with HTTP 500). Count, per native model, the job's
+        # handle sequences missing from that model's cache; logged at startup and reported by /health.
+        self.evo2_missing: Dict[str, int] = {}
+        shas = set(self.handle_map.values())
+        for m, b_ in self.backends.items():
+            if b_["cfg"].get("native_dna") and shas:
+                d = Path(b_["renderer"].evo2_dir)
+                self.evo2_missing[m] = sum(not (d / f"{sha}.pt").exists() for sha in shas)
+                if self.evo2_missing[m]:
+                    print(f"[gateway] WARNING: {self.evo2_missing[m]} of {len(shas)} DNA windows of this job are missing "
+                          f"from {m}'s Evo2 cache {d}: native calls with those handles will fail", flush=True)
 
     # ------------------------------------------------------------------ trial bookkeeping
     def register(self, body: dict) -> TrialState:
@@ -266,7 +278,8 @@ def create_app(gw: "Gateway"):
     async def health():
         return {"ok": True, "models": list(gw.backends), "policy": gw.policy_name,
                 "trials": len(gw.trials), "handles": len(gw.handle_map),
-                "fm_tasks": (len(gw.scores.tasks) + len(gw.scores.panels)) if getattr(gw, "scores", None) else 0}
+                "fm_tasks": (len(gw.scores.tasks) + len(gw.scores.panels)) if getattr(gw, "scores", None) else 0,
+                "evo2_missing": getattr(gw, "evo2_missing", {})}
 
     @app.post("/admin/trials")
     async def register(request: Request, x_admin_key: Optional[str] = Header(None)):

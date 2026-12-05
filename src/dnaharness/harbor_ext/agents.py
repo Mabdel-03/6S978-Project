@@ -113,6 +113,7 @@ class RlmOptions(_CommonOptions):
     evo2_tool: bool = Field(default=False, description="VEP Stage 5: evo2_score() tool (gateway /fm route, --fm-scores)")
     child_model: Optional[str] = Field(default=None, description="served name for depth-1 calls (default: same as root)")
     demos_file: Optional[str] = Field(default=None, description="host path of in-context demonstrations (Stage 3)")
+    prompt_addendum: Optional[str] = Field(default=None, description="key of prompts.PROMPT_ADDENDA appended to the system prompt")
     label: Optional[str] = Field(default=None, description="report label for analysis.collect (cell arm key); no effect on the run")
 
 
@@ -157,6 +158,9 @@ class RlmAgent(_GatewayMixin, BaseAgent):
         if o.demos_file:
             await environment.upload_file(o.demos_file, "/task/demos.txt")
             cmd += ["--demos-file", "/task/demos.txt"]
+        if o.prompt_addendum:
+            prompts.prompt_addendum(o.prompt_addendum)          # fail fast on the host for an unknown key
+            cmd += ["--prompt-addendum", o.prompt_addendum]
         res = await environment.exec(" ".join(shlex.quote(c) for c in cmd) + " > /logs/agent/driver.log 2>&1",
                                      timeout_sec=o.agent_timeout_sec)
         usage = await self._usage()

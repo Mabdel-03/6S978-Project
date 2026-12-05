@@ -29,6 +29,11 @@ from dnaharness.analysis import metrics as M
 NATIVE = "results/vep_direct_dna_te_v2_trials.parquet"      # Stage 4 reference (both seeds' files are optional)
 NATIVE_S1 = "results/vep_direct_dna_te_v2_s1_trials.parquet"
 PARENT = {"coding_repl_fm": "coding_repl", "rlm_fm": "rlm"}
+BASE_ROOT = "qwen3-1.7b"                          # track A: SFT students are compared with this root in the same arm
+# Recursion study (2026-11-24): arms that reach the DNA signal (tool or native helper) get the host-rule and native
+# contrasts; CROSS adds paired contrasts between arms of the same root on the same rows (interfaces may differ).
+SIGNAL_ARMS = ("coding_repl_fm", "rlm_fm", "rlm_vep_child", "rlm_fm_vep_child")
+CROSS = (("rlm_vep_child", "coding_repl_fm"), ("rlm_vep_child", "coding_repl"), ("rlm_vep_child", "rlm"))
 
 
 def _manifest() -> pd.DataFrame:
@@ -97,21 +102,29 @@ def report(d: pd.DataFrame, rules: pd.DataFrame, native: pd.DataFrame, n_boot: i
         for arm, ga in g.groupby("arm"):
             for cond, gc in ga.groupby("cond"):
                 fm = gc["fm_calls"].fillna(0) if "fm_calls" in gc else pd.Series(0, index=gc.index)
+                ch = gc["child_calls"].fillna(0) if "child_calls" in gc else pd.Series(0, index=gc.index)
+                chd = gc["child_calls_with_dna"].fillna(0) if "child_calls_with_dna" in gc else pd.Series(0, index=gc.index)
                 arms.append({"model": model, "source": src, "arm": arm, "condition": cond, "n": len(gc),
                              "valid": round(gc.valid_output.mean(), 3),
+                             "mapped": round(float(gc.mapped.fillna(False).astype(bool).mean()), 3),   # strict label
                              "in_protocol": round(1 - gc.fallback_answer.fillna(False).astype(bool).mean(), 3),
                              "tool_rate": round(float((fm > 0).mean()), 3),
+                             "subcall_rate": round(float((ch > 0).mean()), 3),           # >= 1 llm_query
+                             "subcall_dna_rate": round(float((chd > 0).mean()), 3),      # >= 1 carrying handles
+                             "subcalls_per_trial": round(float(ch.mean()), 2),
                              "pathogenic_rate": round(float((gc.predicted_label == "pathogenic").mean()), 3),
                              "balanced_accuracy": _est(M.binary_bootstrap(gc, n=n_boot))})
             wt, rr = ga[ga.cond == "wt"], ga[ga.cond == "revert_ref"]
             if len(wt) and len(rr):
                 contrasts.append({"model": model, "source": src, "contrast": f"{arm}: wt - revert_ref",
                                   "delta_balanced_accuracy": _ci(M.binary_bootstrap(wt, db=rr, n=n_boot))})
-        for fm_arm, parent in PARENT.items():
-            a, b = g[(g.arm == fm_arm) & (g.cond == "wt")], g[(g.arm == parent) & (g.cond == "wt")]
+        for x, y in list(PARENT.items()) + list(CROSS):
+            a, b = g[(g.arm == x) & (g.cond == "wt")], g[(g.arm == y) & (g.cond == "wt")]
             if len(a) and len(b):
-                contrasts.append({"model": model, "source": src, "contrast": f"{fm_arm} - {parent} (wt)",
+                contrasts.append({"model": model, "source": src, "contrast": f"{x} - {y} (wt)",
                                   "delta_balanced_accuracy": _ci(M.binary_bootstrap(a, db=b, n=n_boot))})
+        for fm_arm in SIGNAL_ARMS:
+            a = g[(g.arm == fm_arm) & (g.cond == "wt")]
             if not len(a):
                 continue
             src_rows = rows_meta[rows_meta.source == src]
@@ -135,6 +148,12 @@ def report(d: pd.DataFrame, rules: pd.DataFrame, native: pd.DataFrame, n_boot: i
                                   "contrast": f"{fm_arm} (wt) - native vep-dna-te-v2 direct (wt-chr, same rows)",
                                   "host_balanced_accuracy": round(M.balanced_accuracy(nat), 3),
                                   "delta_balanced_accuracy": _ci(M.binary_bootstrap(a, db=nat, n=n_boot))})
+    for (src, arm), g in d[d.cond == "wt"].groupby(["source", "arm"]):     # track A: student - base root, same arm
+        base = g[g.model == BASE_ROOT]
+        for model, gm in g.groupby("model"):
+            if model != BASE_ROOT and len(base):
+                contrasts.append({"model": model, "source": src, "contrast": f"{arm}: {model} - {BASE_ROOT} (wt)",
+                                  "delta_balanced_accuracy": _ci(M.binary_bootstrap(gm, db=base, n=n_boot))})
     return {"arms": arms, "contrasts": contrasts, "agreement": agreement}
 
 

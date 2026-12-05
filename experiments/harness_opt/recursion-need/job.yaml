@@ -1,0 +1,16 @@
+# Dev smoke for the recursion-need cell (render with --chunk 0/4). Reported runs: configs/jobs/
+# vep_harness_vep_child_qwen32b.yaml, vep_panel_routes_qwen32b.yaml, vep_panel_indel_qwen32b.yaml,
+# vep_panel_indel_vep_child_qwen32b.yaml (purpose: eval).
+name: "harness_opt__recursion-need__rlm_vep_child__qwen3-32b"
+purpose: dev
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+datasets: [vep-indel-dev/native_raw-wt-chr, vep-brca1-dev/native_raw-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 28
+cells:
+  - {arm: rlm_vep_child, model: qwen3-32b}

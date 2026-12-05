@@ -45,6 +45,19 @@ arms:
     # native_raw panel datasets (handles per variant); the job must serve the child model too.
     import_path: dnaharness.harbor_ext.agents:RlmAgent
     kwargs: {arm: rlm, child_model: bioreason-1.7b-vep-dna-te-v2, root_sees_dna: false, label: rlm_vep_child}
+    # Also used on single-variant native_raw tasks (recursion study, 2026-11-24): the vep text-root prompt then
+    # shows the helper's trained call format (prompts._VEP_NATIVE_SUBCALL_TEXT).
+  rlm_fm_vep_child:               # Recursion study: both routes to the DNA signal at once (evo2_score() tool AND the
+    # native VEP helper via llm_query). Does the root combine them? native_raw datasets; serve fm_scores + child.
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: rlm, evo2_tool: true, child_model: bioreason-1.7b-vep-dna-te-v2, root_sees_dna: false,
+             label: rlm_fm_vep_child}
+  rlm_vep_child_vote:             # Recursion study: rlm_vep_child + the "child_vote" system-prompt addendum (the
+    # helper's replies are sampled; asking several times and taking the majority is more reliable). Pair with a
+    # max_child_calls budget of several calls per variant. Tests whether recursion can buy the vote@10 gain.
+    import_path: dnaharness.harbor_ext.agents:RlmAgent
+    kwargs: {arm: rlm, child_model: bioreason-1.7b-vep-dna-te-v2, root_sees_dna: false,
+             prompt_addendum: child_vote, label: rlm_vep_child_vote}
   mini_swe:                       # off-the-shelf Harbor built-in agent (runs inside the sandbox); the
     # subclass only resolves the gateway endpoint at run time (per-allocation ports, resume)
     name: mini-swe-agent

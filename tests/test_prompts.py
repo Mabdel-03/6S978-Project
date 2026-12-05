@@ -116,3 +116,39 @@ def test_vep_coding_prompt_is_rlm_prompt_minus_subcall_sections():
         assert not added
         expected = P._SUBCALLS.splitlines() + (P._NATIVE_SUBCALL.splitlines() if native else [])
         assert [l[2:] for l in removed] == [l for l in expected if l.strip()]
+
+
+# ---------------------------------------------------------------- recursion study (2026-11-24)
+
+VEP_SNAPSHOT = "3403da0f77ed86e21343cb04d93a2c4dccdcdc9e77cb07cca56f446ee584af7b"   # 18 renderings, before the change
+
+
+def test_vep_and_panel_prompts_unchanged_except_the_text_root_helper_format():
+    import hashlib
+    import itertools
+    out = {}
+    for sub, nat, bt, rr in itertools.product((False, True), (False, True), (False, True), (True, False)):
+        if (sub, nat, rr) == (True, True, False):
+            continue
+        out[f"vep|{sub}|{nat}|{bt}|{rr}"] = P.system_prompt(subcalls=sub, native=nat, bioreason_tool=bt, task="vep",
+                                                             root_reads_dna=rr)
+    for sub, nat in itertools.product((False, True), (False, True)):
+        out[f"panel|{sub}|{nat}"] = P.panel_system_prompt(subcalls=sub, native=nat)
+    blob = "\n\x00\n".join(f"{k}\n{v}" for k, v in sorted(out.items()))
+    assert hashlib.sha256(blob.encode()).hexdigest() == VEP_SNAPSHOT
+    # the targeted combination: vep text root over the native helper shows the helper's trained call format
+    t = P.system_prompt(subcalls=True, native=True, task="vep", root_reads_dna=False).format(custom_tools_section="")
+    assert 'llm_query(context["dna_handles"]["reference"] + context["dna_handles"]["variant"] + context["question"])' in t
+    assert P._NATIVE_SUBCALL_TEXT not in t
+    # KEGG keeps the generic text-root helper paragraph (bio-child cell)
+    k = P.system_prompt(subcalls=True, native=True, task="kegg", root_reads_dna=False)
+    assert P._NATIVE_SUBCALL_TEXT in k and P._VEP_NATIVE_SUBCALL_TEXT not in k
+
+
+def test_prompt_addenda():
+    import pytest
+    assert P.prompt_addendum(None) == "" and P.prompt_addendum("") == ""
+    v = P.prompt_addendum("child_vote")
+    assert "majority" in v and "{" not in v and "}" not in v          # survives rlms' str.format
+    with pytest.raises(ValueError):
+        P.prompt_addendum("nope")

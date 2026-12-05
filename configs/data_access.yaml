@@ -13,6 +13,34 @@ eval:
   - vep-brca1
   # VEP Stage 6 panels (adapters/vep/panel.py): the same BRCA1 eval variants, ~24 per panel, one exon per panel.
   - vep-panel-brca1
+  # Recursion study (2026-11-24): indel panels, the 873 indel eval variants grouped by chromosome.
+  - vep-panel-indel
+  # OOD compositional-reasoning suite (2026-11-27, docs/OOD_REASONING_TASKS.md). Every eval split is held out
+  # from every train split below by BOTH the biology and the composition:
+  #   family B (rulecomp): eval proteins share no InterPro entry carried by <= 200 pool proteins, and no exact
+  #     sequence, with any training protein; flat-ood uses (location, feature) pairs never composed in
+  #     training; nested (depth 2) and relational (two proteins) rules never appear in training at all.
+  #   family M (mutcomp): eval assays' wild types share < 30% identity (significant local alignment) with every
+  #     training assay's; k2 is one level of composition on new proteins; deep (3-8 substitutions) is never trained.
+  #   family R (regcomp): eval elements share no 40-mer with any training element; pairs-ood composes the
+  #     K562 x WTC11 cell-type pair, never composed in training; triads (depth 2) never appear in training.
+  - bm-rulecomp-atoms
+  - bm-rulecomp-flat-id
+  - bm-rulecomp-flat-ood
+  - bm-rulecomp-nested
+  - bm-rulecomp-relational
+  - bm-mutcomp-singles
+  - bm-mutcomp-k2
+  - bm-mutcomp-deep
+  - bm-regcomp-atoms
+  - bm-regcomp-pairs-id
+  - bm-regcomp-pairs-ood
+  - bm-regcomp-triads
+  # Diagnostic join sets (not headline splits): one single-fact question per (unit, leaf) of the composition
+  # splits above, for composition consistency and decomposed (recursive-harness) accuracy. Same units, so the
+  # same disjointness from training.
+  - bm-rulecomp-leafatoms
+  - bm-regcomp-leafatoms
 
 # Prompt and harness debugging only.
 dev:
@@ -20,6 +48,7 @@ dev:
   - vep-indel-dev
   - vep-brca1-dev
   - vep-panel-brca1-dev
+  - vep-panel-indel-dev
 
 # The only biological text and DNA post-training may see.
 train:
@@ -29,6 +58,23 @@ train:
   # with vep-indel / vep-brca1.
   - vep-indel-train_pool
   - vep-brca1-train_pool
+  # Recursion study (2026-11-24): task dirs built from train_pool rows for harness-SFT teacher trajectories
+  # (adapters/vep/adapter.py and panel.py). Same rows as the train pools above, so no gene / locus / exon in
+  # common with any eval or dev family.
+  - vep-indel-train
+  - vep-brca1-train
+  - vep-panel-brca1-train
+  - vep-panel-indel-train
+  # OOD compositional-reasoning suite: the in-distribution PIECES only -- single facts and one level of
+  # composition over training combinations, on training proteins / assays / elements. Nothing here is a held-out
+  # combination, a depth-2 rule, a two-protein rule, a >= 3-substitution variant or a triad. Disjointness from
+  # the eval splits is stated with them above; docs/POSTTRAIN_DATASETS.md proposes the broader training mix.
+  - bm-rulecomp-train-atoms
+  - bm-rulecomp-train-flat
+  - bm-mutcomp-train-singles
+  - bm-mutcomp-train-k2
+  - bm-regcomp-train-atoms
+  - bm-regcomp-train-pairs
 
 # Smoke rows are cohort rows. Their accuracy is not a result.
 plumbing:

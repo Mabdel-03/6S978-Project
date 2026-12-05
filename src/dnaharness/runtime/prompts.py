@@ -160,6 +160,31 @@ DNA handles: each entry of `context["variants"]` has `dna_handles`, mapping "ref
 _PANEL_NATIVE_SUBCALL_TEXT = """The helper model reads DNA natively and was trained on one variant at a time. To ask it about one variant `v` (an entry of `context["variants"]`), pass that variant's two handles followed by its question, exactly: `llm_query(v["dna_handles"]["reference"] + v["dna_handles"]["variant"] + v["question"])`. It replies with reasoning and a final line 'Answer: benign' or 'Answer: pathogenic'. One prompt may carry at most 4 handles.
 """
 
+# Single-variant VEP, text-only root over the native VEP helper (rlm_vep_child on native_raw tasks; recursion
+# study, 2026-11-24). Replaces _NATIVE_SUBCALL_TEXT for task "vep" only, so the helper is shown its trained format
+# exactly as in panels. No earlier VEP run used this combination (Stage 5 ran raw tasks only); every other vep /
+# vep_panel rendering is pinned by hash in tests/test_prompts.py.
+_VEP_NATIVE_SUBCALL_TEXT = """The helper model reads DNA natively and was trained on one variant at a time. To ask it about this variant, pass the two handles followed by the question, exactly: `llm_query(context["dna_handles"]["reference"] + context["dna_handles"]["variant"] + context["question"])`. It replies with reasoning and a final line 'Answer: benign' or 'Answer: pathogenic'. One prompt may carry at most 4 handles.
+"""
+
+# Optional, named system-prompt additions for harness arms (RlmOptions.prompt_addendum; logged in run_meta as
+# prompt_addendum). An arm with an addendum is a different arm, never a silent edit of an existing one.
+PROMPT_ADDENDA = {
+    # Recursion study: the native helper's replies are sampled (vote@10 of the same model beats its single call).
+    "child_vote": ("\nThe helper's replies are sampled, so asking it the same question again can give a different "
+                   "answer. Asking it several times about the same variant and taking the majority answer is more "
+                   "reliable than a single reply. Your helper-call budget for this task allows several calls per "
+                   "variant.\n"),
+}
+
+
+def prompt_addendum(key: Optional[str]) -> str:
+    if not key:
+        return ""
+    if key not in PROMPT_ADDENDA:
+        raise ValueError(f"unknown prompt addendum {key!r}; known: {sorted(PROMPT_ADDENDA)}")
+    return PROMPT_ADDENDA[key]
+
 
 def _esc(x: str) -> str:
     return x.replace("{", "{{").replace("}", "}}")
@@ -183,7 +208,10 @@ def system_prompt(*, subcalls: bool, native: bool, bioreason_tool: bool = False,
     if native:
         s += _NATIVE_ROOT if root_reads_dna else _NATIVE_ROOT_TEXT
         if subcalls:
-            s += _NATIVE_SUBCALL if root_reads_dna else _NATIVE_SUBCALL_TEXT
+            if root_reads_dna:
+                s += _NATIVE_SUBCALL
+            else:
+                s += _VEP_NATIVE_SUBCALL_TEXT if task == "vep" else _NATIVE_SUBCALL_TEXT
     return s
 
 

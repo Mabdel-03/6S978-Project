@@ -1,0 +1,19 @@
+# Recursion study, track A (experiments/model_opt/vep-harness-sft), 2026-11-24: teacher trajectories for harness
+# SFT of a Qwen3-1.7B root. Qwen3-32B in rlm_vep_child (delegates each variant to the native VEP helper) on
+# train_pool tasks (panels). Pair: sft_vep_teacher_coding_panels_qwen32b (coding_repl_fm, raw interface, same
+# items). Export: python -m dnaharness.sft.export --match-on item --rlm-require child_dna --coding-require fm.
+name: sft_vep_teacher_rlm_panels_qwen32b
+purpose: train
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: teacher
+  log_messages: true
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+datasets: [vep-panel-brca1-train/native_raw-wt-chr, vep-panel-indel-train/native_raw-wt-chr]
+n_attempts: 2
+n_concurrent_trials: 16
+timeout_multiplier: 2.0
+cells:
+  - {arm: rlm_vep_child, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}

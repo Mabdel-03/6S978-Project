@@ -1,0 +1,234 @@
+# Pre-registered gate for the OOD-reasoning task families (docs/OOD_REASONING_TASKS.md).
+#
+# This file is AUTHORITATIVE; docs/BM_GATE.md is its prose companion. It was committed before any
+# screening task was generated, which is the whole point: the survey produced two families
+# (kegg, medea) whose residual turned out to be zero only after the tasks were built and the models
+# were run. A threshold chosen after seeing the screen is not a gate, it is a rationalisation.
+#
+# Amending a threshold invalidates every screen measured under the old version: bump `version`,
+# record the reason in the amendment log in docs/BM_GATE.md, and re-screen.
+#
+# Enforced by `python -m dnaharness.bm.gate` and by each family's `analysis.py gate`, which exits
+# 0 on GO, 2 on NO-GO and 3 on INCONCLUSIVE.
+
+version: 7
+registered: 2026-11-27
+
+screen:
+  n_items_per_subfamily: 3000
+  split: screen
+  seed: 20261127
+
+# --- metric definitions, so the names below are unambiguous -------------------------------------
+# Every accuracy is computed on MAPPED items only, with the mapping rate reported beside it. An
+# unmapped answer is scored 0 by the verifier, so an asymmetric refusal rate would otherwise move
+# every measured chance level without anyone noticing.
+#
+# n                     usable screening items after filtering
+# gold_at_pos0          P(the gold candidate is presented first); pairwise families only
+# answer_yes            P(gold answer is the first label); binary families only
+# mapped                native-arm scorer mapping rate (1 - unmapped)
+# prompt_text_acc       MODEL accuracy with the biological handles REMOVED. Chance by construction;
+#                       above chance means the prompt leaks.
+# no_rule_acc           B only: MODEL accuracy with the RULE removed. Chance by construction (C2).
+# text_probe            best TEXT-ONLY PROBE accuracy. Not chance: it carries real features
+#                       (mutation type, position, BLOSUM, rule shape). The residual's baseline.
+# bio_probe             probe on the biological representation
+# joint_probe           probe on biological representation + text
+# resid / resid_lo      joint_probe - text_probe, and its paired-bootstrap lower bound
+# model_wt / model_shuf native-arm accuracy, intact / shuffled biological input
+# site_text_leak        A1 only: probe on site features derivable from the SHOWN text alone
+# text_cue_acc          A1 only: model accuracy when the substitution is NAMED in the text
+# additive_acc          A3 only: accuracy of summing the measured single-mutant effects
+# oracle                B only: true rule applied to curated property values (a code check, ~1.0)
+# ceiling               B only: true rule applied to PROBE-predicted properties
+# composition_premium   B only: ceiling - joint_probe. THE headline for B (see docs/BM_GATE.md):
+#                       a linear probe cannot represent AND/OR/XOR over LATENT properties with the
+#                       rule as a side feature, so joint - text understates B's achievable ceiling.
+# perprop_auroc         B only: mean per-property probe AUROC (the extraction ceiling)
+# rule_text_leak        B only: bag-of-words probe on the rule text alone
+# covariate_leak        B only: probe on covariates alone (organism, length, annotation score,
+#                       entry existence, reference count) -- the annotation-completeness meta-leak
+# flat_probe_ood        B only: flat probe fit on rule-answers, scored on HELD-OUT rule combinations
+#
+# --- added in v3 (2026-11-27), for the redesigned family B splits (rulecomp-*) ----------------------
+# bio_probe (rulecomp-*)  mean per-property probe BALANCED accuracy on held-out (eval-split) proteins
+# perprop_auroc_floor     the WORST single property's held-out probe AUROC
+# shortcut_excess         realized best-subset shortcut (a reader that skips >= 1 of a rule's properties,
+#                         fit on the TRAIN corpus, scored on this split) minus its analytic ceiling under
+#                         perfect configuration balance. Positive = the corpus leaks beyond the arithmetic
+#                         floor that the operator itself imposes (5/6 for and/or, 0.5 for xor)
+# --- added in v4 (2026-11-27), for family M (mutcomp-*) -------------------------------------------------
+# bio_probe (mutcomp-*)   flat pairwise probe on ESM3(variant a) - ESM3(variant b), fit on the TRAINING splits
+#                         (train-singles + train-k2, training proteins), scored on this split
+# additive_oracle         sum of the TRUE single-mutant scores of each variant's parts, compared: is the answer
+#                         reachable by composing the in-distribution pieces at all?
+# count_rule_acc          "the variant with fewer substitutions is fitter": must be exactly chance, since both
+#                         variants of a pair carry the same number k by construction (a check on our code)
+# composition_premium     (rulecomp-* OOD splits) ceiling - FLAT MLP on [embedding, rule encoding] fit on
+#                         in-distribution rules and scored on this split: what reasoning adds over
+#                         interpolation
+
+defaults:
+  chance: 0.5                    # the "near" target for the construction checks
+  n_min: 800
+  balance_tol: 0.02
+  mapped_min: 0.90
+  prompt_text_chance_tol: 0.03   # |prompt_text_acc - chance|
+  text_probe_max: 0.80           # headroom must exist above the text baseline
+  bio_min: 0.60
+  resid_acc_min: 0.05
+  resid_lo_min: 0.02
+  checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo]
+
+per_family:
+  dms:
+    text_cue_max: 0.60           # if naming the substitution alone beats this, the text carries it
+    site_text_leak_max: 0.55     # the KEGG trap for A1: position + from/to AA + BLOSUM priors
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo,
+             text_cue, site_text_leak]
+  stab:
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo]
+  epi:
+    chance: 0.3333               # three-way: more_extreme / as_predicted / less_extreme
+    resid_acc_min: 0.04
+    resid_lo_min: 0.02
+    text_probe_max: 0.40         # 3-way, so the text arm's ceiling check scales with chance
+    bio_min: 0.38                # must beat 1/3 by a real margin, not 0.60
+    additive_max: 0.40           # the additive null IS chance here, by construction; prove it
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo,
+             additive]
+  rulecomp:
+    oracle_min: 0.98             # a code check on the rules engine, not a model result
+    ceiling_min: 0.70            # a perfect reasoner over a probe-quality extractor
+    premium_min: 0.08            # THE headline: oracle composition over the linear joint probe
+    perprop_auroc_min: 0.75
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    flat_probe_ood_max: 0.55     # the sharpest check: a flat readout must FAIL across rule combos
+    checks: [items, balance_binary, scorer, construction, construction_bio, bio_signal,
+             oracle, ceiling, premium, perprop, rule_text_leak, covariate_leak, flat_probe_ood]
+  mpra-gpra:
+    resid_acc_min: 0.06          # no homology prior in a random library, so a small residual is murky
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo]
+  mpra-lenti:
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo]
+
+  # ---- v3: family B redesigned as five eval splits (docs/OOD_REASONING_TASKS.md, "Family B, v3") ------
+  # Every split is built with configuration balancing (invariant 3) and evaluated on eval-split proteins
+  # that share no specific InterPro signature with any training protein. The v2 `rulecomp` entry above is
+  # SUPERSEDED (see the amendment log) but kept, because the file's value is that nothing is rewritten.
+  rulecomp-atoms:                # single-property questions: the extraction pieces
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor,
+             covariate_leak]
+  rulecomp-flat-id:              # depth-1 rules over TRAINING property pairs: the in-distribution control
+    oracle_min: 0.98
+    ceiling_min: 0.70
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, shortcut, rule_text_leak, covariate_leak]
+  rulecomp-flat-ood:             # depth-1 rules over HELD-OUT property pairs: novel combinations
+    oracle_min: 0.98
+    ceiling_min: 0.70
+    premium_min: 0.08
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, premium, shortcut, rule_text_leak, covariate_leak]
+  rulecomp-nested:               # depth-2 rules (three properties): never trained at any combination
+    oracle_min: 0.98
+    ceiling_min: 0.65            # three extractions compound: 0.9^3 = 0.73 before any reasoning error
+    premium_min: 0.08
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, premium, shortcut, rule_text_leak, covariate_leak]
+  rulecomp-relational:           # rules over TWO proteins: facts must be bound to the right entity
+    oracle_min: 0.98
+    ceiling_min: 0.70
+    premium_min: 0.08
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, premium, shortcut, rule_text_leak, covariate_leak]
+
+  # ---- v4: family M, mutational composition (docs/OOD_REASONING_TASKS.md, "Family M") -----------------
+  # Text is identical across the two candidates, so text_probe = 0.5 by construction and the residual
+  # reduces to the bio probe's margin over chance -- registered anyway, because "by construction" is a
+  # claim about our code that the measurement checks.
+  # DISCLOSURE: additive_oracle was observed while BUILDING the corpus (k2 0.896, deep 0.709), before this
+  # entry was written. Its threshold is therefore set on principle -- composition from the pieces must
+  # clearly beat chance -- at 0.60, not near the observed values. Every other metric here was unmeasured.
+  mutcomp-singles:
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo]
+  mutcomp-k2:
+    additive_oracle_min: 0.60
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo,
+             composable, count_leak]
+  # v6: no threshold changed. The deep split's held-out set was enlarged from 4 assays (3 homology groups) to every
+  # deep-capable group (9 assays) after the first screen -- see docs/BM_GATE.md, amendment 6.
+  mutcomp-deep:
+    additive_oracle_min: 0.60
+    checks: [items, balance, scorer, construction, text_headroom, bio_signal, residual, residual_lo,
+             composable, count_leak]
+
+  # ---- v5: family R, regulatory-DNA composition (docs/OOD_REASONING_TASKS.md, "Family R") ---------------
+  # Facts are measured activity terciles of lentiMPRA elements in HepG2 / K562 / WTC11; every rule spans
+  # DISTINCT elements (within-element cross-cell-type rules were measured infeasible: discordant
+  # configurations are 32-318 per cell-type pair). Built with family B's construction, so the same checks
+  # apply. bio_probe = mean per-cell-type activity-probe balanced accuracy on held-out elements, from
+  # ChatNT's own encoder. covariate_leak = GC content (the only sequence covariate: every element is 230 bp)
+  # plus the rule encoding. Registered before any regcomp probe or model run was measured.
+  regcomp-atoms:
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, covariate_leak]
+  regcomp-pairs-id:
+    oracle_min: 0.98
+    ceiling_min: 0.70
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, shortcut, rule_text_leak, covariate_leak]
+  regcomp-pairs-ood:
+    oracle_min: 0.98
+    ceiling_min: 0.70
+    premium_min: 0.08
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, premium, shortcut, rule_text_leak, covariate_leak]
+  regcomp-triads:
+    oracle_min: 0.98
+    ceiling_min: 0.65
+    premium_min: 0.08
+    perprop_auroc_min: 0.75
+    perprop_floor_min: 0.60
+    shortcut_excess_max: 0.05
+    rule_text_leak_max: 0.55
+    covariate_leak_max: 0.55
+    checks: [items, balance_binary, scorer, construction, bio_signal, perprop, perprop_floor, oracle,
+             ceiling, premium, shortcut, rule_text_leak, covariate_leak]

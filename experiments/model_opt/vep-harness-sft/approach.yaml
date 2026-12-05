@@ -1,0 +1,28 @@
+# Recursion study, track A (2026-11-24): does harness SFT make a small root use the REPL / recursion more?
+# Stage 3 (KEGG) answer: trajectory SFT made BioReason competent in the REPL (pilot 0.03 -> 0.93) but sub-call
+# rates stayed 1-9%, because only ~8% of the teacher samples contained a sub-call and KEGG never needs one. Here the
+# teacher recurses on every item (Qwen3-32B in rlm_vep_child calls the native helper once per variant), and the
+# helper carries DNA signal the root lacks.
+# Student: qwen3-1.7b root (the helper bioreason-1.7b-vep-dna-te-v2 stays frozen; Stage 3 showed SFT damages a
+# native model's DNA pathway). Teacher data on train_pool tasks only (vep-*-train, vep-panel-*-train): panels and
+# single variants, two harnesses on the same items, success-filtered (single: correct; panel: valid, set F1 >= 0.5)
+# with the behaviour required (rlm: >= 1 helper call carrying DNA; coding: >= 1 evo2_score call), tasks matched by
+# item and completion tokens (sft.export --match-on item). Three LoRAs, Stage 3 recipe (300 steps, r=64):
+#   qwen3-1.7b-vep-sft-rlm     (port 8027)  RLM-delegation trajectories
+#   qwen3-1.7b-vep-sft-coding  (port 8028)  REPL + Evo2-tool trajectories (no recursion)
+#   qwen3-1.7b-vep-sft-answer  (port 8029)  answer-only control (single-variant items; a panel's DNA does not fit)
+# Eval (base qwen3-1.7b + the three students) x {rlm_vep_child on native_raw, coding_repl_fm on raw}: BRCA1 and
+# indel eval panels; single-variant harness subset (wt, revert_ref). Primary readouts: trials with >= 1 helper call
+# carrying DNA, helper calls per variant, tool-call rate, valid / in-protocol, balanced accuracy, wt - revert_ref.
+# Caveat: the helper was trained on a class-balanced subset of the same train pool (the unused rows are one-label),
+# so on teacher tasks it is more accurate than at eval; the teacher learns to trust it.
+owner: "Mabdel-03"
+kind: joint
+parent_model: qwen3-1.7b
+parent_arm: rlm
+claim:
+  task_accuracy: "The RLM-SFT student delegates every variant to the helper and reaches the helper's one-call accuracy (indel panels ~0.87, BRCA1 ~0.62); the coding-SFT student uses evo2_score but stays below; base qwen3-1.7b stays near chance."
+  dna_use: "Sub-calls carry the variant's handles (child_calls_with_dna > 0 in most trials) and single-variant wt - revert_ref > 0 for the RLM-SFT student, ~0 for base."
+result:   # 2026-11-26, docs/STATUS.md "Recursion study, track A"
+  task_accuracy: "Route-specific gains: coding SFT +0.29/+0.42 (single, tool harness; beats Qwen3-32B with the tool), RLM SFT +0.08/+0.23 (panels, helper harness) and +0.04/+0.04 (single; base already delegates 95%). Answer-only SFT hurts (-0.19 to -0.38). No student exceeds the helper's own answers."
+  dna_use: "wt - revert_ref +0.17 to +0.37 wherever a trained route is used; base in the tool harness +0.01. RLM SFT raises in-format helper calls on panels to 85-92% (base 47%, 32B teacher 69-75%)."

@@ -332,9 +332,13 @@ def _row_table(d: pd.DataFrame, score_col: Optional[str] = None) -> pd.DataFrame
     if "sample_weight" in d.columns:
         agg["w"] = ("sample_weight", "first")
     r = d.groupby("row_id").agg(**agg)
-    if "w" not in r:
+    # sample_weight is the inverse inclusion probability of the VEP harness subset; it exists only for subset rows.
+    # It is used only when EVERY row has one (an analysis restricted to the subset). A frame that mixes subset and
+    # non-subset rows (a full-eval analysis) is unweighted: filling the missing weights with 1 (the behaviour before
+    # 2026-11-24) over-weighted subset rows up to 17.6x against the rest (BRCA1 direct, seed 0: 0.651 vs 0.688).
+    if "w" not in r or r["w"].isna().any():
         r["w"] = 1.0
-    r["w"] = r["w"].fillna(1.0).astype(float)
+    r["w"] = r["w"].astype(float)
     return r
 
 

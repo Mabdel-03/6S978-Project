@@ -117,6 +117,7 @@ def main(argv=None) -> int:
     ap.add_argument("--bioreason-tool", action="store_true")
     ap.add_argument("--evo2-tool", action="store_true", help="VEP Stage 5: evo2_score() via the gateway /fm route")
     ap.add_argument("--demos-file", default=None, help="in-context demonstrations appended to the system prompt")
+    ap.add_argument("--prompt-addendum", default=None, help="key of prompts.PROMPT_ADDENDA appended to the system prompt")
     ap.add_argument("--out", default="/logs/agent")
     a = ap.parse_args(argv)
 
@@ -180,6 +181,9 @@ def main(argv=None) -> int:
                                            root_reads_dna=root_reads_dna)
         if not root_reads_dna:
             meta["prompt_variant"] = "text_root"
+        if a.prompt_addendum:
+            sys_prompt += prompts.prompt_addendum(a.prompt_addendum)      # raises on an unknown key
+            meta["prompt_addendum"] = a.prompt_addendum
         if a.demos_file:
             demos = open(a.demos_file).read()
             sys_prompt += "\n\nWorked examples of operating this REPL on other tasks:\n\n" + demos.replace("{", "{{").replace("}", "}}")

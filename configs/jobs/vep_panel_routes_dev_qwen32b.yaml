@@ -1,0 +1,16 @@
+# Dev smoke for vep_panel_routes_qwen32b and the indel-panel arms (BRCA1 dev exon + indel dev panels).
+name: vep_panel_routes_dev_qwen32b
+purpose: dev
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+datasets: [vep-panel-brca1-dev/native_raw-wt-chr, vep-panel-indel-dev/native_raw-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 16
+timeout_multiplier: 2.0
+cells:
+  - {arm: rlm_fm_vep_child, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}
+  - {arm: rlm_vep_child_vote, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 256, max_iterations: 16, agent_timeout_sec: 3400}}

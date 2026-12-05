@@ -17,7 +17,11 @@ ROOT="${DNAH_ROOT:-$(sed -n 's/^root: *//p' configs/paths.yaml | sed 's/ *#.*//'
 export HF_HOME="$ROOT/hf_cache" DNAH_ROOT="$ROOT"
 STUDENT="$1"; COND="$2"; PORT="$3"
 PY="$ROOT/envs/serve/bin/python"
-DATA="$ROOT/sft_data/$STUDENT/$COND.jsonl"
-ADAPTER="$ROOT/ckpts/adapters/$STUDENT-$COND"
+# Optional (recursion study): SFT_SET = data dir under sft_data/ (default: the student), SFT_NAME_PREFIX = served-name
+# prefix (default: <student>-sft). Unset, both reproduce the Stage 3 paths exactly.
+SET="${SFT_SET:-$STUDENT}"
+NAME="${SFT_NAME_PREFIX:-$STUDENT-sft}-$COND"
+DATA="$ROOT/sft_data/$SET/$COND.jsonl"
+if [ -n "${SFT_NAME_PREFIX:-}" ]; then ADAPTER="$ROOT/ckpts/adapters/$NAME"; else ADAPTER="$ROOT/ckpts/adapters/$STUDENT-$COND"; fi
 "$PY" -m dnaharness.sft.train_lora --base "$STUDENT" --data "$DATA" --out "$ADAPTER" ${TRAIN_ARGS:-}
-"$PY" -m dnaharness.sft.merge --base "$STUDENT" --adapter "$ADAPTER" --name "$STUDENT-sft-$COND" --port "$PORT"
+"$PY" -m dnaharness.sft.merge --base "$STUDENT" --adapter "$ADAPTER" --name "$NAME" --port "$PORT"

@@ -1,0 +1,24 @@
+# Recursion study, track B (2026-11-24): does VEP data benefit from recursion / sub-calling, and when?
+# Stages 5-6 found recursion adds nothing: with a tool the root ignores llm_query; with the native helper as the
+# only route it delegates once per variant and reproduces the helper's one-call accuracy (BRCA1 panels 0.617),
+# below the helper's vote@10 (0.730). Sub-calls can only pay where they reach something a single tool call cannot.
+# Three hypotheses, each with a pre-stated readout (Qwen3-32B root; bioreason-1.7b-vep-dna-te-v2 helper):
+#   H1 a stronger sub-model: on single variants (vep_harness_vep_child_qwen32b) and indel panels
+#      (vep_panel_indel_*_qwen32b) delegating beats the Evo2 tool where the helper beats the tool's use
+#      (indels: helper one call 0.87 vs coding_repl_fm 0.73). Readout: rlm_vep_child - coding_repl_fm, paired.
+#   H2 repeated sub-calls (ensembling): with a 256-call budget, does the root vote unprompted (rlm_vep_child_b256),
+#      and when told the replies are sampled (rlm_vep_child_vote), does it approach vote@10? Readouts: helper calls
+#      per variant; balanced accuracy vs 0.617 / 0.730 (vep_panel_routes_qwen32b).
+#   H3 combining routes: with both the tool and the helper (rlm_fm_vep_child), does the root beat either alone?
+#      Host-side bound first: a train-free combination of the helper's vote fraction and the Evo2 score.
+# Controls: revert_ref on single variants (the helper must see the variant); same panels / rows / seeds as Stage 6.
+owner: "Mabdel-03"
+kind: harness_opt
+parent_model: qwen3-32b
+parent_arm: rlm
+claim:
+  task_accuracy: "Delegating to the native helper beats the Evo2-tool REPL arm where the helper is stronger (indels), and repeated helper calls (vote hint) recover part of the vote@10 gain on BRCA1 panels (0.617 -> 0.73)."
+  dna_use: "Single variants: rlm_vep_child wt - revert_ref > 0 (the helper reads the variant); panels: per-variant calls carry DNA handles (child_calls_with_dna per variant)."
+result:   # 2026-11-24, docs/STATUS.md "Recursion study, track B"
+  task_accuracy: "H1 supported where the helper beats the tool (indels: +0.16 single, +0.18 panels); BRCA1 level. H2 (repeated calls) and H3 (two routes) not supported. Delegation reproduces the helper's one-call accuracy on single variants and loses 0.05-0.09 on panels (paraphrased prompts)."
+  dna_use: "Single variants: rlm_vep_child wt - revert_ref +0.39 (indels) / +0.18 (BRCA1); panels: ~1 helper call with DNA per variant, 69-75% in the trained format (93% with the vote hint)."

@@ -1,0 +1,14 @@
+# Served names this cell registers (sft.merge -> <ckpts>/registry.yaml). Identical recipe and steps (Stage 3
+# train_lora defaults: 300 steps, lr 1e-4, r=64/alpha=128, grad_accum 64, max_length 16384); the conditions differ
+# ONLY in the exported samples (<root>/sft_data/qwen3-1.7b-vep/{rlm,coding,answer}.jsonl).
+#   SFT_SET=qwen3-1.7b-vep SFT_NAME_PREFIX=qwen3-1.7b-vep-sft sbatch slurm/train_lora.sbatch qwen3-1.7b <cond> <port>
+base: qwen3-1.7b
+train_datasets: [vep-indel-train, vep-brca1-train, vep-panel-brca1-train, vep-panel-indel-train]
+teacher_jobs: [sft_vep_teacher_rlm_panels_qwen32b, sft_vep_teacher_coding_panels_qwen32b,
+               sft_vep_teacher_rlm_single_qwen32b, sft_vep_teacher_coding_single_qwen32b]
+recipe: {trainer: dnaharness.sft.train_lora, max_steps: 300, lr: 1.0e-4, grad_accum: 64, lora_r: 64, lora_alpha: 128,
+         max_length: 16384}
+models:
+  - {name: qwen3-1.7b-vep-sft-rlm,    data: rlm.jsonl,    port: 8027}
+  - {name: qwen3-1.7b-vep-sft-coding, data: coding.jsonl, port: 8028}
+  - {name: qwen3-1.7b-vep-sft-answer, data: answer.jsonl, port: 8029}

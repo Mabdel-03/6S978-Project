@@ -1,0 +1,21 @@
+# Recursion study, track B (experiments/harness_opt/recursion-need), 2026-11-24. Single variants with the native
+# VEP helper as the depth-1 child: Qwen3-32B root (text only; raw sequences + seqtools in the REPL), the helper
+# (bioreason-1.7b-vep-dna-te-v2) reached only through llm_query with the variant's two handles. The prompt shows
+# the helper's trained call format (prompts._VEP_NATIVE_SUBCALL_TEXT). Compare with vep_harness_coding_qwen32b
+# (coding_repl / coding_repl_fm on raw tasks: same rows, seeds and default budgets) and with the helper's own
+# one-call accuracy (vep_direct_dna_te_v2). Same harness subset, wt and revert_ref, chr text, 2 seeds.
+name: vep_harness_vep_child_qwen32b
+purpose: eval
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  log_messages: true        # helper-prompt fidelity (recursion study)
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+row_subset: harness
+datasets: [vep-indel/native_raw-wt-chr, vep-indel/native_raw-revert_ref-chr, vep-brca1/native_raw-wt-chr, vep-brca1/native_raw-revert_ref-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: rlm_vep_child, model: qwen3-32b}

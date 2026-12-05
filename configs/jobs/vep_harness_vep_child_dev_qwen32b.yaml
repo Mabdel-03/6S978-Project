@@ -1,0 +1,14 @@
+# Dev smoke for vep_harness_vep_child_qwen32b (render with --chunk 0/20 for ~20 tasks).
+name: vep_harness_vep_child_dev_qwen32b
+purpose: dev
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+datasets: [vep-indel-dev/native_raw-wt-chr, vep-brca1-dev/native_raw-wt-chr]
+n_attempts: 1
+n_concurrent_trials: 28
+cells:
+  - {arm: rlm_vep_child, model: qwen3-32b}

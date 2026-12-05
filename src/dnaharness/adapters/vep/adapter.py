@@ -4,7 +4,8 @@ Families (top-level dirs under <datasets>; access classes in configs/data_access
   vep-indel, vep-brca1           eval rows          (purpose: eval)
   vep-indel-dev, vep-brca1-dev   dev rows           (purpose: dev)
   vep-smoke                      5 dev rows/source  (purpose: plumbing)
-  (train_pool rows stay manifest-only; SFT data is exported from the manifest, never from task dirs)
+  vep-indel-train, vep-brca1-train   class-balanced train_pool samples for harness-SFT teacher runs (access train;
+                                 the native SFT data is still exported from the manifest, never from task dirs)
 
 One Harbor dataset per (interface, DNA condition, text level): <family>/<interface>-<dna>-<level>/<task>
   DNA conditions  wt [ref, var] | no_dna [] | revert_ref [ref, ref] (locus, no variant) |
@@ -54,7 +55,12 @@ FAMILIES = {
     "vep-indel-dev": ("indel", "dev", "dev", 0),
     "vep-brca1-dev": ("brca1", "dev", "dev", 0),
     "vep-smoke": (None, "dev", "plumbing", 5),
+    # Recursion study (2026-11-24): teacher-trajectory tasks for harness SFT (access class train). A seeded,
+    # class-balanced sample of the train pool (TRAIN_SEED); no gene / locus / exon shared with eval or dev.
+    "vep-indel-train": ("indel", "train_pool", "train", 600),
+    "vep-brca1-train": ("brca1", "train_pool", "train", 400),
 }
+TRAIN_SEED = 20261124
 TEMPLATE_TEXT = {
     "gene": "A variant in gene {gene} on chromosome {chrom}. Is this variant benign or pathogenic?",
     "chr": "A variant on chromosome {chrom}. Is this variant benign or pathogenic?",
@@ -144,7 +150,10 @@ def select_rows(man: pd.DataFrame, family: str, subset_only: bool = False) -> pd
         d = d[d.source == src]
     if subset_only:
         d = d[d.harness_subset]
-    if n:
+    if n and role == "train_pool":       # class-balanced seeded sample (n / 2 per label)
+        d = pd.concat([g.sort_values("row_id").sample(n=n // 2, random_state=TRAIN_SEED)
+                       for _, g in d.groupby("label")])
+    elif n:
         d = pd.concat([g.sort_values("row_id").head(n) for _, g in d.groupby("source")])
     return d.sort_values("row_id")
 

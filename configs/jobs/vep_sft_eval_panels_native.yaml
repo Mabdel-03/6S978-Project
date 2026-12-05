@@ -1,0 +1,21 @@
+# Recursion study, track A (experiments/model_opt/vep-harness-sft), pre-registered 2026-11-24 before any student
+# exists: base qwen3-1.7b and the three SFT students in the same harness, same tasks, seeds and budgets.
+# Panels, rlm_vep_child on native_raw (Stage 6 panel budgets).
+name: vep_sft_eval_panels_native
+purpose: eval
+serve:
+  models: [qwen3-1.7b, qwen3-1.7b-vep-sft-rlm, qwen3-1.7b-vep-sft-coding, qwen3-1.7b-vep-sft-answer, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  log_messages: true        # helper-prompt fidelity (recursion study)
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-1.7b: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-rlm: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-coding: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-answer: {devices: "1", mem: 0.40}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.40}}
+datasets: [vep-panel-brca1/native_raw-wt-chr, vep-panel-indel/native_raw-wt-chr]
+n_attempts: 2
+n_concurrent_trials: 16
+timeout_multiplier: 2.0
+cells:
+  - {arm: rlm_vep_child, model: qwen3-1.7b, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-rlm, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-coding, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-answer, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}

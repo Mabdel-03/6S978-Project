@@ -1,0 +1,22 @@
+# Recursion study, track A (experiments/model_opt/vep-harness-sft), pre-registered 2026-11-24 before any student
+# exists: base qwen3-1.7b and the three SFT students in the same harness, same tasks, seeds and budgets.
+# Single variants, rlm_vep_child on native_raw: the 300-row harness subset per source, wt and revert_ref, default budgets
+# (Stage 5 grid; base qwen3-1.7b coding_repl_fm on raw also exists in vep_harness_coding_qwen).
+name: vep_sft_eval_single_native
+purpose: eval
+serve:
+  models: [qwen3-1.7b, qwen3-1.7b-vep-sft-rlm, qwen3-1.7b-vep-sft-coding, qwen3-1.7b-vep-sft-answer, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  log_messages: true        # helper-prompt fidelity (recursion study)
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-1.7b: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-rlm: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-coding: {devices: "0", mem: 0.28}, qwen3-1.7b-vep-sft-answer: {devices: "1", mem: 0.40}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.40}}
+row_subset: harness
+datasets: [vep-indel/native_raw-wt-chr, vep-indel/native_raw-revert_ref-chr, vep-brca1/native_raw-wt-chr, vep-brca1/native_raw-revert_ref-chr]
+n_attempts: 2
+n_concurrent_trials: 28
+cells:
+  - {arm: rlm_vep_child, model: qwen3-1.7b}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-rlm}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-coding}
+  - {arm: rlm_vep_child, model: qwen3-1.7b-vep-sft-answer}

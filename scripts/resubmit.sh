@@ -13,6 +13,7 @@ for name in "$@"; do
   case "$name" in
     *qwen32b*)    P="${DNAH_PARTITIONS:-ou_bcs_normal,pi_tpoggio,pi_manoli}"; R=(--gres=gpu:a100:2 -c 28 --mem=160G --time="${DNAH_TIME:-20:00:00}") ;;
     sft_teacher*) P="${DNAH_PARTITIONS:-ou_bcs_low,pi_tpoggio,ou_bcs_normal}"; R=(--gres=gpu:2 -c 28 --mem=160G --time=12:00:00) ;;
+    vep_sft_eval*) P="${DNAH_PARTITIONS:-ou_bcs_normal,pi_tpoggio,ou_bcs_low}"; R=(--gres=gpu:2 -c 28 --mem=160G --time="${DNAH_TIME:-20:00:00}") ;;  # 4 students + helper
     *)            P="${DNAH_PARTITIONS:-ou_bcs_normal,pi_tpoggio,ou_bcs_low}"; R=(--gres=gpu:1 -c 28 --mem=96G --time="${DNAH_TIME:-20:00:00}") ;;
   esac
   id=$(sbatch --parsable -J "dnah-$name" -p "$P" ${EXC:+--exclude=$EXC} "${R[@]}" -o "logs/slurm-%x-%j.out" slurm/serve_and_run.sbatch "$d")

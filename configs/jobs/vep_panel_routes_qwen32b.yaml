@@ -1,0 +1,23 @@
+# Recursion study, track B, 2026-11-24: what could recursion add on BRCA1 panels (native_raw, wt; same 50 panels
+# as Stage 6)? Stage 6 reference: rlm_vep_child at 32 helper calls = 0.617 (its one-call accuracy); helper vote@10
+# = 0.730. Cells:
+#   rlm_fm_vep_child      both routes at once (evo2_score() + helper), Stage 6 budgets: does the root combine them?
+#   rlm_vep_child_b256    helper only, 256-call budget, no hint: does the root spend budget on repeated calls?
+#   rlm_vep_child_vote    helper only, 256-call budget + the child_vote addendum (sampled replies; majority vote)
+name: vep_panel_routes_qwen32b
+purpose: eval
+serve:
+  models: [qwen3-32b, bioreason-1.7b-vep-dna-te-v2]
+  policy: sampled
+  log_messages: true        # helper-prompt fidelity (recursion study)
+  fm_scores: "${root}/evo2_vep_te/scores.parquet"
+  gpus: 2
+  placement: {qwen3-32b: {devices: "0,1", mem: 0.78}, bioreason-1.7b-vep-dna-te-v2: {devices: "1", mem: 0.14}}
+datasets: [vep-panel-brca1/native_raw-wt-chr]
+n_attempts: 2
+n_concurrent_trials: 16
+timeout_multiplier: 2.0
+cells:
+  - {arm: rlm_fm_vep_child, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 32, max_iterations: 16, agent_timeout_sec: 3400}}
+  - {arm: rlm_vep_child, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 256, max_iterations: 16, agent_timeout_sec: 3400, label: rlm_vep_child_b256}}
+  - {arm: rlm_vep_child_vote, model: qwen3-32b, kwargs: {max_generated_tokens: 96000, max_child_calls: 256, max_iterations: 16, agent_timeout_sec: 3400}}

@@ -59,3 +59,17 @@ def test_fast_equals_slow_on_real_cohort(fn):
     wt = d[d.condition == "wt"]
     fast, slow = _both(wt, fn, n=25)
     assert np.allclose(fast, slow, equal_nan=True), (fast, slow)
+
+
+def test_mixed_sample_weights_fall_back_to_unweighted():
+    """Weights are used only when every row has one (harness-subset analyses); a full-eval frame mixing subset and
+    non-subset rows is unweighted (fixed 2026-11-24)."""
+    import numpy as np
+    import pandas as pd
+    from dnaharness.analysis import metrics as M
+    d = pd.DataFrame({"row_id": ["a", "b", "c", "d"], "gold_label": ["pathogenic", "pathogenic", "benign", "benign"],
+                      "correct": [True, False, True, True], "text_group_id": ["g1", "g2", "g3", "g4"],
+                      "sample_weight": [3.0, np.nan, 1.0, np.nan]})
+    assert M.balanced_accuracy(d) == M.balanced_accuracy(d.drop(columns=["sample_weight"])) == 0.75
+    full = d.assign(sample_weight=[3.0, 1.0, 1.0, 1.0])
+    assert M.balanced_accuracy(full) == 0.5 * (3 / 4 + 1.0)

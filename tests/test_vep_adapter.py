@@ -183,3 +183,36 @@ def test_panels_cover_eval_once_and_are_isolated(vep_built):
         assert sorted(p.name for p in (tdir / "tests").iterdir()) == ["gold.json", "score.py", "scoring.py", "test.sh"]
         n += 1
     assert n == 200
+
+
+def test_indel_and_train_panels_cover_their_rows_once(vep_built):
+    """Recursion study families: indel panels group one chromosome each and cover the eval rows exactly once;
+    train panels / single-variant train tasks come only from train_pool rows (class-balanced where sampled)."""
+    from dnaharness.adapters.vep import panel as P
+    _, man, datasets = vep_built
+    info = P.run("vep-panel-indel", ("raw", "native_raw"), ["wt"])
+    ev = man[(man.source == "indel") & (man.role == "eval")]
+    assert info["variants"] == 873 and info["sizes"][1] <= 36
+    index = [json.loads(l) for l in (datasets / "vep-panel-indel" / "_meta" / "index.jsonl").read_text().splitlines()]
+    raw = [m for m in index if m["interface"] == "raw"]
+    rows = [v["row_id"] for m in raw for v in m["variants"].values()]
+    assert len(rows) == len(set(rows)) == 873 and set(rows) == set(ev.row_id)
+    chrom = dict(zip(ev.row_id, ev.chrom))
+    for m in raw:
+        assert len({chrom[v["row_id"]] for v in m["variants"].values()}) == 1
+        assert m["panel_id"].startswith("indel-chr") and m["source"] == "indel"
+    q = json.loads(next((datasets / "vep-panel-indel").glob("raw-wt-chr/vpn-*/environment/inputs.json")).read_text())
+    assert "from chromosome" in q["question"] and "one region" not in q["question"]
+
+    tr = P.run("vep-panel-indel-train", ("raw",), ["wt"])
+    idx = [json.loads(l) for l in (datasets / "vep-panel-indel-train" / "_meta" / "index.jsonl").read_text().splitlines()]
+    trows = [v for m in idx for v in m["variants"].values()]
+    role = dict(zip(man.row_id, man.role))
+    assert tr["variants"] == 2400 and {role[v["row_id"]] for v in trows} == {"train_pool"}
+    assert collections.Counter(v["label"] for v in trows) == {"benign": 1200, "pathogenic": 1200}
+    assert not {m["task_name"] for m in idx} & {m["task_name"] for m in index}           # no task-name collisions
+
+    A.run("vep-brca1-train", ("raw", "native_raw"), A.parse_conditions(["wt:chr"]))
+    sv = [json.loads(l) for l in (datasets / "vep-brca1-train" / "_meta" / "index.jsonl").read_text().splitlines()]
+    assert len(sv) == 800 and {role[m["row_id"]] for m in sv} == {"train_pool"}
+    assert collections.Counter(m["gold"]["answer"] for m in sv if m["interface"] == "raw") == {"benign": 200, "pathogenic": 200}
