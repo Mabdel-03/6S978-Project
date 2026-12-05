@@ -1,0 +1,12 @@
+# GRPO (LoRA) of Qwen3-1.7B on the direct_skills prompts with corrupted-evidence episodes mixed in
+# (wt, scramble, swap_pair, revert_ref, no_dna; gold = the row's true label). Reward = correct, scored
+# by the eval scorer. Leave-gene-out: qwen3-1.7b-grpo-prnp never saw a PRNP row, qwen3-1.7b-grpo-rest never saw a non-PRNP
+# row. Each is scored only on its held-out rows, so all 165 rows get scored exactly once (see
+# src/dnaharness/posttrain/data.py for why the train pool can't be used and why folds are by gene).
+owner: "haramor"
+kind: model_opt
+parent_model: qwen3-1.7b
+parent_arm: direct
+claim:
+  task_accuracy: "on held-out genes, direct_skills accuracy on skills_cv-wt beats base qwen3-1.7b (0.63) and the probe/text-majority rule"
+  dna_use: "wt minus scramble/swap_pair/revert_ref grows, and accuracy under scramble/swap_pair is not below no_dna (no harm from corrupted evidence)"

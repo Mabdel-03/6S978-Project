@@ -1,0 +1,11 @@
+# Rerun of the native_raw-wt single-call baseline cells (the first run hit a fallback-order bug,
+# fixed 2026-11-30); direct_skills on a task without dna_skills is the plain raw-inline call.
+name: harness_opt__evo2-skills__direct_raw__qwen3-14b__eval
+purpose: eval
+serve: {models: [qwen3-14b], policy: sampled}
+dataset_root: kegg-dx
+datasets: [native_raw-wt]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: direct_skills, model: qwen3-14b}

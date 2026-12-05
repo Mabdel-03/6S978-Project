@@ -33,6 +33,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from dnaharness import config
+from dnaharness.serving import claude_backend as CB
 from dnaharness.serving import native as N
 
 ROUTES = ("root", "child", "tool", "direct")
@@ -68,7 +69,9 @@ class Gateway:
     max_model_len: int = int(os.environ.get("DNAH_MAX_MODEL_LEN", "32768"))
 
     def __init__(self, models: List[str], policy: str, meta_dirs: List[str], log_dir: str,
-                 log_messages: bool = False, session_defaults: Optional[dict] = None):
+                 log_messages: bool = False, session_defaults: Optional[dict] = None,
+                 api_models: Optional[List[str]] = None, claude_effort: str = "medium",
+                 claude_fallbacks: bool = False):
         self.secrets = config.load_secrets()
         self.policy_name = policy
         self.policies = config.models()["decoding"]
@@ -88,6 +91,11 @@ class Gateway:
                         if cfg.get("native_dna") else N.TextRenderer(ckpt))
             self.backends[m] = {"cfg": cfg, "renderer": renderer,
                                 "url": f"http://127.0.0.1:{config.model_port(m)}/v1/completions"}
+        for m in api_models or []:
+            if not CB.is_api_model(m):
+                raise SystemExit(f"--api-models takes Claude model ids, got {m!r}")
+            CB.check_credentials()
+            self.backends[m] = {"api": CB.ClaudeBackend(m, effort=claude_effort, fallbacks=claude_fallbacks)}
 
     # ------------------------------------------------------------------ trial bookkeeping
     def register(self, body: dict) -> TrialState:
@@ -139,6 +147,8 @@ class Gateway:
             raise GatewayError(429, "budget exhausted for this trial")
 
         be = self.backends[model]
+        if "api" in be:
+            return await self._chat_api(st, route, body, be["api"], rec, remaining, t0)
         rnd: N.TextRenderer = be["renderer"]
         pol = dict(self.policies[st.policy or self.policy_name])
         try:
@@ -203,6 +213,48 @@ class Gateway:
                                      "reasoning_content": reasoning or None}}],
             "usage": {"prompt_tokens": built["n_prompt"], "completion_tokens": n_completion,
                       "total_tokens": built["n_prompt"] + n_completion},
+        }
+
+    async def _chat_api(self, st: TrialState, route: str, body: dict, api: "CB.ClaudeBackend",
+                        rec: dict, remaining: int, t0: float) -> dict:
+        """Claude route: same trial budget and log; handles are neutralized (Claude reads no native DNA)."""
+        try:
+            res = N.apply_handle_policy(body.get("messages", []), route, False, self.handle_map)
+        except N.HandleError as e:
+            st.errors += 1
+            await self.log({**rec, "status": 400, "error": str(e)})
+            raise GatewayError(400, str(e))
+        pol = self.policies[st.policy or self.policy_name]
+        out = await api.complete(res.messages, max_tokens=min(pol["max_tokens"], remaining))
+        if "error" in out:
+            st.errors += 1
+            await self.log({**rec, "status": out["error"], "error": out["message"][:500]})
+            raise GatewayError(out["error"] if out["error"] in (400, 429) else 502, out["message"][:300])
+        # full prompt size, comparable with the vLLM path (the API splits it into uncached / read / written)
+        n_prompt = out["input_tokens"] + out["cache_read_input_tokens"] + out.get("cache_creation_input_tokens", 0)
+        st.n_calls[route] += 1
+        st.prompt_tokens += n_prompt
+        st.completion_tokens += out["output_tokens"]
+        st.reasoning_tokens += 0          # Claude reports thinking inside output_tokens only
+        st.t_last = time.time()
+        await self.log({**rec, "status": 200, "policy": f"api:{api.effort}", "backend": "anthropic",
+                        "prompt_tokens": n_prompt, "input_tokens_uncached": out["input_tokens"],
+                        "cache_read_input_tokens": out["cache_read_input_tokens"],
+                        "cache_creation_input_tokens": out.get("cache_creation_input_tokens", 0),
+                        "dna_positions": 0, "handles_resolved": 0, "handles_neutralized": res.n_neutralized,
+                        "completion_tokens": out["output_tokens"], "finish_reason": out["stop_reason"],
+                        "stop_details": out["stop_details"], "served_by": out["served_by"],
+                        "request_id": out["request_id"], "latency_s": round(st.t_last - t0, 3),
+                        "content": out["content"], "reasoning": out["reasoning"],
+                        **({"messages": body.get("messages")} if self.log_messages else {})})
+        return {
+            "id": f"chatcmpl-{uuid.uuid4().hex[:16]}", "object": "chat.completion",
+            "created": int(t0), "model": rec["model"],
+            "choices": [{"index": 0, "finish_reason": CB.finish_reason(out["stop_reason"]),
+                         "message": {"role": "assistant", "content": out["content"],
+                                     "reasoning_content": out["reasoning"] or None}}],
+            "usage": {"prompt_tokens": n_prompt, "completion_tokens": out["output_tokens"],
+                      "total_tokens": n_prompt + out["output_tokens"]},
         }
 
 
@@ -288,7 +340,11 @@ def create_app(gw: "Gateway"):
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--models", nargs="+", required=True)
+    ap.add_argument("--models", nargs="*", default=[], help="vLLM-served models (configs/models.yaml)")
+    ap.add_argument("--api-models", nargs="*", default=[], help="Claude model ids served via the Messages API")
+    ap.add_argument("--claude-effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    ap.add_argument("--claude-fallbacks", action="store_true", help="server-side refusal fallbacks (off: "
+                    "a fallback would swap the controller model mid-trial)")
     ap.add_argument("--policy", default="sampled", choices=["sampled", "greedy", "teacher"])
     ap.add_argument("--meta-dirs", nargs="*", default=[])
     ap.add_argument("--log-dir", required=True)
@@ -299,7 +355,8 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     import uvicorn
     gw = Gateway(a.models, a.policy, a.meta_dirs, a.log_dir, a.log_messages,
-                 session_defaults={"arm": "mini_swe", "max_generated_tokens": a.session_max_generated_tokens})
+                 session_defaults={"arm": "mini_swe", "max_generated_tokens": a.session_max_generated_tokens},
+                 api_models=a.api_models, claude_effort=a.claude_effort, claude_fallbacks=a.claude_fallbacks)
     uvicorn.run(create_app(gw), host=a.host, port=a.port, log_level="warning")
 
 

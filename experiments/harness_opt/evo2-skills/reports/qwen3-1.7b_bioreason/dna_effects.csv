@@ -1,0 +1,7 @@
+experiment,arm,model,interface,effect,diff,lo,hi,n_rows
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,native_raw,wt - no_dna (text-only delta),-0.012121212121212144,-0.07431497439740226,0.03973604003612283,165
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,native_raw,wt - scramble,0.006060606060606044,-0.04555577122153205,0.04734432234432233,165
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,skills,wt - no_dna (text-only delta),-0.026262626262626265,-0.08385630939492367,0.03529476691338786,165
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,skills,wt - scramble,-0.008080808080808077,-0.06462683189045439,0.05145598845598838,165
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,skills_cv,wt - no_dna (text-only delta),-0.03838383838383841,-0.09926060495033384,0.025131841275966255,165
+harness_opt__evo2-skills__rlm__qwen3-1.7b__eval,rlm,qwen3-1.7b,skills_cv,wt - scramble,0.018181818181818188,-0.04844544264935332,0.08622563718140928,165

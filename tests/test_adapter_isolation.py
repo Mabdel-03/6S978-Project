@@ -13,7 +13,24 @@ AGENT_VISIBLE = ("instruction.md", "environment")
 @pytest.fixture(scope="module")
 def tasks(manifest, tmp_path_factory):
     out = tmp_path_factory.mktemp("kdx")
-    A.run(out, interfaces=A.INTERFACES, conditions=("wt", "no_dna", "scramble", "swap_pair"), limit=6)
+    conds = ("wt", "no_dna", "scramble", "swap_pair")
+    base = [i for i in A.INTERFACES if i not in A.SKILL_REGIME]
+    A.run(out, interfaces=base, conditions=conds, limit=6)
+    # stub skills table (real values need Evo2 on a GPU). The cv readouts deliberately name the GOLD label
+    # so the test proves the label exemption covers only probe/neighbours, never the free regime.
+    gold = dict(zip(manifest.row_id, manifest.label))
+    table = {}
+    for line in (out / "_meta" / "index.jsonl").read_text().splitlines():
+        d = json.loads(line)
+        if d["has_dna"]:
+            free = {"variant_effect": {"delta_ll": -1.0}, "embedding_delta": {"peak": 1.0}}
+            g = gold[d["row_id"]]
+            table[f"{d['row_id']}|{d['condition']}"] = {
+                "free": {"regime": "free", **free},
+                **{r: {"regime": r, **free, "probe": [{"label": g, "p": 0.5}], "neighbors": [{"label": g, "sim": 0.9}]}
+                   for r in ("cv", "cv_group")}}
+    (out / "_meta" / "skills_table.json").write_text(json.dumps(table))
+    A.run(out, interfaces=list(A.SKILL_REGIME), conditions=conds, limit=6)
     return out
 
 
@@ -28,7 +45,20 @@ def test_inputs_whitelist_and_no_labels(tasks, manifest):
         inputs = json.loads((tdir / "environment" / "inputs.json").read_text())
         assert set(inputs) <= A.ALLOWED_KEYS[meta["interface"]]
         if meta["condition"] == "no_dna":
-            assert set(inputs) == {"question"}
+            if meta["interface"] in A.SKILL_REGIME:      # same tools as with DNA; they report "no DNA"
+                assert set(inputs) == {"question", "dna_skills"} and set(inputs["dna_skills"]) <= {"regime", "hide"}
+            else:
+                assert set(inputs) == {"question"}
+        cv_labels = []
+        if "dna_skills" in inputs:
+            sk = inputs["dna_skills"]
+            assert sk["regime"] == A.SKILL_REGIME[meta["interface"]]
+            # cv readouts are label-trained by design (held-out pair); they may name any closed-list label
+            cv_labels = [x["label"] for k in ("probe", "neighbors") for x in sk.pop(k, [])]
+            assert all(l.lower() in labels for l in cv_labels)
+            assert sk["regime"].startswith("cv") or not cv_labels
+            for f in A.SKILL_HIDE.get(meta["interface"], ()):      # ablated readouts are absent, not just hidden
+                assert f not in inputs["dna_skills"]
         assert sorted(p.name for p in (tdir / "environment").iterdir()) == ["inputs.json"]
         # nothing agent-visible names the gold label unless the original question text already does --
         # apart from the closed answer list, which is the SAME text in every task (checked here)

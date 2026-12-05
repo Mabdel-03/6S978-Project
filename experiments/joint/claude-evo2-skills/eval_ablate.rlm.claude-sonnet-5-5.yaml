@@ -1,0 +1,14 @@
+# Reported run: which readout carries the gain, and does the probe survive a stricter hold-out?
+#   skills_cv_noprobe  free + similar_variants        skills_cv_nonbr  free + embedding_probe
+#   skills_cvgroup     skills_cv refitted with every DNA pair of the queried question held out
+# (free-only = `skills`, full = `skills_cv`, both in eval.rlm.claude-sonnet-5-5.yaml). 3 seeds, 2 chunks.
+name: joint__claude-evo2-skills__rlm__claude-sonnet-5-5__eval_ablate
+purpose: eval
+serve: {models: [claude-sonnet-5-5, bioreason-1.7b], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx
+datasets: [skills_cv_noprobe-wt, skills_cv_noprobe-scramble, skills_cv_nonbr-wt, skills_cv_nonbr-scramble,
+           skills_cvgroup-wt, skills_cvgroup-scramble]
+n_attempts: 3
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: claude-sonnet-5-5, kwargs: {child_model: bioreason-1.7b}}

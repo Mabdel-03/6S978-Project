@@ -21,7 +21,7 @@ import sys
 import time
 import traceback
 
-from . import prompts, seqtools
+from . import prompts, seqtools, skills
 
 SUBCALL_NAMES = ("llm_query", "llm_query_batched", "rlm_query", "rlm_query_batched")
 
@@ -116,6 +116,10 @@ def main(argv=None) -> int:
         if has_raw:
             tools.update({n: {"tool": f, "description": seqtools.DESCRIPTIONS[n]}
                           for n, f in seqtools.TOOLS.items()})
+        has_skills = "dna_skills" in inputs
+        if has_skills:
+            tools.update(skills.make_tools(inputs["dna_skills"]))
+            meta["skills_regime"] = inputs["dna_skills"].get("regime")
         if a.bioreason_tool:
             # Without DNA (no_dna condition) the tool sends the canonical prompt with the question only --
             # exactly what the native `direct` arm sends in that condition.
@@ -133,6 +137,8 @@ def main(argv=None) -> int:
 
         sys_prompt = prompts.system_prompt(subcalls=subcalls, native=native,
                                            bioreason_tool=a.bioreason_tool, task=task_kind)
+        if has_skills:
+            sys_prompt += skills.SKILLS_PROMPT
         if a.demos_file:
             demos = open(a.demos_file).read()
             sys_prompt += "\n\nWorked examples of operating this REPL on other tasks:\n\n" + demos.replace("{", "{{").replace("}", "}}")
@@ -149,7 +155,7 @@ def main(argv=None) -> int:
             logger=logger, verbose=False,
             max_concurrent_subcalls=4,
         )
-        context = {k: v for k, v in inputs.items() if k != "task_kind"}
+        context = {k: v for k, v in inputs.items() if k not in ("task_kind", "dna_skills")}
         root = prompts.root_prompt(question, handles, a.root_sees_dna)
         try:
             res = rlm.completion(context, root_prompt=root)

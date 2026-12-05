@@ -1,0 +1,11 @@
+# Dev smoke for the single-call control: one Claude call with every Evo2 skill readout pre-rendered into
+# the prompt (prompts.direct_skills_prompt), no REPL loop. No vLLM model needed.
+name: joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5
+purpose: dev
+serve: {models: [claude-sonnet-5-5], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx-dev
+datasets: [skills-wt, skills_cv-wt, skills_cv-no_dna]
+n_attempts: 1
+n_concurrent_trials: 12
+cells:
+  - {arm: direct_skills, model: claude-sonnet-5-5}

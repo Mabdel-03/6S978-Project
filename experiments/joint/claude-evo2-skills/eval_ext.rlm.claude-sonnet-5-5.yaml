@@ -1,0 +1,13 @@
+# Reported run: extended DNA controls, 1 seed. revert_ref = locus without the variant; swap_pair = a donor
+# pair with a different label (does the answer follow the DNA?); text_conflict = same-gene donor.
+name: joint__claude-evo2-skills__rlm__claude-sonnet-5-5__eval_ext
+purpose: eval
+serve: {models: [claude-sonnet-5-5, bioreason-1.7b], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx
+datasets: [native_raw-revert_ref, native_raw-swap_pair, native_raw-text_conflict,
+           skills-revert_ref, skills-swap_pair, skills-text_conflict,
+           skills_cv-revert_ref, skills_cv-swap_pair, skills_cv-text_conflict]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: claude-sonnet-5-5, kwargs: {child_model: bioreason-1.7b}}

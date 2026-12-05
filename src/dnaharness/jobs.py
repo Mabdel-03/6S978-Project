@@ -179,7 +179,10 @@ def render(spec_path: str, chunk: str | None = None, jobs_dir: str | None = None
     serve = {"name": name, "models": spec["serve"]["models"], "policy": spec["serve"].get("policy", "sampled"),
              "meta_dirs": sorted(meta_dirs),
              "log_messages": bool(spec["serve"].get("log_messages", False)),
-             "gpus": spec["serve"].get("gpus", 1), "placement": spec["serve"].get("placement", {})}
+             "gpus": spec["serve"].get("gpus", 1), "placement": spec["serve"].get("placement", {}),
+             # Claude models in `models` are served by the gateway through the Messages API (no vLLM)
+             "claude_effort": spec["serve"].get("claude_effort", "medium"),
+             "claude_fallbacks": bool(spec["serve"].get("claude_fallbacks", False))}
     (out / "harbor_config.yaml").write_text(yaml.safe_dump(harbor_cfg, sort_keys=False))
     (out / "serve.json").write_text(json.dumps(serve, indent=2))
     (out / "spec.yaml").write_text(Path(spec_path).read_text())

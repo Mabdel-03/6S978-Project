@@ -1,0 +1,12 @@
+# Dev smoke. Claude root via the gateway (needs ANTHROPIC_API_KEY in the job env); bioreason-1.7b is
+# served on the GPU for the rlm child route.
+# Baseline comparator in the same job: native_raw (no skills). Effort is fixed per job (claude_effort).
+name: joint__claude-evo2-skills__rlm__claude-sonnet-5-5
+purpose: dev
+serve: {models: [claude-sonnet-5-5, bioreason-1.7b], policy: sampled, claude_effort: medium}
+dataset_root: kegg-dx-dev
+datasets: [native_raw-wt, skills-wt, skills-no_dna, skills-scramble, skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 1
+n_concurrent_trials: 12
+cells:
+  - {arm: rlm, model: claude-sonnet-5-5, kwargs: {child_model: bioreason-1.7b}}

@@ -1,0 +1,17 @@
+experiment,arm,model,interface,effect,diff,lo,hi,n_rows
+harness_opt__evo2-skills__direct_skills__small__eval,direct_skills,bioreason-1.7b,skills_cv,wt - no_dna (text-only delta),-0.0060606060606061,-0.1271799286680605,0.1474999999999999,165
+harness_opt__evo2-skills__direct_skills__small__eval,direct_skills,bioreason-1.7b,skills_cv,wt - scramble,-0.0727272727272727,-0.20995929049142195,0.07433696451553595,165
+harness_opt__evo2-skills__direct_skills__small__eval,direct_skills,qwen3-1.7b,skills_cv,wt - no_dna (text-only delta),0.07878787878787874,-0.03797468354430378,0.1979319852941177,165
+harness_opt__evo2-skills__direct_skills__small__eval,direct_skills,qwen3-1.7b,skills_cv,wt - scramble,0.1454545454545454,0.030886152910776718,0.2652193800674464,165
+harness_opt__evo2-skills__open__qwen3-14b__eval,direct_skills,qwen3-14b,skills_cv,wt - no_dna (text-only delta),0.3151515151515152,0.1419147041361567,0.4797964243974857,165
+harness_opt__evo2-skills__open__qwen3-14b__eval,direct_skills,qwen3-14b,skills_cv,wt - scramble,0.27272727272727276,0.10663157894736844,0.42735632183908046,165
+harness_opt__evo2-skills__open__qwen3-14b__eval,rlm,qwen3-14b,skills_cv,wt - no_dna (text-only delta),0.23636363636363633,0.08641157714005396,0.3838045738045738,165
+harness_opt__evo2-skills__open__qwen3-14b__eval,rlm,qwen3-14b,skills_cv,wt - scramble,0.18181818181818182,0.02197601668404591,0.3313618067978533,165
+harness_opt__evo2-skills__open__qwen3-32b__eval,direct_skills,qwen3-32b,skills_cv,wt - no_dna (text-only delta),0.33333333333333337,0.20219101123595512,0.4610786759813706,165
+harness_opt__evo2-skills__open__qwen3-32b__eval,direct_skills,qwen3-32b,skills_cv,wt - scramble,0.24242424242424243,0.08332100591715969,0.40125802611644174,165
+harness_opt__evo2-skills__open__qwen3-32b__eval,rlm,qwen3-32b,skills_cv,wt - no_dna (text-only delta),0.10909090909090907,-0.020291682527598033,0.22730519480519473,165
+harness_opt__evo2-skills__open__qwen3-32b__eval,rlm,qwen3-32b,skills_cv,wt - scramble,0.09090909090909088,-0.06929332098622523,0.25473364325724945,165
+harness_opt__evo2-skills__open__qwen3-8b__eval,direct_skills,qwen3-8b,skills_cv,wt - no_dna (text-only delta),0.20000000000000007,0.046949159977189917,0.3387165117550574,165
+harness_opt__evo2-skills__open__qwen3-8b__eval,direct_skills,qwen3-8b,skills_cv,wt - scramble,0.18787878787878787,0.03997402597402601,0.32561796109404706,165
+harness_opt__evo2-skills__open__qwen3-8b__eval,rlm,qwen3-8b,skills_cv,wt - no_dna (text-only delta),0.15757575757575765,0.02243094569288384,0.29139167455061493,165
+harness_opt__evo2-skills__open__qwen3-8b__eval,rlm,qwen3-8b,skills_cv,wt - scramble,0.07272727272727275,-0.04656834940442436,0.19872159090909092,165

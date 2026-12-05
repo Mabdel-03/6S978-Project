@@ -1,0 +1,12 @@
+# Reported run (purpose eval): Qwen3-1.7B rlm on the cohort, core conditions, 3 seeds (small-model replicate).
+name: harness_opt__evo2-skills__rlm__qwen3-1.7b__eval
+purpose: eval
+serve: {models: [qwen3-1.7b], policy: sampled}
+dataset_root: kegg-dx
+datasets: [native_raw-wt, native_raw-no_dna, native_raw-scramble,
+           skills-wt, skills-no_dna, skills-scramble,
+           skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 3
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: qwen3-1.7b}

@@ -1,0 +1,5 @@
+experiment,arm,model,interface,effect,diff,lo,hi,n_rows
+joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5__eval,direct_skills,claude-sonnet-5-5,skills,wt - no_dna (text-only delta),-0.06464646464646462,-0.17449697328595865,0.08480576441102758,165
+joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5__eval,direct_skills,claude-sonnet-5-5,skills,wt - scramble,-0.06464646464646462,-0.17606391133889648,0.08827890051726221,165
+joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5__eval,direct_skills,claude-sonnet-5-5,skills_cv,wt - no_dna (text-only delta),0.20606060606060606,0.046663873370577244,0.3679053599310828,165
+joint__claude-evo2-skills__direct_skills__claude-sonnet-5-5__eval,direct_skills,claude-sonnet-5-5,skills_cv,wt - scramble,0.16767676767676765,0.014334585167918494,0.307086247086247,165

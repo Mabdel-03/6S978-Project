@@ -1,0 +1,13 @@
+# Reported run: both fold checkpoints + the base model, direct_skills on every skills_cv condition, 1 seed.
+# Score each fold model on its held-out rows only (posttrain/folds/folds.json). Run with DNAH_JOBS on scratch.
+name: model_opt__grpo-evidence__direct_skills__qwen3-1.7b-grpo__eval
+purpose: eval
+serve: {models: [qwen3-1.7b, qwen3-1.7b-grpo-prnp, qwen3-1.7b-grpo-rest], policy: sampled}
+dataset_root: kegg-dx
+datasets: [skills_cv-wt, skills_cv-no_dna, skills_cv-scramble, skills_cv-swap_pair, skills_cv-text_conflict, skills_cv-revert_ref]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: direct_skills, model: qwen3-1.7b}
+  - {arm: direct_skills, model: qwen3-1.7b-grpo-prnp}
+  - {arm: direct_skills, model: qwen3-1.7b-grpo-rest}

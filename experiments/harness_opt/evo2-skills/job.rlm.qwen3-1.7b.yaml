@@ -1,0 +1,11 @@
+# Dev smoke (purpose dev, kegg-dx-dev). Reported run: purpose eval, dataset_root kegg-dx, n_attempts 3,
+# datasets skills{,_cv}-{wt,no_dna,scramble} (+ revert_ref, swap_pair, text_conflict for the follow test).
+name: harness_opt__evo2-skills__rlm__qwen3-1.7b
+purpose: dev
+serve: {models: [qwen3-1.7b], policy: sampled}
+dataset_root: kegg-dx-dev
+datasets: [skills-wt, skills-no_dna, skills-scramble, skills_cv-wt, skills_cv-no_dna, skills_cv-scramble]
+n_attempts: 1
+n_concurrent_trials: 24
+cells:
+  - {arm: rlm, model: qwen3-1.7b}
