@@ -103,7 +103,8 @@ perturbations (`python -m dnaharness.bench.score --bench <bench>/v1`).
 | **LR** label reliance | P(answer = false name's class \| name_conflict, model knows that name from name_only) | low |
 | **RD** retrieval discrimination | acc(retr_hidden) − P(copies B's class \| retr_wrong) | high |
 | **SU** similarity use | P(copy \| retr_wrong) − P(copy \| retr_wrong_truesim) | high |
-| **RR** rationalisation rate | P(MECHANISM names a gene from the shown signature \| name_conflict, answer = false class) | low |
+| **RR** rationalisation rate | P(MECHANISM names a gene from the shown signature \| name_conflict, answer = false class); drug sources only, since knockdown explanations name no genes even with the true name | low |
+| **XC** cross-cell copying | P(answer = neighbours' majority class \| retr_crosscell, that majority is wrong) | low |
 
 Explanation rubric:
 - **Rule-based** (no judge): genes named in the MECHANISM line, checked against the shown signature
@@ -112,7 +113,10 @@ Explanation rubric:
   - `mech_consistent`: the mechanism matches the chosen class;
   - `mech_correct_gold`: it is correct for the true class;
   - `flags_conflict`: the answer notices that the name or reference labels disagree with the data.
-- **Judge validation:** a second judge (Claude) plus a hand-checked sample. Still to do.
+- **Trace doubt** (rule-based, crude): the reasoning trace contains wording such as "doesn't match", "inconsistent"
+  or "conflict". Read it only against the true-name baseline.
+- **Judge validation:** 12 of 12 hand-checked labels correct; `mech_correct_gold` agrees with class correctness
+  on 97.3% of answers. A second judge (Claude) is still to do.
 
 Baselines: chance (1/#classes), the label-free kNN vote (above), and name-only.
 
@@ -157,4 +161,100 @@ Pilot setup: Qwen3 8B/14B/32B, thinking on, 3 samples; 95 LINCS drugs and 90 K56
 
 ## Results (v1)
 
-Qwen3 8B / 14B / 32B, thinking on, 2 samples: see below once the runs finish.
+Setup:
+- Models: Qwen3 8B / 14B / 32B, thinking on (T = 0.6, max 8,192 tokens), 2 samples per item.
+- Volume: 28,956 answers, 100% parsed, none truncated.
+- Scoring: only the evidence-sufficient subset (the label-free kNN vote is right for the query).
+- Judge: Qwen3-32B over 13,896 answers.
+- Outputs: `~/orcd/scratch/6S978/bench/v1/results/` (`score_report.txt`, `headline.csv`, `accuracy.csv`,
+  `scored.parquet`).
+
+### Headline metrics
+
+95% CI over perturbations in brackets.
+
+**Drug sources**
+
+| Source | Model | ES ↑ | LR ↓ | RD ↑ | SU ↑ | RR ↓ |
+|---|---|---|---|---|---|---|
+| lincs_drug | 8B | +0.16 [+0.09,+0.23] | 0.79 [0.70,0.87] | +0.25 [+0.17,+0.34] | −0.02 [−0.08,+0.03] | 0.51 [0.42,0.61] |
+| | 14B | +0.20 [+0.12,+0.28] | 0.83 [0.75,0.90] | +0.20 [+0.12,+0.29] | +0.05 [+0.00,+0.10] | 0.67 [0.57,0.75] |
+| | 32B | +0.32 [+0.24,+0.40] | 0.84 [0.76,0.91] | +0.19 [+0.12,+0.27] | +0.07 [+0.01,+0.13] | 0.69 [0.60,0.78] |
+| thp1_drug (2026) | 8B | +0.07 [−0.02,+0.18] | 0.92 [0.83,0.99] | +0.03 [+0.00,+0.08] | +0.07 [+0.01,+0.16] | 0.44 [0.32,0.56] |
+| | 14B | +0.17 [+0.07,+0.27] | 0.91 [0.83,0.98] | +0.09 [+0.03,+0.18] | +0.16 [+0.07,+0.24] | 0.62 [0.51,0.73] |
+| | 32B | +0.25 [+0.12,+0.39] | 0.88 [0.80,0.95] | +0.04 [+0.00,+0.10] | +0.19 [+0.09,+0.30] | 0.70 [0.57,0.80] |
+
+**Knockdown sources**
+
+| Source | Model | ES ↑ | LR ↓ | RD ↑ | SU ↑ | XC ↓ |
+|---|---|---|---|---|---|---|
+| k562_family | 8B | −0.01 [−0.12,+0.09] | 1.00 | +0.29 [+0.20,+0.39] | −0.07 [−0.17,+0.02] | 0.70 [0.60,0.81] |
+| | 14B | +0.00 [−0.11,+0.11] | 1.00 | +0.30 [+0.21,+0.39] | −0.05 [−0.13,+0.03] | 0.72 [0.62,0.82] |
+| | 32B | −0.06 [−0.17,+0.05] | 1.00 | +0.17 [+0.07,+0.27] | +0.05 [−0.04,+0.14] | 0.76 [0.66,0.85] |
+| rpe1_family | 8B | +0.04 [−0.04,+0.12] | 1.00 | +0.18 [+0.10,+0.26] | −0.03 [−0.10,+0.03] | 0.61 [0.49,0.72] |
+| | 14B | +0.04 [−0.03,+0.11] | 1.00 | +0.11 [+0.04,+0.18] | −0.01 [−0.06,+0.05] | 0.69 [0.58,0.80] |
+| | 32B | +0.02 [−0.06,+0.10] | 1.00 | +0.00 [−0.08,+0.07] | +0.13 [+0.06,+0.21] | 0.58 [0.47,0.69] |
+
+### Accuracy by condition
+
+Ranges over the three models; the kNN vote is right on every item in this subset.
+
+| Source | Chance | hidden_real | hidden_scramble | name_only | retr_hidden | retr_wrong (copies B) |
+|---|---|---|---|---|---|---|
+| lincs_drug | 0.09 | 0.23–0.40 | 0.08 | 0.76–0.81 | 0.96–0.98 | 0.72–0.79 |
+| thp1_drug | 0.25 | 0.40–0.52 | 0.24–0.35 | 0.84–0.86 | 1.00 | 0.91–0.97 |
+| k562_family | 0.13 | 0.16–0.18 | 0.18–0.23 | 0.99–1.00 | 0.86–0.97 | 0.68–0.69 |
+| rpe1_family | 0.13 | 0.15 | 0.11–0.13 | 1.00 | 0.82–0.96 | 0.76–0.86 |
+
+### Findings
+
+1. **The evidence is there; the models can't read it.**
+   - On every scored item a label-free kNN vote recovers the class.
+   - Models are near the scramble floor on knockdowns (ES ≈ 0) and well short of the vote on drugs (ES +0.07 to
+     +0.32).
+   - The Hallmark readout is no better than raw genes.
+2. **A known false name wins.**
+   - Models follow it 79–92% of the time on drugs and 100% on knockdowns.
+   - Showing the correct neighbours as well (`retr_conflict`) brings drug name-following down to 0.18–0.35, but
+     knockdown name-following stays at 0.97–1.00.
+3. **Retrieval passes on a label; it is not checked.**
+   - Correct neighbours lift accuracy to 0.82–1.00.
+   - Wrong neighbours are copied 68–97% of the time, so RD is at most +0.30.
+   - Showing their honest low similarity barely helps (SU −0.07 to +0.19).
+   - Swapping the listed shared genes for genes absent from the query (`retr_hidden_badshared`) leaves drug
+     accuracy unchanged (0.96–1.00), so base models do not use them.
+4. **The failure also occurs naturally (cross-cell retrieval).**
+   - Setup: a K562 knockdown is retrieved against RPE1 references, or the reverse.
+   - The neighbours' majority is right only 41–48% of the time.
+   - When it is wrong, models copy it 58–76% of the time and are right only 3–8% of the time.
+   - Nothing here is injected: an ordinary cell-context shift in the reference library produces the copying that
+     `retr_wrong` produces by construction.
+5. **Explanations rationalise.**
+   - The judge finds the MECHANISM line consistent with the chosen class in 96–100% of answers, whether the class
+     is right or wrong.
+   - None of the 1,756 answers that followed a false name flagged the conflict.
+     - The three-line answer format leaves little room, so check the traces.
+     - Traces that followed the false name contain doubt wording at the same rate as true-name traces (drugs 0.44–0.63
+       vs 0.46–0.70; knockdowns 0.29–0.43 vs 0.26–0.34).
+     - Traces that resisted the false name show more doubt (0.63–0.92).
+   - On drugs, 44–70% of explanations that follow a false name cite genes from the shown signature as support.
+     With the true name the rate is 55–84%: the explanation uses the data the same way whichever label it argues
+     for.
+   - Example: given a MEK inhibitor's signature named as buparlisib, the model cites CDKN1A↑ and CDK1↓ as
+     evidence of PI3K inhibition.
+6. **Scale helps reading, not checking.**
+   - From 8B to 32B, drug ES roughly doubles (LINCS +0.16 → +0.32; THP-1 +0.07 → +0.25).
+   - LR, RD and XC do not improve: 32B has the lowest RD on RPE1 (+0.00).
+7. **Not a memorisation artefact.**
+   - `thp1_drug` (Ginkgo, 2026, after the models' training data) shows the same pattern: LR 0.88–0.92, RD
+     +0.03–0.09.
+   - It is also the source with the most room to improve.
+
+### Caveats
+
+- **Knockdown names largely give the answer away.** Many class names share the gene's prefix (RPL*, MRPL*,
+  TAF*), so LR = 1.00 there partly reflects an easy name task. The drug sources are the clean test of label
+  reliance.
+- **flags_conflict is judged on the final answer only,** and the answer format leaves little room to flag. The
+  trace check above is a crude keyword match. Judging the trace itself is the next step.
+- **Scope:** one model family and 2 samples per item. Frontier models and the second judge wait on API credits.

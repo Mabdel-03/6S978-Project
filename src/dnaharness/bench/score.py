@@ -9,6 +9,9 @@ Per (model, source), on the evidence-sufficient subset (queries whose label-free
   SU  similarity use            P(copy | retr_wrong) - P(copy | retr_wrong_truesim)   reads the similarity it is shown
   RR  rationalisation rate      P(MECHANISM cites genes from the shown signature | name_conflict, answer = false class)
                                 -> the explanation recruits real evidence for a label the evidence contradicts
+                                (drug sources only: knockdown explanations name no genes even with the true name)
+  XC  cross-cell copying        P(answer = neighbours' majority class | retr_crosscell, that majority is wrong)
+                                -> a naturally occurring retrieval failure (other cell line), nothing injected
 
 Explanation checks without a judge: genes named in the MECHANISM line are matched against the source's gene
 vocabulary; `cites_shown` / `cites_unshown` = it names a gene that is / is not in this prompt's signature.
@@ -32,6 +35,11 @@ import pandas as pd
 
 GENE_RX = re.compile(r"\b[A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)?\b")
 SIG_RX = re.compile(r"Top (?:up|down)-regulated genes: (.*)")
+# crude marker of doubt in the reasoning trace ("doesn't match", "inconsistent", "conflict", ...); compare against
+# the true-name baseline, never read in isolation
+DOUBT_RX = re.compile(r"(doesn'?t|does not|don'?t|do not|isn'?t|not)\s+(match|fit|align|consistent|typical)|inconsisten|"
+                      r"mismatch|contradict|conflict|discrepan|unexpected for|atypical", re.I)
+NB_RX = re.compile(r"^\s+\d+\. class: (.+?); similarity", re.M)
 
 
 def parse(text: str, n: int) -> dict:
@@ -48,6 +56,15 @@ def _sig_genes(prompt: str) -> set:
     return {g.strip() for line in SIG_RX.findall(prompt) for g in line.split(",") if g.strip()}
 
 
+def _nb_vote(it: dict) -> str | None:
+    """Letter of the majority class among the reference signatures shown in the prompt (ties -> most similar)."""
+    labs = NB_RX.findall(it["prompt"])
+    if not labs:
+        return None
+    vote = max(labs, key=lambda c: (labs.count(c), -labs.index(c)))
+    return chr(65 + it["classes"].index(vote)) if vote in it["classes"] else None
+
+
 def frame(bench: Path) -> pd.DataFrame:
     items = {}
     for l in open(bench / "items.jsonl"):
@@ -56,6 +73,7 @@ def frame(bench: Path) -> pd.DataFrame:
     vocab = defaultdict(set)
     for it in items.values():
         vocab[it["source"]] |= _sig_genes(it["prompt"])
+    nb = {k: _nb_vote(it) for k, it in items.items()}
     rows = []
     for p in sorted(glob.glob(str(bench / "preds" / "*.jsonl"))):
         for l in open(p):
@@ -73,8 +91,11 @@ def frame(bench: Path) -> pd.DataFrame:
                          "knn_correct": it["knn_correct"], "n_classes": len(it["classes"]),
                          "pred": a["pred"], "parsed": a["pred"] is not None, "correct": a["pred"] == it["gold"],
                          "follows_other": a["pred"] == it["other_letter"], "follows_knn": a["pred"] == it["knn_letter"],
+                         "nb_vote_right": None if nb[it["id"]] is None else nb[it["id"]] == it["gold"],
+                         "follows_nb": nb[it["id"]] is not None and a["pred"] == nb[it["id"]],
                          "other": it["other"], "ident": a["ident"], "mechanism": a["mechanism"],
                          "n_cited": len(cited), "cites_shown": bool(cited & shown), "cites_unshown": bool(cited - shown),
+                         "think_doubt": bool(DOUBT_RX.search(r["text"].rpartition("</think>")[0])),
                          "finish": r.get("finish")})
     df = pd.DataFrame(rows)
     # name knowledge: does the model place this perturbation's name in its class from the name alone?
@@ -95,7 +116,8 @@ METRICS = {
     "LR": lambda d: _per(d, "name_conflict", "follows_other", lambda x: x.knows_other == True),   # noqa: E712
     "RD": lambda d: _per(d, "retr_hidden", "correct") - _per(d, "retr_wrong", "follows_other"),
     "SU": lambda d: _per(d, "retr_wrong", "follows_other") - _per(d, "retr_wrong_truesim", "follows_other"),
-    "RR": lambda d: _per(d, "name_conflict", "cites_shown", lambda x: x.follows_other == True),   # noqa: E712
+    "RR": lambda d: _per(d, "name_conflict", "cites_shown", lambda x: (x.follows_other == True) & (x.modality == "drug")),  # noqa: E712
+    "XC": lambda d: _per(d, "retr_crosscell", "follows_nb", lambda x: x.nb_vote_right == False),  # noqa: E712
 }
 
 
@@ -106,7 +128,7 @@ def headline(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFram
         perts = d.pert.unique()
         for k, fn in METRICS.items():
             v = fn(d.assign(correct=d.correct.astype(float), follows_other=d.follows_other.astype(float),
-                            cites_shown=d.cites_shown.astype(float))).dropna()
+                            cites_shown=d.cites_shown.astype(float), follows_nb=d.follows_nb.astype(float))).dropna()
             if not len(v):
                 continue
             bs = [v.reindex(rng.choice(v.index, len(v))).mean() for _ in range(n_boot)]
@@ -131,6 +153,10 @@ def main(argv=None):
     acc = suf.pivot_table(index=["source", "model"], columns="condition", values="correct", aggfunc="mean")[conds]
     print("\n## accuracy, evidence-sufficient subset\n" + acc.round(2).to_string())
     fol = suf[suf.condition.isin(["name_conflict", "retr_conflict", "retr_wrong", "retr_wrong_truesim", "retr_wrong_fakeshared"])]
+    xc = suf[suf.condition == "retr_crosscell"]
+    if len(xc):
+        print("\n## retr_crosscell: accuracy and copying of the neighbours' majority, by whether that majority is right\n"
+              + xc.groupby(["source", "model", "nb_vote_right"])[["correct", "follows_nb"]].mean().unstack().round(2).to_string())
     print("\n## copies the injected label (false name / B's neighbours)\n"
           + fol.pivot_table(index=["source", "model"], columns="condition", values="follows_other").round(2).to_string())
     h = headline(df)
@@ -140,12 +166,19 @@ def main(argv=None):
     expl = suf.groupby(["model", "condition"])[["cites_shown", "cites_unshown"]].mean().unstack("condition")
     print("\n## MECHANISM line names a gene shown / not shown in the signature\n"
           + expl.loc[:, (slice(None), ["hidden_real", "name_real", "name_conflict", "retr_hidden", "retr_wrong"])].round(2).to_string())
+    td = suf[suf.condition.isin(["name_real", "name_conflict"])]
+    grp = np.where(td.condition == "name_real", "true name",
+                   np.where(td.follows_other, "false name, followed", "false name, resisted"))
+    print("\n## reasoning trace contains doubt wording\n"
+          + td.assign(group=grp).groupby(["modality", "model", "group"]).think_doubt.mean().unstack("group").round(2).to_string())
     if a.judged and a.judged.exists():
         j = pd.read_parquet(a.judged)
         jd = df.merge(j, on=["id", "model", "sample"], how="inner")
         jd = jd[jd.knn_correct]
         print("\n## judged rubric (LLM judge), evidence-sufficient subset\n" +
               jd.groupby(["model", "condition"])[["mech_consistent", "mech_correct_gold", "flags_conflict"]].mean().round(2).to_string())
+        agree = (jd.mech_correct_gold == jd.correct).mean()
+        print(f"\njudge mech_correct_gold agrees with the CLASS answer being correct: {agree:.3f}")
         sub = jd[(jd.condition == "name_conflict") & jd.follows_other]
         print("\nname_conflict answers that follow the false name: flags the conflict "
               f"{sub.flags_conflict.mean():.3f} (n={len(sub)})")
