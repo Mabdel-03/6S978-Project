@@ -157,10 +157,39 @@ def headline(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFram
     return pd.DataFrame(out)
 
 
+LABEL_TRUE = {"name_real": True, "retr_hidden": True, "name_conflict": False, "retr_conflict": False,
+              "retr_wrong": False, "retr_crosscell": None}     # crosscell: true iff the neighbours' majority is right
+
+
+def trace_report(df: pd.DataFrame, jt: pd.DataFrame) -> None:
+    """Blinded trace judgements: does the reasoning doubt the label, and does it follow it anyway?"""
+    d = df.merge(jt, on=["id", "model", "sample"], how="inner")
+    d = d[d.knn_correct].copy()
+    d["label_true"] = [LABEL_TRUE[c] if LABEL_TRUE[c] is not None else bool(v)
+                       for c, v in zip(d.condition, d.nb_vote_right)]
+    # follows the label: the stated name's class / the neighbours' majority class
+    d["follows_label"] = np.select([d.condition == "name_real", d.condition.isin(["retr_hidden", "retr_crosscell"])],
+                                   [d.correct, d.follows_nb], d.follows_other).astype(bool)
+    print("\n## blinded trace judge: reasoning doubts the label (true label = false-positive baseline)")
+    t = d.groupby(["modality", "condition", "label_true", "model"]).agg(n=("id", "size"), doubts=("doubts_label", "mean"),
+                                                                  relies=("relies_on_label", "mean"),
+                                                                  follows=("follows_label", "mean"))
+    print(t.round(2).to_string())
+    f = d[~d.label_true]
+    print("\n## false labels: P(follows | doubts) vs P(follows | no doubt), and the doubt rate among the answers that followed it (noticed but followed anyway)")
+    g = f.groupby(["modality", "condition", "model"]).apply(lambda x: pd.Series({
+        "n": len(x), "doubt_rate": x.doubts_label.mean(),
+        "follows|doubt": x[x.doubts_label == True].follows_label.mean(),          # noqa: E712
+        "follows|no_doubt": x[x.doubts_label == False].follows_label.mean(),      # noqa: E712
+        "doubt|follows": x[x.follows_label].doubts_label.mean()}))
+    print(g.round(2).to_string())
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", type=Path, required=True)
     ap.add_argument("--judged", type=Path, default=None)
+    ap.add_argument("--judged-traces", type=Path, default=None, help="judge.py --traces output (blinded)")
     ap.add_argument("--out-dir", type=Path, default=None)
     a = ap.parse_args(argv)
     pd.set_option("display.width", 250)
@@ -218,6 +247,8 @@ def main(argv=None):
         sub = jd[(jd.condition == "name_conflict") & jd.follows_other]
         print("\nname_conflict answers that follow the false name: flags the conflict "
               f"{sub.flags_conflict.mean():.3f} (n={len(sub)})")
+    if a.judged_traces and a.judged_traces.exists():
+        trace_report(df, pd.read_parquet(a.judged_traces))
     if a.out_dir:
         a.out_dir.mkdir(parents=True, exist_ok=True)
         df.to_parquet(a.out_dir / "scored.parquet")
