@@ -1,5 +1,7 @@
 # Experiment grid
 
+The [Perturb-seq mechanism review](perturb_mechanisms/README.md) extends the separate `moa_pilot` with paired, human-scored explanations.
+
 New work is a cell under `experiments/`. The frozen baseline specs stay in `configs/jobs/` (see [baselines/README.md](baselines/README.md)). Execution stays on the shared `bio-sandbox.sif` (`sandbox_sif` in `configs/paths.yaml`).
 
 Base checkpoints, served as `qwen3-1.7b` and `bioreason-1.7b` in `configs/models.yaml`. Locked arms in `configs/harness/arms.yaml`: `direct`, `coding_repl`, `rlm`. Exp B controls, used when the checkpoint has native DNA (`native_dna: true`, as on `bioreason-1.7b`): `direct_harness`, `vote`, `coding_repl_tool`.
