@@ -79,6 +79,8 @@ async def main_async(a) -> None:
                 try:
                     r = await client.chat.completions.create(
                         model=a.model, messages=[{"role": "user", "content": it["prompt"]}], **kw)
+                    if not r.choices:                      # gateway occasionally returns an empty response
+                        raise RuntimeError("empty choices")
                     break
                 except Exception as e:                                     # noqa: BLE001
                     code = getattr(e, "status_code", None)
@@ -117,7 +119,13 @@ async def main_async(a) -> None:
                     print(f"  {state['n']}/{len(todo)} done, ${state['spent']:.2f} spent, {state['err']} errors, "
                           f"{el / 60:.1f} min", flush=True)
 
-    await asyncio.gather(*(one(it, s) for it, s in todo))
+    async def safe(it, s):
+        try:
+            await one(it, s)
+        except Exception as e:                                             # noqa: BLE001
+            state["err"] += 1
+            print(f"  {it['id']}: {type(e).__name__} {str(e)[:200]}", flush=True)
+    await asyncio.gather(*(safe(it, s) for it, s in todo))
     f.close()
     print(f"{a.model}: {state['n']} new answers, {state['err']} errors, total spent ${state['spent']:.2f}"
           + ("  [STOPPED: budget reached or auth error]" if state["stopped"] else ""), flush=True)
