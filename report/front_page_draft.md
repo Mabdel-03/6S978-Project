@@ -2,19 +2,19 @@
 
 **Can read, won't use: language models discard evidence they can read once a label is present**
 
-**Question.** When a model is given both evidence and a label, which does it reason from? Retrieval-augmented
-systems, tool use and scientific assistants all assume that data placed in the prompt is data the model uses.
-Accuracy cannot test this: a model that recognises the label scores the same as one that reads the data.
+**Question.** Given both evidence and a label, which does a model reason from? Retrieval, tool use and
+scientific assistants assume that data in the prompt is data the model uses. Accuracy cannot test this: a model
+that recognises the label scores the same as one that reads the data.
 
 **Setting.** We infer a drug's mechanism, or a knocked-down gene's complex, from its gene-expression signature.
-This domain lets us do two things most do not:
+Here, unlike most domains, we can:
 1. *Verify that the evidence suffices.* We keep a class only if a label-free nearest-neighbour vote on the
    signatures recovers it; only 11 of 133 LINCS mechanisms pass.
 2. *Pull evidence and label apart.* The name can be hidden, shown or falsified. The genes can be scrambled,
    flipped or edited. References can be correct or wrong.
 
-The benchmark has 471 perturbations × 19 conditions (7,142 items) from 4 sources, including 2026 data that
-postdate training. Every edited item carries the kNN vote as the evidence-ideal answer.
+471 perturbations × 19 conditions (7,142 items) from 4 sources, including 2026 data that postdate
+training. Every edited item carries the kNN vote as the evidence-ideal answer.
 
 [FIGURE: capability vs use. Blue: accuracy with the identity hidden. Orange: accuracy with a false name. 8 models,
 LINCS and THP-1.]
@@ -30,11 +30,9 @@ LINCS and THP-1.]
    independent judges. [Frontier trace numbers: pending.]
 5. **It holds on 2026 data,** where the false name is followed 98–100% of the time.
 
-**Why it lasts.** Stronger models know more labels, so accuracy-only evaluation overstates evidence use more and
-more, and the gap we measure *widens* with capability. Our controls (a sufficiency filter, a name × evidence
+**Why it lasts.** Stronger models know more labels, so accuracy-only evaluation increasingly overstates evidence
+use; the gap we measure *widens* with capability. Our controls (a sufficiency filter, a name × evidence
 cross, and a kNN reference on every edit) carry over to any domain where evidence can be checked.
 
-**Limits.**
-- No model can read knockdown signatures, so the drug sources carry the claim.
-- There are 53–139 queries per source.
-- API models were run with one sample each.
+**Limits.** No model reads knockdown signatures, so drugs carry the claim; 53–139 queries per source; one
+sample per API model.
