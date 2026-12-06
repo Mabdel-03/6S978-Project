@@ -29,6 +29,8 @@ BENCHMARK_VERSION = "0.1.0"
 VENDORED = ["__init__.py", "hashing.py", "schemas", "scoring"]
 VENDOR_SKIP = {"export.py", "__pycache__"}
 GRADER_PINS = {"pydantic": "2.14.4", "numpy": "2.5.5"}  # must equal the SIF grader runtime lock
+# python:3.12-slim multi-arch index digest, resolved from Docker Hub 2026-12-06 (harbor lint unpinned-image)
+DOCKER_BASE = "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
 
 
 @dataclass
@@ -164,7 +166,7 @@ def task_toml_docker(b: TaskBundle, agent_timeout: float, verifier_timeout: floa
     return _toml(sections, {"schema_version": "1.4"}), sections
 
 
-DOCKER_AGENT = """FROM python:3.12-slim
+DOCKER_AGENT = f"""FROM {DOCKER_BASE}
 RUN useradd --uid 1000 --create-home agent \\
     && mkdir -p /app/public /logs/artifacts \\
     && chown agent:agent /logs/artifacts
@@ -173,8 +175,8 @@ WORKDIR /app
 USER agent
 """
 
-DOCKER_VERIFIER = """FROM python:3.12-slim
-RUN pip install --no-cache-dir pydantic=={pydantic} numpy=={numpy}
+DOCKER_VERIFIER = f"""FROM {DOCKER_BASE}
+RUN pip install --no-cache-dir pydantic=={{pydantic}} numpy=={{numpy}}
 WORKDIR /grader
 COPY . /tests/
 """
@@ -233,3 +235,29 @@ def roundtrip_check(task_toml_text: str, declared: dict[str, dict[str, Any]]) ->
             if got != v:
                 problems.append(f"{sec}.{k}: {got!r} != {v!r}")
     return problems
+
+
+def render_probe_task(task_dir: Path, b: TaskBundle, *, sif_path: str, sif_sha256: str,
+                      hidden_paths: list[str]) -> dict:
+    """A normal singularity task plus a verifier-side isolation probe that runs before the real grader."""
+    from .probe_agent import PROBE_TEST_SH, verifier_script
+
+    sections = render_task(task_dir, b, "singularity", sif_path=sif_path, sif_sha256=sif_sha256)
+    (task_dir / "tests" / "probe_verifier.py").write_text(verifier_script(hidden_paths))
+    (task_dir / "tests" / "test.sh").write_text(PROBE_TEST_SH)
+    (task_dir / "tests" / "test.sh").chmod(0o755)
+    return sections
+
+
+def patch_scorer_version(task_dir: Path, new_version: str) -> None:
+    """T-H06 helper: rewrite the vendored scorer version (and the receipt) of an already-rendered task."""
+    rt = task_dir / "tests" / "runtime" / "perturb_eval" / "scoring" / "episode_scorer.py"
+    src = rt.read_text()
+    old = f'SCORER_VERSION = "{SCORER_VERSION}"'
+    if old not in src:
+        raise ValueError("vendored scorer version line not found")
+    rt.write_text(src.replace(old, f'SCORER_VERSION = "{new_version}"'))
+    rec_p = task_dir / "tests" / "receipt.json"
+    rec = json.loads(rec_p.read_text())
+    rec["scorer_version"] = new_version
+    rec_p.write_bytes(canonical_bytes(rec))

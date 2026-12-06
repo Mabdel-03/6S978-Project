@@ -1,0 +1,81 @@
+# Acquisition plan (spec §5.4-5.5). `perturb-eval sources acquire` copies or downloads every entry into
+# $PE/raw/<source_id>/, verifies the publisher checksum (and any prior local record), computes SHA-256,
+# makes the file read-only and writes locks/sources.lock.json. Any mismatch is a HARD STOP.
+# Publisher MD5s resolved 2026-12-06 from the figshare API (article 20029387) and Zenodo API (13350497).
+schema_version: "1.0.0"
+sources:
+  D01:
+    - {name: perturbqa_datasets, method: git_tree, origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbqa/repo,
+       commit: df2fe3a7802f2a46a43876b4f8674734aad3a30a, subdir: perturbqa/datasets,
+       files: [k562-de.csv, k562-dir.csv, rpe1-de.csv, rpe1-dir.csv, hepg2-de.csv, hepg2-dir.csv, jurkat-de.csv,
+               jurkat-dir.csv, k562_set-de.csv, k562_set-dir.csv, k562_gene-gse.json, k562_pert-gse.json,
+               k562_set-mapping.json, k562_gw_mapping_full.json]}
+    - {name: zenodo_README.md, method: copy, origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbqa/zenodo/README.md,
+       url: "https://zenodo.org/api/records/14915313/files/README.md/content", publisher_md5: 4894b26646f390b0f95207fbf985236f}
+    - {name: zenodo_gene_summary.zip, method: copy, origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbqa/zenodo/gene_summary.zip,
+       url: "https://zenodo.org/api/records/14915313/files/gene_summary.zip/content", publisher_md5: d14e71bedaece4e09105e4f85b819591}
+  D02:
+    - {name: K562_essential_raw_singlecell_01.h5ad, method: copy, bytes: 10661879995,
+       origin: /orcd/compute/bcs/001/mabdel03/scfm_bench/raw/figshare/replogle2022_k562_essential/K562_essential_raw_singlecell_01.h5ad,
+       url: "https://ndownloader.figshare.com/files/35773219", publisher_md5: 4f1122ce1c7f13299a68df6459a266d3,
+       prior_sha256: 3e5a63a9e892b21029bb55fca4e12517a49aad7af6c14133ca63d12cf68c6cee}
+    - {name: K562_gwps_raw_singlecell_01.h5ad, method: copy, bytes: 65830941948,
+       origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/K562_gwps_raw_singlecell_01.h5ad,
+       url: "https://ndownloader.figshare.com/files/35775507", publisher_md5: 887e3e6a8c8df6eadf7a3030a53c9546,
+       prior_sha256: b697ef7fedcec2972ec334608f86f2a29cb25e70c81b6725195f4cda60a9de2c}
+    - {name: rpe1_raw_singlecell_01.h5ad, method: copy, bytes: 8700873216,
+       origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/rpe1_raw_singlecell_01.h5ad,
+       url: "https://ndownloader.figshare.com/files/35775606", publisher_md5: 6a2a9d0d2bf4ec147f4d1104043b268c,
+       prior_sha256: 9b05ef1f81526216fa008d677e9e0d03dce9a2f7a95499a4fb81e505e9d88ef1}
+    - {name: scperturb_ReplogleWeissman2022_K562_essential.h5ad, method: http, bytes: 1546729675, role: lineage_copy,
+       url: "https://zenodo.org/api/records/13350497/files/ReplogleWeissman2022_K562_essential.h5ad/content",
+       publisher_md5: d8cba17576d1a8afc0f7d71b79cad0f7}
+    - {name: scperturb_ReplogleWeissman2022_K562_gwps.h5ad, method: http, bytes: 8805466154, role: lineage_copy,
+       url: "https://zenodo.org/api/records/13350497/files/ReplogleWeissman2022_K562_gwps.h5ad/content",
+       publisher_md5: 13db594f8f1d2ccb88fec44a13e414dc}
+    - {name: scperturb_ReplogleWeissman2022_rpe1.h5ad, method: http, bytes: 1236886900, role: lineage_copy,
+       url: "https://zenodo.org/api/records/13350497/files/ReplogleWeissman2022_rpe1.h5ad/content",
+       publisher_md5: cc7f1ec50aeb3a3e1b4a6cfa713d80fa}
+  D03:
+    - {name: GSE264667_hepg2_raw_singlecell_01.h5ad, method: copy, bytes: 5614460941,
+       origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/nadig2024/hepg2_raw_singlecell_01.h5ad,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE264nnn/GSE264667/suppl/GSE264667_hepg2_raw_singlecell_01.h5ad",
+       prior_md5: dfc676e4186b8c8c173ff14e1194cc8a, prior_sha256: e1ad7c3c5a201c861a207a858aa7e59f5e6ac1955674c415f7de0d1dadadb52e,
+       geo_size_check: true}
+    - {name: GSE264667_jurkat_raw_singlecell_01.h5ad, method: copy, bytes: 9366490264,
+       origin: /orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/nadig2024/jurkat_raw_singlecell_01.h5ad,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE264nnn/GSE264667/suppl/GSE264667_jurkat_raw_singlecell_01.h5ad",
+       prior_md5: dae9fab2a8b0430099a76ce60d0c5405, prior_sha256: ffbe15f2c8f7ffcfd7b0ba9e6937d4ebc2d03b0179fa8234648a59bcb82c04a3,
+       geo_size_check: true}
+  D04:
+    - {name: NormanWeissman2019_filtered.h5ad, method: http, bytes: 698680199,
+       url: "https://zenodo.org/api/records/13350497/files/NormanWeissman2019_filtered.h5ad/content",
+       publisher_md5: c870e6967d91c017d9da827bab183cd6}
+  D05:
+    - {name: adamson_2016_upr_epistasis.h5ad, method: http, bytes: 139059637,
+       url: "https://exampledata.scverse.org/pertpy/adamson_2016_upr_epistasis.h5ad",
+       prior_sha256: 6c6eca0f53f8887b86597e2a4ff512ff2b2d3d9c78ee7deec9a6e7d6ae859d01}
+    - {name: scperturb_AdamsonWeissman2016_GSM2406677_10X005.h5ad, method: http, bytes: 139059637, role: lineage_copy,
+       url: "https://zenodo.org/api/records/13350497/files/AdamsonWeissman2016_GSM2406677_10X005.h5ad/content",
+       publisher_md5: 8657391920e7f8b3e6fd52745777002a}
+  D06:
+    - {name: SrivatsanTrapnell2020_sciplex3.h5ad, method: http, bytes: 2526631614,
+       url: "https://zenodo.org/api/records/13350497/files/SrivatsanTrapnell2020_sciplex3.h5ad/content",
+       publisher_md5: c9e70629505d98c7ca1a837f62b14e89}
+  D07:
+    - {name: PertReasonQA, method: hf_dataset, repo: yiminggao618/PertReasonQA,
+       revision: 73ee605ac380fbc7eab69191bb78eda3b9411ec5}
+  REF_HGNC:
+    - {name: hgnc_complete_set.txt, method: http, mutable_upstream: true,
+       url: "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt"}
+    - {name: hgnc_family.csv, method: http, mutable_upstream: true,
+       url: "https://storage.googleapis.com/public-download-files/hgnc/csv/csv/genefamily_db_tables/family.csv"}
+    - {name: hgnc_gene_has_family.csv, method: http, mutable_upstream: true,
+       url: "https://storage.googleapis.com/public-download-files/hgnc/csv/csv/genefamily_db_tables/gene_has_family.csv"}
+    - {name: hgnc_hierarchy.csv, method: http, mutable_upstream: true,
+       url: "https://storage.googleapis.com/public-download-files/hgnc/csv/csv/genefamily_db_tables/hierarchy.csv"}
+  REF_REACTOME:
+    - {name: ReactomePathways.gmt.zip, method: http, mutable_upstream: true,
+       url: "https://reactome.org/download/current/ReactomePathways.gmt.zip"}
+    - {name: ReactomePathwaysRelation.txt, method: http, mutable_upstream: true,
+       url: "https://reactome.org/download/current/ReactomePathwaysRelation.txt"}
