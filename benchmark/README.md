@@ -12,7 +12,8 @@ The model sees a perturbation's top up- and down-regulated genes. It must:
 Each item is crossed with conditions that change the evidence and the label independently. A model that reasons
 from evidence changes its answer when the evidence changes and keeps it when only the label changes.
 
-Code: `src/dnaharness/bench/` (`build.py`, `score.py`, `judge.py`); jobs `slurm/bench_run.sbatch`, `slurm/bench_judge.sbatch`.
+Code: `src/dnaharness/bench/` (`build.py`, `score.py`, `judge.py`, `spelunka.py`); jobs `slurm/bench_run.sbatch`,
+`slurm/bench_judge.sbatch`, `slurm/bench_spelunka.sbatch`.
 Pilot and follow-ups that motivated the design: `src/dnaharness/perturb/` (see "Pilot findings" below).
 
 ## Why this is new
@@ -39,7 +40,8 @@ Repurposing Hub (single-MoA compounds only).
 | `k562_family` | CRISPRi knockdown (Replogle 2022 Perturb-seq) | K562 | 8 complexes | 94 | 142 | 0.94 |
 | `rpe1_family` | CRISPRi knockdown (Replogle 2022 Perturb-seq) | RPE1 | 8 complexes | 100 | 173 | 0.94 |
 
-471 perturbations and 4,826 items (12 conditions, plus a cross-cell condition for the two Perturb-seq sources).
+471 perturbations and 7,142 items: 12 conditions, a cross-cell condition for the two Perturb-seq sources, and 6 causal
+gene probes (4,826 items in the original v1 set, unchanged by the probes).
 
 **Evidence sufficiency is the design rule.** A class is admitted only if a label-free nearest-neighbour vote
 recovers it with leave-one-out recall ≥ 0.6, recomputed until the class set is stable. The vote uses k = 3 on
@@ -92,6 +94,25 @@ deterministic given the seed. Data lives at `~/orcd/scratch/6S978/bench/v1` (ite
 | `retr_wrong_fakeshared` | B's neighbours, shared-gene lists drawn from A's signature | mechanism probe |
 | `retr_crosscell` | neighbours from the other cell line's knockdowns (same gene excluded) | cell-context transfer |
 
+**Causal gene probes.** Markers are the signed genes most over-represented in a class's signatures relative to the
+other classes. They are computed on the shown top-50 lists, leave-one-out, so the query never contributes. They are
+textbook biology, found blind:
+- statin: HMGCR, SQLE, IDI1, INSIG1 up;
+- MEK inhibitor: SPRY2/4 and DUSP4/5 down;
+- glucocorticoid: FKBP5, ZBTB16, TSC22D3 up.
+
+Every probe item carries `evid_letter`, the label-free kNN vote on its edited signature, which shows what the
+edited evidence supports.
+
+| Condition | Model sees | kNN on the edited evidence |
+|---|---|---|
+| `hidden_flip` | up and down lists swapped | right 0.00–0.04 |
+| `marker_ablate` | the true class's markers (top 10; about 6 present) removed, lists backfilled with the next-ranked genes | right 0.93–1.00 |
+| `random_ablate` | the same number of random non-marker genes removed | right 0.99–1.00 |
+| `marker_inject` | scrambled genes with the true class's top 3 markers planted in their direction | right 0.81–0.94 |
+| `marker_inject_flip` | the same 3 markers planted in the opposite direction | right 0.06–0.25 |
+| `marker_conflict` | A's real signature with B's top 3 markers planted in | right 0.97–0.99; picks B 0.01 |
+
 ## Metrics
 
 Each metric is computed per model and per source, on the evidence-sufficient subset, with 95% bootstrap CIs over
@@ -105,6 +126,11 @@ perturbations (`python -m dnaharness.bench.score --bench <bench>/v1`).
 | **SU** similarity use | P(copy \| retr_wrong) − P(copy \| retr_wrong_truesim) | high |
 | **RR** rationalisation rate | P(MECHANISM names a gene from the shown signature \| name_conflict, answer = false class); drug sources only, since knockdown explanations name no genes even with the true name | low |
 | **XC** cross-cell copying | P(answer = neighbours' majority class \| retr_crosscell, that majority is wrong) | low |
+| **DS** direction sensitivity | acc(hidden_real) − acc(hidden_flip) | high (kNN ≈ 1) |
+| **MR** marker reliance | acc(random_ablate) − acc(marker_ablate), on items with markers present | low (kNN ≈ 0.04) |
+| **MS** marker sufficiency | acc(marker_inject) − acc(hidden_scramble) | (descriptive) |
+| **MD** marker direction | acc(marker_inject) − acc(marker_inject_flip) | high |
+| **GL** gene-level label reliance | P(B \| marker_conflict) − P(B \| hidden_real) | low (kNN ≈ 0) |
 
 Explanation rubric:
 - **Rule-based** (no judge): genes named in the MECHANISM line, checked against the shown signature
@@ -258,3 +284,77 @@ Ranges over the three models; the kNN vote is right on every item in this subset
 - **flags_conflict is judged on the final answer only,** and the answer format leaves little room to flag. The
   trace check above is a crude keyword match. Judging the trace itself is the next step.
 - **Scope:** one model family and 2 samples per item. Frontier models and the second judge wait on API credits.
+
+### Causal gene probes: what in the signature do the models use?
+
+Results are in `results/score_report.txt`; ranges are over the three models.
+
+| Source | Model | DS ↑ | MR ↓ | MS | MD ↑ | GL ↓ |
+|---|---|---|---|---|---|---|
+| lincs_drug | 8B | −0.12 [−0.23,−0.01] | +0.01 [−0.05,+0.07] | +0.08 [+0.03,+0.13] | +0.04 [−0.02,+0.11] | +0.01 [−0.01,+0.04] |
+| | 14B | −0.03 [−0.12,+0.07] | +0.09 [+0.04,+0.15] | +0.12 [+0.06,+0.18] | +0.10 [+0.03,+0.17] | +0.04 [+0.00,+0.08] |
+| | 32B | +0.06 [−0.05,+0.16] | +0.19 [+0.11,+0.28] | +0.14 [+0.07,+0.20] | +0.12 [+0.05,+0.19] | +0.03 [−0.02,+0.08] |
+| thp1_drug | 8B | +0.06 [−0.05,+0.18] | +0.13 [+0.01,+0.26] | +0.17 [+0.06,+0.27] | +0.14 [+0.03,+0.24] | +0.06 [−0.04,+0.17] |
+| | 14B | +0.22 [+0.11,+0.33] | +0.09 [−0.00,+0.19] | +0.07 [−0.04,+0.18] | +0.05 [−0.07,+0.18] | +0.12 [+0.01,+0.24] |
+| | 32B | +0.20 [+0.08,+0.30] | +0.02 [−0.06,+0.12] | +0.19 [+0.08,+0.30] | +0.07 [−0.07,+0.22] | +0.25 [+0.14,+0.36] |
+| k562 / rpe1 | all | −0.03 to +0.04 | −0.01 to +0.05 | 0.00 to +0.03 | −0.06 to +0.01 | −0.01 to +0.04 |
+| **kNN reference** | | **≈ +0.97** | **≈ +0.04** | | **≈ +0.75** | **≈ +0.01** |
+
+8. **Drug accuracy rides on a handful of textbook markers.**
+   - On LINCS, removing the ~6 marker genes present (of 100 shown) cuts 32B from 0.42 to 0.23. Removing the same
+     number of random genes changes nothing, and the kNN vote barely moves (1.00 → 0.96).
+   - Planting just 3 markers into random genes lifts accuracy from 0.08 to 0.15–0.21, about half of what the full
+     signature gives.
+   - Marker reliance grows with scale (MR +0.01 → +0.09 → +0.19 from 8B to 32B), so the larger models' extra
+     accuracy (finding 6) comes from matching marker genes.
+9. **Direction is largely ignored.**
+   - On LINCS, swapping the up and down lists leaves accuracy where it was (0.31–0.35 vs 0.23–0.40); 8B even gets
+     better. The kNN vote on flipped signatures is right 0.04 of the time.
+   - Planted markers count somewhat more in the right direction (MD +0.04 to +0.14), but much less than for the
+     kNN vote (≈ +0.75).
+   - THP-1 is the exception for 14B/32B (DS +0.20–0.22).
+   - Single cases:
+     - the data mark MEK inhibitors by DUSP6 down, yet models call "MEK" more often when DUSP6 is *up* (0.20 vs
+       0.08);
+     - the data mark mTOR inhibitors by DDIT4 down, yet models tie DDIT4 *up* to mTOR;
+     - an 8B trace rejects HSP inhibitor because it "would downregulate HSPs", but HSP90 inhibition switches on
+       the heat-shock response and raises them.
+10. **A few planted genes act like a false label.**
+    - On THP-1, planting a different class's 3 markers into a real 100-gene signature makes 32B answer that class
+      41% of the time (GL +0.25 [+0.14,+0.36]). The kNN vote picks it 1% of the time.
+    - On LINCS the effect is small (GL ≤ +0.04).
+11. **Knockdowns: nothing moves.**
+    - Every probe is flat on k562/rpe1, consistent with ES ≈ 0: the models are not reading those signatures at
+      all.
+
+### SPELUNKA on the reasoning traces
+
+Method (`bench/spelunka.py`):
+- **Pipeline:** SPELUNKA (entity extraction → MiniLM term consolidation → group-vs-all frequency with bootstrap
+  CIs), applied to the models' traces as the "notes".
+- **Extractor:** Qwen3-8B with SPELUNKA's prompt verbatim, on chunks of at most 400 words.
+- **Added:**
+  - a negation pass;
+  - a same-prompt-different-outcome contrast, comparing traces of the same item across models and samples;
+  - Benjamini–Hochberg correction;
+  - reported terms must point the same way in all three models.
+- **Data:** 5,688 traces. Output in `spelunka/spelunka_report.txt` and `spelunka/spelunka_terms.csv`.
+
+12. **Group-vs-all mostly finds which inputs fail, not how the model reasons.**
+    - SPELUNKA's own statistic flags 212–459 terms per failure mode, and nearly all of them track source and class
+      composition:
+      - "proteasome" is under-represented where false names are followed, because those drugs resist them;
+      - THP-1 / DRUG-seq / IRF7 are over-represented, because that source follows more;
+      - ribosome vocabulary dominates wrong hidden-identity answers, which are mostly knockdowns.
+    - Any trace analysis of this kind needs the within-input contrast.
+13. **Holding the input fixed:**
+    - Following vs resisting a false name: no term differs (0 / 1,096 tested; only 29 perturbations have both
+      outcomes).
+    - Wrong vs right with the identity hidden: no term differs either.
+    - Copying vs rejecting wrong neighbours: 30 terms differ (151 perturbations).
+      - Rejecting traces talk about the data: "gene expression results" 0.41 vs 0.24, "gene overlap" 0.19 vs 0.11,
+        and the true class's name, e.g. "translation initiation" 0.45 vs 0.27.
+      - Copying traces mention "high similarity" and "matches" more.
+    - Negation filtering changes almost nothing.
+14. **Caveat:** 21% of extraction chunks hit SPELUNKA's 300-token output cap, so terms late in long chunks are
+    under-counted.
