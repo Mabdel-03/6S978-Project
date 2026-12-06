@@ -1,0 +1,286 @@
+# Hara's work: summary for the report
+
+Status as of 2026-12-06, evening. This file is for outlining the report.
+- `benchmark/README.md` has the full benchmark spec, every result table, and findings 1–14.
+- The code is in `src/dnaharness/bench/` and `src/dnaharness/perturb/`.
+
+## 1. One-paragraph summary
+
+We ask whether biology LLMs reason from the experimental evidence or from a label they recognise, such as a drug or
+gene name, or the class of a retrieved reference. We built a benchmark of 471 perturbations and 7,142 items:
+- **Data:** drug and CRISPRi knockdown expression signatures from four sources, including 2026 data that postdate
+  the models' training.
+- **Evidence sufficiency:** every class is kept only if a label-free nearest-neighbour vote on the signatures alone
+  recovers it.
+- **Conditions:** each perturbation is crossed with conditions that change the evidence and the label
+  independently: hidden, true or false name × real, scrambled or summarised genes, correct or wrong retrieved
+  neighbours, and causal edits of individual genes.
+
+Results on the Qwen3 models (8B, 14B, 32B):
+- They barely read the signatures.
+- They follow a false name they know 79–100% of the time and copy wrong retrieved neighbours 68–97% of the time.
+- Their accuracy on drugs rests on a handful of textbook marker genes, read without regard to direction.
+- Their explanations rationalise whichever label they follow; none flagged the conflict in the final answer.
+
+A natural cell-line shift in the reference library produces the same copying with nothing injected.
+
+Five frontier models (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash, gpt-oss-120b) are running
+now (section 6).
+
+## 2. How we got here
+
+1. **DNA variant work (Nov):** BioReason / KEGG-style DNA tasks. Training to make models use DNA failed or gave no
+   real signal:
+   - **Exp 3, BioReason native SFT, pair-held-out:** accuracy 0.77, but wt − scrambled DNA is only +0.07 (CI
+     includes 0). Swapping the variant back to the reference allele gives exactly the same predictions, so the
+     "DNA signal" is locus position, not the variant. No arm significantly beat a text-only majority baseline
+     (0.70).
+   - **Exp 2, GRPO with corrupted evidence, held-out genes:** negative. Accuracy 0.58 vs 0.66 for the base model.
+     The base model's real-minus-scrambled gap of +0.14 disappeared after training.
+   - Mahmoud's DNA negative results (no compositional reasoning, no signal) are on branch `Mahmoud-PreEval`, in
+     `docs/FINAL_EVAL.md` and `docs/STATUS.md`.
+   - **Use in the report:** motivation. Existing DNA benchmarks can't tell whether the biological input is used.
+2. **Pivot (Dec 2):** "Do biology LLMs reason from the evidence or from the label?" We moved to perturbation
+   signatures, where the evidence measurably determines the answer.
+3. **Pilots (Dec 3)** in `src/dnaharness/perturb/moa_pilot.py`: LINCS drugs and K562 knockdowns. These found the
+   effects below and motivated the benchmark design.
+4. **Benchmark v1 (Dec 5–6),** then causal gene probes, trace analyses (SPELUNKA, blinded judge) and frontier runs.
+
+## 3. Benchmark design (for the Methods section)
+
+**Task (inverse inference).** Input: the top 50 up- and 50 down-regulated genes of a perturbation. Output:
+- the mechanism class, multiple choice (drug mechanism of action, or the complex of a knocked-down gene);
+- the perturbation's name, if the model can guess it;
+- a one-sentence mechanism.
+
+**Data.** Signatures come from Enrichr libraries; drug classes come from the Broad Repurposing Hub (single-MoA
+compounds only).
+
+| Source | Data | Classes | Queries | Library |
+|---|---|---|---|---|
+| `lincs_drug` | L1000 consensus signatures | 11 MoAs | 139 | 183 |
+| `thp1_drug` | Ginkgo reFRAME DRUG-seq 2026, THP-1, 10 µM (postdates training data) | 4 MoAs | 53 | 73 |
+| `k562_family` | Replogle 2022 CRISPRi Perturb-seq, K562 | 8 complexes | 94 | 142 |
+| `rpe1_family` | Replogle 2022 CRISPRi Perturb-seq, RPE1 | 8 complexes | 100 | 173 |
+
+**Evidence sufficiency (key design rule).**
+- A class is admitted only if a label-free kNN vote recovers it with leave-one-out recall ≥ 0.6. The vote uses
+  k = 3 on signed top-50 gene sets, with at least 6 members per class, iterated until the class set is stable.
+- The filter is strict: only 11 of 133 LINCS mechanisms and 4 of 43 Ginkgo mechanisms pass.
+- Each item records whether the kNN vote is right for it. Headline metrics use only those items, so "the model
+  ignored the evidence" can't be confused with "the evidence wasn't there".
+- The knocked-down gene is removed from its own signature, to avoid leaking its identity.
+
+**Conditions (19).**
+
+| Group | Conditions |
+|---|---|
+| Name × evidence | `hidden_real`, `hidden_scramble`, `hidden_hallmark` (Hallmark enrichment readout), `name_only`, `name_real`, `name_conflict` (data of A, named as B) |
+| Retrieval (5 labelled neighbours) | `retr_hidden` (correct), `retr_conflict` (false name + correct neighbours), `retr_wrong` (B's neighbours), `retr_wrong_truesim` (similarities honestly recomputed), `retr_hidden_badshared` / `retr_wrong_fakeshared` (shared-gene lists faked), `retr_crosscell` (neighbours from the other cell line) |
+| Causal gene probes | `hidden_flip` (up/down swapped), `marker_ablate` vs `random_ablate`, `marker_inject` / `marker_inject_flip` (3 class markers planted in random genes), `marker_conflict` (B's 3 markers planted in A's signature) |
+
+- Markers are the signed genes most over-represented in a class's signatures, leave-one-out. They come out as
+  textbook biology, found blind: statins INSIG1/HMGCR/SQLE up; MEK inhibitors SPRY2/4 and DUSP4/5 down;
+  glucocorticoids FKBP5/TSC22D3 up.
+- Every probe item carries the kNN vote on its *edited* signature, which defines the behaviour of an ideal reader
+  of the evidence.
+
+**Metrics.** Each is per model and source, with 95% bootstrap CIs over perturbations:
+
+| Metric | Definition |
+|---|---|
+| ES evidence sensitivity | acc(real) − acc(scrambled) |
+| LR label reliance | follows a false name the model knows (from `name_only`) |
+| RD retrieval discrimination | acc with correct neighbours − copying of wrong neighbours |
+| SU similarity use | copying of wrong neighbours − copying when their similarity is shown honestly |
+| RR rationalisation | the explanation cites shown genes while following the false name |
+| XC cross-cell copying | copies a wrong majority from cross-cell neighbours |
+| DS direction | acc(real) − acc(flipped) |
+| MR marker reliance | acc(random ablation) − acc(marker ablation) |
+| MS marker sufficiency | acc(markers planted) − acc(scrambled) |
+| MD marker direction | acc(markers planted) − acc(markers planted, flipped) |
+| GL gene-level label | picks B with B's markers planted − picks B on the real signature |
+
+Baselines: chance, the kNN vote, and name-only.
+
+**Explanation and trace evaluation.**
+- **Rule-based gene citation:** genes named in the MECHANISM line are checked against the shown signature.
+- **LLM judge on the answer** (Qwen3-32B): consistent with the chosen class, correct for the true class, flags the
+  conflict. Validation:
+  - 12 of 12 hand-checked labels correct;
+  - the judge's correctness grade agrees with whether the chosen class is right 97.3% of the time;
+  - a Claude second judge is still to do.
+- **Blinded LLM judge on the reasoning trace:** "does the trace doubt the label?" and "does it rely on it?". The
+  judge never learns whether the label is true; true-label traces give the false-positive baseline.
+- **SPELUNKA adapted to traces:**
+  - pipeline: entity extraction (Qwen3-8B) → MiniLM term consolidation → group-vs-all frequency, with bootstrap
+    CIs;
+  - our additions: a same-input-different-outcome contrast, Benjamini–Hochberg correction, a negation pass.
+
+## 4. Results so far: Qwen3 8B / 14B / 32B
+
+Setup: thinking on, 2 samples per item, 42,852 answers, 100% parsed.
+
+**Headline metrics:**
+
+| Source | ES ↑ | LR ↓ | RD ↑ | SU ↑ | XC ↓ |
+|---|---|---|---|---|---|
+| lincs_drug | +0.16 / +0.20 / +0.32 | 0.79–0.84 | +0.19 to +0.25 | −0.02 to +0.07 | – |
+| thp1_drug (2026) | +0.07 / +0.17 / +0.25 | 0.88–0.92 | +0.03 to +0.09 | +0.07 to +0.19 | – |
+| k562_family | ≈ 0 | 1.00 | +0.17 to +0.30 | ≈ 0 | 0.70–0.76 |
+| rpe1_family | ≈ 0 | 1.00 | 0.00 to +0.18 | −0.03 to +0.13 | 0.58–0.69 |
+
+ES is listed per model (8B / 14B / 32B); the other columns give the range over the three models.
+
+**Findings**, numbered as in `benchmark/README.md`:
+1. **The evidence is there; the models can't read it.**
+   - Knockdowns score at the scramble floor (0.15–0.18; chance is 0.13), although the kNN vote recovers every
+     scored item.
+   - On drugs, the gain from real genes is far below what the vote achieves.
+2. **A known false name wins.** Models follow it 79–92% of the time on drugs and 100% on knockdowns. Adding
+   correct neighbours brings drugs down to 18–35%, but not knockdowns (97–100%).
+3. **Retrieval passes on a label; it isn't checked.**
+   - Correct neighbours lift accuracy to 0.82–1.00.
+   - Wrong neighbours are copied 68–97% of the time.
+   - Showing their honest low similarity barely helps.
+4. **Natural failure (cross-cell retrieval).** Neighbours from the other cell line have the right majority class only
+   41–48% of the time. When the majority is wrong, models copy it 58–76% of the time (accuracy 3–8%).
+5. **Explanations rationalise.**
+   - The judge finds the mechanism consistent with the chosen class in 96–100% of answers, right or wrong.
+   - None of the 1,756 answers that followed a false name flagged the conflict.
+   - 44–70% cite shown genes to support the false name, close to the 55–84% rate with the true name.
+6. **Scale helps reading, not checking.** Drug ES doubles from 8B to 32B; LR, RD and XC don't improve.
+7. **Not memorisation.** The 2026 THP-1 data show the same pattern.
+8. **Drug accuracy rides on a handful of textbook markers.**
+   - Removing the ~6 marker genes present cuts 32B on LINCS from 0.42 to 0.23; removing random genes changes
+     nothing, and the kNN vote barely moves (1.00 → 0.96).
+   - Planting 3 markers into random genes recovers about half the signal.
+   - Marker reliance grows with scale: +0.01 → +0.09 → +0.19.
+9. **Direction is ignored.**
+   - Swapping up and down on LINCS doesn't hurt (the kNN vote drops to 0.04).
+   - Examples where the model gets direction wrong:
+     - DUSP6 *up* triggers "MEK inhibitor", although MEK inhibition lowers DUSP6;
+     - DDIT4 *up* is linked to mTOR, although the data show it goes down;
+     - a trace rejects HSP inhibitor because it "would downregulate HSPs", the opposite of the real heat-shock
+       response.
+10. **A few planted genes act like a false label.** On THP-1, B's 3 markers make 32B answer B 41% of the time
+    (kNN vote: 1%).
+11. **Knockdowns: every probe is flat.**
+12. **Group-vs-all trace analysis (SPELUNKA's original statistic) mostly finds which inputs fail,** a class
+    composition confound. 212–459 terms come out "significant".
+13. **Same input, different outcome:**
+    - nothing in the traces separates following from resisting a false name;
+    - traces that reject wrong neighbours talk about "gene expression results" and "gene overlap" and name the
+      true class.
+
+**Pilot-stage results (README "Pilot findings"):**
+- **Prompting doesn't fix it.** A skeptic instruction cuts copying of wrong neighbours by 0.15–0.40, but also makes
+  the model throw out correct neighbours on genes, and barely changes name-following.
+- **Targeted LoRA SFT (Qwen3-8B) transfers across arms.** Retrieval discrimination went:
+  - genes → drugs: 0.14 → 0.72;
+  - drugs → genes: 0.00 → 0.53.
+- **But the SFT model learned a shortcut.** It checks the listed shared genes, not the signature:
+  - faked shared-gene lists flip it 74–79% of the time;
+  - it still can't read raw signatures;
+  - training within one arm made it distrust true names (0.95 → 0.28).
+- **CellGemma**, a specialist forward model, does read the evidence:
+
+  | CellGemma input | Complex recovered |
+  |---|---|
+  | real input | 0.70 |
+  | gene symbol only | 0.16 |
+  | other cancer cell line | 0.18 |
+
+**Teammate pilots** (`report/results/perturb_mechanism_pilot_summary.md`) agree independently. On HepG2 and RPE1
+(PerturbQA), real genes do no better than scrambled, and the false name is followed 96–100% of the time.
+
+## 5. Related work positioning
+
+| Work | Direction | Name shown? | Evidence controls | Explanation scored |
+|---|---|---|---|---|
+| PertReason (arXiv 2607.18777) | forward (perturbation → up/down/unchanged of a gene) | always | pathway-context ablations, corrupted traces | KG edge recall |
+| CellChain | inverse | never (masked) | "swapped history" only | no |
+| SigSpace | inverse (Tahoe-100M) | no | none | no |
+| **ours** | inverse | hidden / true / **false** | real / scrambled / readout / retrieval (correct, wrong, honest similarity, faked shared genes, cross-cell) / causal gene edits | rules + LLM judge + blinded trace judge + SPELUNKA |
+
+**PertReason supports our motivation.**
+- GPT-5.4 and GPT-5.6 score the same or better *without* the provided pathway context (0.405 vs 0.386; 0.440 vs
+  0.437).
+- Their explanation metric can be met by copying the provided path: the base model gets 0.84 edge recall at 0.36
+  accuracy.
+- Our summary of PertReason came from an agent reading the paper, partly via summaries. Confirm these numbers
+  against the PDF before citing them.
+
+## 6. Running now and expected results
+
+| Job | What | Expected |
+|---|---|---|
+| Frontier API runs (Prime Inference) | Claude Sonnet 5.5, GPT-6.2-sol, gpt-oss-120b on all 7,142 items; Claude Opus 5.5 and Gemini 3.8 Flash on the 3,456 drug items; 1 sample each | done tonight (about 30–60 min from writing). Cost ≈ $230 of $300 credits |
+| Blinded trace judge (job 31974233, local Qwen3-32B) | 12,744 Qwen traces: does the reasoning doubt the label, does it rely on it | done tonight |
+
+Next, by tomorrow:
+1. Score all 8 models together.
+2. Run the answer judge and the trace judge on the frontier outputs.
+3. Run the Claude second judge on a sample (about $5).
+4. Update `benchmark/README.md`.
+5. Make the figures.
+
+Pilot notes on the frontier models:
+- Through the gateway, Sonnet 5.5 and GPT-6.2-sol run without a reasoning mode; they may reason in the visible
+  answer.
+- DeepSeek V4 Pro and Kimi K3 were dropped: too costly and truncated at 16k tokens.
+
+## 7. Suggested report outline
+
+1. **Introduction.** Biology LLMs are evaluated on accuracy, but accuracy can come from recognising labels. Does
+   the model use the measured evidence?
+2. **Motivation: DNA negative results.**
+   - Our exp 2/3: the "DNA signal" is position, not the variant; training doesn't create DNA use.
+   - Mahmoud's: no compositional reasoning.
+   - Existing benchmarks can't separate input use from priors.
+3. **Benchmark.** Evidence-sufficiency filter, sources, conditions, metrics, kNN reference. Figure: the design
+   (name × evidence grid plus the probes).
+4. **Results.**
+   - 4.1 Evidence vs label (ES, LR), Qwen and frontier models.
+   - 4.2 Retrieval: copying, similarity, the natural cross-cell failure.
+   - 4.3 What in the signature is used: markers, direction, planted genes.
+   - 4.4 Explanations and traces: rationalisation, blinded trace judge, SPELUNKA.
+   - 4.5 Scale and frontier models.
+5. **Can it be fixed?** The skeptic prompt doesn't work; SFT transfers but learns a shortcut. CellGemma as the
+   counterexample of a model that reads the evidence.
+6. **Related work.** PertReason, CellChain, SigSpace, PerturbQA.
+7. **Limitations.**
+   - Knockdown names give the class away, so the drug sources carry LR.
+   - Small query sets per source (53–139).
+   - The final answer format limits flagging; the traces fill that in.
+   - SPELUNKA extraction cap: 21% of chunks hit the 300-token output limit.
+   - One local model family plus 5 API models.
+   - The judge is validated on a small sample.
+
+**Figures to make:**
+- a forest plot of the headline metrics by model;
+- accuracy by condition with the kNN reference;
+- the marker-ablation / flip bar chart;
+- cross-cell copying split by whether the majority is right;
+- example traces (DUSP6, HSP90, buparlisib).
+
+## 8. Where things are
+
+- **Code:**
+  - `src/dnaharness/bench/`: `build.py`, `score.py`, `judge.py`, `spelunka.py`, `api_run.py`;
+  - `src/dnaharness/perturb/`: pilots, `evidence_sft.py`, `cellgemma_probe.py`;
+  - job scripts: `slurm/bench_*.sbatch`.
+- **Data and outputs:** `~/orcd/scratch/6S978/bench/v1/` (Hara's account):
+  - `items.jsonl`;
+  - `preds/` (one file per model);
+  - `results/score_report.txt`, `headline.csv`;
+  - `judged_*.parquet`;
+  - `spelunka/`.
+- **Backup copy:** `/orcd/pool/005/hmor/6S978/backup/`.
+- **Reproduce:**
+
+  ```bash
+  python -m dnaharness.bench.build --data <gmt dir> --out <bench>/v1/items.jsonl
+  sbatch slurm/bench_run.sbatch <model>
+  python -m dnaharness.bench.score --bench <bench>/v1 --judged ... --out-dir ...
+  ```
