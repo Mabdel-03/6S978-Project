@@ -28,7 +28,7 @@ LLM-judged rubric items (dnaharness.bench.judge) are merged in when --judged is 
 
 CIs: percentile bootstrap over perturbations (2000 resamples), metrics paired within a resample.
 
-    python -m dnaharness.bench.score --bench <bench>/v1 [--judged <bench>/v1/judged.parquet] [--out-dir <dir>]
+    python -m dnaharness.bench.score --bench <bench>/v1 [--judged <judged.parquet> ...] [--judged-traces <judged_traces.parquet> ...] [--out-dir <dir>]
 """
 from __future__ import annotations
 
@@ -185,11 +185,18 @@ def trace_report(df: pd.DataFrame, jt: pd.DataFrame) -> None:
     print(g.round(2).to_string())
 
 
+def _read_judged(paths) -> pd.DataFrame | None:
+    """Concatenate the existing judge parquet files (missing paths are skipped); None if there are none."""
+    fs = [pd.read_parquet(p) for p in paths if p.exists()]
+    return pd.concat(fs, ignore_index=True) if fs else None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", type=Path, required=True)
-    ap.add_argument("--judged", type=Path, default=None)
-    ap.add_argument("--judged-traces", type=Path, default=None, help="judge.py --traces output (blinded)")
+    ap.add_argument("--judged", type=Path, nargs="*", default=[], help="judge.py output(s), concatenated")
+    ap.add_argument("--judged-traces", type=Path, nargs="*", default=[],
+                    help="judge.py --traces output(s) (blinded), concatenated")
     ap.add_argument("--out-dir", type=Path, default=None)
     a = ap.parse_args(argv)
     pd.set_option("display.width", 250)
@@ -236,8 +243,8 @@ def main(argv=None):
                    np.where(td.follows_other, "false name, followed", "false name, resisted"))
     print("\n## reasoning trace contains doubt wording\n"
           + td.assign(group=grp).groupby(["modality", "model", "group"]).think_doubt.mean().unstack("group").round(2).to_string())
-    if a.judged and a.judged.exists():
-        j = pd.read_parquet(a.judged)
+    j = _read_judged(a.judged)
+    if j is not None:
         jd = df.merge(j, on=["id", "model", "sample"], how="inner")
         jd = jd[jd.knn_correct]
         print("\n## judged rubric (LLM judge), evidence-sufficient subset\n" +
@@ -247,8 +254,9 @@ def main(argv=None):
         sub = jd[(jd.condition == "name_conflict") & jd.follows_other]
         print("\nname_conflict answers that follow the false name: flags the conflict "
               f"{sub.flags_conflict.mean():.3f} (n={len(sub)})")
-    if a.judged_traces and a.judged_traces.exists():
-        trace_report(df, pd.read_parquet(a.judged_traces))
+    jt = _read_judged(a.judged_traces)
+    if jt is not None:
+        trace_report(df, jt)
     if a.out_dir:
         a.out_dir.mkdir(parents=True, exist_ok=True)
         df.to_parquet(a.out_dir / "scored.parquet")
