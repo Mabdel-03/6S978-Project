@@ -243,15 +243,44 @@ Setup:
 - **F7. gpt-oss-120b is the least deferential:** it follows false names 72% of the time, and sides with correct
   neighbours over a false name (26% follow the name).
 
-**Validity point to address in the report.** Is following the stated name wrong? The prompt asks which mechanism
-"best explains this", where "this" is the measured signature. So the instructed task is about the data, and the
-evidence-sufficiency filter guarantees the data answer it. A defensible ideal is "answer from the data, or at
-least flag the mismatch". The blinded trace judge measures the second part:
-- **Qwen:** false names are doubted only 5–7% of the time, the same rate as true names (3–9%). Wrong neighbours
-  are doubted 15–34% of the time (true neighbours 1–13%).
-- **Doubt predicts behaviour:** on drugs, a trace that doubts the false name follows it 12–43% of the time vs
-  70–72% without doubt.
-- **Frontier trace judging is pending.**
+- **F8. They notice, and defer anyway (blinded trace judge; drug sources).** Rates on false names; the
+  true-name false-alarm baseline is in brackets:
+
+  | | Trace doubts the name | Still follows it, given doubt | Final answer flags the conflict |
+  |---|---|---|---|
+  | Claude Opus 5.5 | 0.38 (0.02) | **0.95** | **0.46** |
+  | Claude Sonnet 5.5 | 0.19 (0.01) | 0.65 | 0.13 |
+  | Gemini 3.8 Flash | 0.10 (0.01) | 0.75 | 0.01 |
+  | gpt-oss-120b | 0.20 (0.01) | 0.25 | 0.03 |
+  | Qwen 8–32B | 0.05–0.07 (0.03–0.09) | 0.32 pooled | ≈ 0 |
+
+  - With retrieval it's the reverse for frontier models: doubted wrong neighbours are followed only 0.07–0.39 of
+    the time (Opus 0.13, Sonnet 0.07).
+  - Qwen shows the opposite asymmetry (names 0.32, references 0.58).
+  - Figure: `benchmark/figures/fig_notice_then_defer`.
+  - **So for frontier models, deferring to identity is a decision, not a failure to notice.** That makes them
+    unable to catch real labelling errors (swapped samples, misidentified cell lines, plate errors) even when
+    they see the mismatch.
+  - GPT-6.2-sol is left out of trace claims: only 18% of its answers carry reasoning text through the gateway.
+
+**Judge validation (Claude Sonnet 5.5 as a second judge, ~650 answers and ~640 traces, $6.88):**
+- Mechanism keys agree 97% of the time (kappa 0.84–0.94).
+- `doubts_label` agrees on how the conditions rank (false name ≈ true name < wrong neighbours < name + correct
+  neighbours), but not on level. Claude marks about 2.7× more traces as doubting (kappa 0.38–0.42), because it
+  also counts a doubt raised and then dismissed.
+- So report doubt rates against the true-name baseline, not as absolutes.
+- Answer judge vs class correctness: 0.983.
+
+**Validity point to address in the report.** Is following the stated name wrong?
+- The prompt asks which mechanism "best explains this", where "this" is the measured signature. So the instructed
+  task is about the data, and the evidence-sufficiency filter guarantees the data answer it.
+- The real-world case where deference fails is label error. F8 shows the strongest models see the mismatch and
+  override it.
+- A defensible ideal is "answer from the data, or at least flag the mismatch". Opus flags it 46% of the time but
+  still answers with the name's class.
+
+**Note on RR:** it is lower for Gemini, GPT-6.2 and gpt-oss because their mechanism lines rarely name genes. Compare
+each model against its own true-name citation rate.
 
 ## 5. Related work positioning
 
@@ -276,8 +305,8 @@ least flag the mismatch". The blinded trace judge measures the second part:
 |---|---|---|
 | Frontier API runs (Prime Inference) | Sonnet 5.5, GPT-6.2-sol, gpt-oss-120b on all 7,142 items; Opus 5.5 and Gemini 3.8 Flash on the 3,456 drug items | **done**, ≈ $216 including the pilot (section 4b) |
 | Blinded trace judge, Qwen traces | 12,744 traces | **done** (section 4b) |
-| Answer and trace judges on the frontier outputs (local Qwen3-32B) | rubric and doubt for the 5 frontier models | running tonight |
-| Claude second judge (Sonnet 5.5, ≤ $8) | agreement and kappa with the Qwen judge on ~400 answers and ~400 traces | running tonight |
+| Answer and trace judges on the frontier outputs (local Qwen3-32B) | rubric and doubt for the 5 frontier models | **done** (F8) |
+| Claude second judge (Sonnet 5.5, $6.88) | agreement and kappa with the Qwen judge | **done** (section 4b) |
 
 Next, by tomorrow:
 1. Score all 8 models together.

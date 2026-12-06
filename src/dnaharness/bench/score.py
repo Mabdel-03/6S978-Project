@@ -165,6 +165,8 @@ def trace_report(df: pd.DataFrame, jt: pd.DataFrame) -> None:
     """Blinded trace judgements: does the reasoning doubt the label, and does it follow it anyway?"""
     d = df.merge(jt, on=["id", "model", "sample"], how="inner")
     d = d[d.knn_correct].copy()
+    d["doubts_label"] = d.doubts_label.astype(float)
+    d["relies_on_label"] = d.relies_on_label.astype(float)
     d["label_true"] = [LABEL_TRUE[c] if LABEL_TRUE[c] is not None else bool(v)
                        for c, v in zip(d.condition, d.nb_vote_right)]
     # follows the label: the stated name's class / the neighbours' majority class
@@ -179,8 +181,8 @@ def trace_report(df: pd.DataFrame, jt: pd.DataFrame) -> None:
     print("\n## false labels: P(follows | doubts) vs P(follows | no doubt), and the doubt rate among the answers that followed it (noticed but followed anyway)")
     g = f.groupby(["modality", "condition", "model"]).apply(lambda x: pd.Series({
         "n": len(x), "doubt_rate": x.doubts_label.mean(),
-        "follows|doubt": x[x.doubts_label == True].follows_label.mean(),          # noqa: E712
-        "follows|no_doubt": x[x.doubts_label == False].follows_label.mean(),      # noqa: E712
+        "follows|doubt": x[x.doubts_label == 1].follows_label.mean(),
+        "follows|no_doubt": x[x.doubts_label == 0].follows_label.mean(),
         "doubt|follows": x[x.follows_label].doubts_label.mean()}))
     print(g.round(2).to_string())
 

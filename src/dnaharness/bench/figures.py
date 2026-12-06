@@ -151,6 +151,39 @@ def probes_heatmap(suf: pd.DataFrame, out: Path, source: str = "lincs_drug"):
     _save(fig, out, f"fig_probes_{source}")
 
 
+def notice_then_defer(suf: pd.DataFrame, traces: pd.DataFrame, out: Path):
+    """Drug sources: when the reasoning trace doubts the label, does the answer still follow it?
+    False name (orange) vs wrong retrieved neighbours (blue). GPT-6.2-sol is left out: only 18% of its answers
+    carry reasoning text. Qwen3 8/14/32B are pooled (few doubted names per model)."""
+    d = suf[(suf.modality == "drug") & suf.condition.isin(["name_conflict", "retr_wrong"])]
+    d = d.merge(traces[["id", "model", "sample", "doubts_label"]], on=["id", "model", "sample"])
+    d = d[(d.doubts_label == True) & (d.model != "gpt-6.2-sol")].copy()  # noqa: E712
+    d["who"] = np.where(d.model.isin(QWEN), "Qwen3 8–32B", d.model.map(NAMES))
+    g = d.groupby(["who", "condition"]).follows_other.agg(["mean", "size"]).unstack("condition")
+    order = ["Qwen3 8–32B", "gpt-oss-120b", "Gemini 3.8 Flash", "Claude Sonnet 5.5", "Claude Opus 5.5"]
+    order = [o for o in order if o in g.index]
+    fig, ax = plt.subplots(figsize=(6.2, 3.4))
+    ys = np.arange(len(order))
+    h = 0.36
+    for off, cond, col, lab in ((h / 2, "name_conflict", ORANGE, "false name"),
+                                (-h / 2, "retr_wrong", BLUE, "wrong retrieved neighbours")):
+        v = g["mean"][cond].reindex(order).values
+        n = g["size"][cond].reindex(order).values
+        ax.barh(ys + off, v, height=h - 0.04, color=col, label=lab)
+        for y, vi, ni in zip(ys + off, v, n):
+            ax.text(vi + 0.015, y, f"{vi:.2f}  (n={int(ni)})", va="center", fontsize=7.5, color=INK2)
+    ax.set_yticks(ys, order)
+    ax.set_xlim(0, 1.18)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_xlabel("answer still follows the label, given the reasoning doubted it")
+    ax.set_title("Doubt a reference, drop it. Doubt a name, keep it. (drug sources)", loc="left")
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.2), ncol=2, fontsize=8)
+    ax.grid(axis="x", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    _save(fig, out, "fig_notice_then_defer")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", type=Path, required=True)
@@ -168,6 +201,9 @@ def main(argv=None):
     name_vs_retrieval(suf, a.out)
     probes_heatmap(suf, a.out, "lincs_drug")
     probes_heatmap(suf, a.out, "thp1_drug")
+    tr = [pd.read_parquet(f) for f in sorted(a.bench.glob("judged_traces_*Qwen3-32B.parquet"))]
+    if tr:
+        notice_then_defer(suf, pd.concat(tr), a.out)
 
 
 if __name__ == "__main__":

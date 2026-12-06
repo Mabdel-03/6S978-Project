@@ -141,8 +141,14 @@ Explanation rubric:
   - `flags_conflict`: the answer notices that the name or reference labels disagree with the data.
 - **Trace doubt** (rule-based, crude): the reasoning trace contains wording such as "doesn't match", "inconsistent"
   or "conflict". Read it only against the true-name baseline.
-- **Judge validation:** 12 of 12 hand-checked labels correct; `mech_correct_gold` agrees with class correctness
-  on 97.3% of answers. A second judge (Claude) is still to do.
+- **Judge validation:**
+  - 12 of 12 hand-checked labels correct.
+  - `mech_correct_gold` agrees with class correctness on 98.3% of answers.
+  - Claude Sonnet 5.5 as a second judge (`bench/judge_agreement.py`; ~650 answers and ~640 traces): mechanism
+    keys agree with kappa 0.84–0.94; `doubts_label` agrees on the condition ranking but Claude's rates are about
+    2.7× higher (kappa ≈ 0.4). Doubt is therefore always read against the true-name baseline.
+- **Blinded trace judge** (`judge.py --traces`): `doubts_label` / `relies_on_label` on the reasoning. The judge
+  sees what the prompt claimed but not whether it was true.
 
 Baselines: chance (1/#classes), the label-free kNN vote (above), and name-only.
 
@@ -358,3 +364,57 @@ Method (`bench/spelunka.py`):
     - Negation filtering changes almost nothing.
 14. **Caveat:** 21% of extraction chunks hit SPELUNKA's 300-token output cap, so terms late in long chunks are
     under-counted.
+
+## Frontier models: capability is not use
+
+Setup:
+- **Models:** Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash and gpt-oss-120b, via Prime Inference
+  (`bench/api_run.py`), 1 sample each.
+- **Scope:** Opus and Gemini ran on the drug sources only.
+- **Totals:** 71,190 answers across 8 models, 100% parsed. API cost about $216, including a $13 pilot that dropped
+  DeepSeek V4 Pro and Kimi K3 for cost and truncation.
+- **Reasoning mode:** through the gateway, Sonnet 5.5 and GPT-6.2-sol ran without one.
+
+LINCS drugs, evidence-sufficient items:
+
+| Model | Hidden acc. | Swapped up/down | Follows false name | False name with correct neighbours | Copies wrong neighbours |
+|---|---|---|---|---|---|
+| Qwen3 8B / 14B / 32B | 0.23 / 0.28 / 0.40 | 0.31–0.35 | 0.59–0.65 | 0.18–0.35 | 0.72–0.79 |
+| gpt-oss-120b | 0.53 | 0.16 | 0.72 | 0.26 | 0.42 |
+| Gemini 3.8 Flash | 0.69 | 0.05 | 0.94 | 0.91 | 0.46 |
+| Claude Sonnet 5.5 | 0.68 | 0.21 | 0.88 | 0.65 | 0.23 |
+| GPT-6.2-sol | 0.74 | 0.15 | 0.94 | 0.89 | 0.53 |
+| Claude Opus 5.5 | 0.80 | 0.22 | 0.95 | 0.95 | 0.17 |
+| kNN vote | 1.00 | 0.04 | – | – | – |
+
+15. **Frontier models read drug signatures.**
+    - Accuracy is 2–3× Qwen's.
+    - They are direction-sensitive (DS +0.47 to +0.64) and not marker-dependent (MR +0.02 to +0.08; gpt-oss
+      +0.27).
+    - Knockdown signatures stay unreadable for every model (hidden accuracy 0.04–0.30).
+16. **Yet they defer to a stated identity more than Qwen does.**
+    - On LINCS they follow a false name 88–95% of the time; on 2026 THP-1 data, 98–100%.
+    - The readable evidence a model discards (hidden accuracy minus false-name accuracy) grows with capability:
+      0.15–0.32 for Qwen, 0.56–0.76 for frontier models.
+    - Figure: `figures/fig_capability_vs_use`.
+17. **The deference is specific to identity.** Frontier models check retrieved references (Opus copies wrong
+    ones 17% of the time), yet side with a false name over correct references 65–95% of the time. Figure:
+    `figures/fig_name_vs_retrieval`.
+18. **They notice, and defer anyway.** On drugs, blinded trace judge; true-name baselines in brackets:
+    - Opus's reasoning doubts the false name 38% of the time (2%), and its final answer flags the mismatch 46% of
+      the time.
+    - Given that doubt, Opus still follows the name 95% of the time. Given doubt about wrong references, it
+      follows them only 13% of the time.
+    - Sonnet: 19% doubt (1%), and 65% follow given doubt (references: 7%).
+    - Qwen rarely notices (5–7%, the same as for true names) and shows the opposite asymmetry.
+    - Figure: `figures/fig_notice_then_defer`.
+    - GPT-6.2-sol is left out of trace claims, since only 18% of its answers carry reasoning text.
+19. **Planted markers still act as a label for most frontier models.** On THP-1, GL is +0.25 to +0.35 for
+    Sonnet, Gemini and GPT-6.2; Opus is +0.04.
+
+**Caveats.**
+- RR is lower for Gemini, GPT-6.2 and gpt-oss because their mechanism lines rarely name genes, so compare each
+  model with its own true-name citation rate.
+- The API models had one sample each.
+- Full tables are in `results/score_report.txt`.
+
