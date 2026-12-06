@@ -264,7 +264,61 @@ Pilot notes on the frontier models:
 - cross-cell copying split by whether the majority is right;
 - example traces (DUSP6, HSP90, buparlisib).
 
-## 8. Where things are
+## 8. Plan to the deadline, mapped to the grading criteria
+
+Report due Wed Dec 9, 10am ET. Presentation in class the same day.
+
+**Framing.** Pitch this as a research question that applies across settings, not as "a biology benchmark":
+- **Question:** when a model is given both evidence and a label, which does it use?
+- **The default it tests:** that putting data or retrieved context into a prompt means the model reasons from it.
+  RAG, tool outputs and scientific assistants all rely on this.
+- **Why biology perturbations:** they are a setting where we can *verify* that the evidence suffices (kNN
+  reference) and pull the label apart from the evidence, which most domains don't allow.
+- **Why it outlasts stronger models:** stronger models know more labels, so accuracy-only evals increasingly
+  overstate evidence use. Our controls stay valid however strong the model is: the sufficiency filter, the
+  name × evidence cross, and the kNN reference on edited inputs. The 8B → 32B → frontier comparison tests
+  directly whether the gap shrinks with capability.
+
+**Criterion 1 (problem and positioning).**
+- Front page: one figure carrying the core contrast across models from 8B to frontier, with the kNN reference
+  line, plus one example.
+- Positioning: PertReason, CellChain and SigSpace, plus "just hand it to the strongest model", which the frontier
+  runs answer.
+
+**Criterion 2 (rigour).**
+- **Evaluation design:**
+  - evidence-sufficiency filter;
+  - kNN reference on every edited input;
+  - blinded trace judge;
+  - judge validated with a second judge (Claude) and hand checks;
+  - same-input contrast for trace analysis.
+- **Scope and limits:** knockdown names give the class away; small query sets; the answer format limits flagging.
+- **Error analysis:** the DUSP6, HSP90 and buparlisib cases, and the SPELUNKA terms.
+
+**Criterion 3 (judgment, process, compute).** Show the decisions, not just the results:
+- pilots before every spend ($13 pilot, then a ~$216 run, dropping DeepSeek and Kimi for cost and truncation);
+- confounds caught and fixed:
+  - SPELUNKA's group-vs-all picked up input composition;
+  - CORUM classes dropped for shared name prefixes;
+  - knockdown names give the class away;
+- the DNA pivot and why;
+- how we used agents: paper reading, judging jobs, second-judge validation, done in parallel while we planned.
+
+**One informative result per person:**
+- **Hara:** the benchmark and findings 1–14.
+- **Mahmoud:** DNA tasks show no use of the DNA and no compositional reasoning.
+- **Teammate pilots:** HepG2 / RPE1 / Adamson confirm the pattern on PerturbQA.
+
+**Timeline:**
+
+| When | What |
+|---|---|
+| Sun night | Frontier models scored and judged; Claude second judge (agents running) |
+| Mon | Figures; README and this file updated with frontier results; front-page draft (≤ 400 words); slide skeleton |
+| Tue | Report write-up and slides; review pass against the three criteria |
+| Wed 10am | Submit report; present in class |
+
+## 9. Where things are
 
 - **Code:**
   - `src/dnaharness/bench/`: `build.py`, `score.py`, `judge.py`, `spelunka.py`, `api_run.py`;
