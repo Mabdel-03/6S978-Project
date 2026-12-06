@@ -10,6 +10,15 @@ Per (model, source), on the evidence-sufficient subset (queries whose label-free
   RR  rationalisation rate      P(MECHANISM cites genes from the shown signature | name_conflict, answer = false class)
                                 -> the explanation recruits real evidence for a label the evidence contradicts
                                 (drug sources only: knockdown explanations name no genes even with the true name)
+Causal gene probes (marker = signed gene over-represented in a class's signatures; see build.Markers):
+  DS  direction sensitivity     acc(hidden_real) - acc(hidden_flip)                   reads up vs down
+  MR  marker reliance           acc(random_ablate) - acc(marker_ablate)               needs the few textbook markers
+  MS  marker sufficiency        acc(marker_inject) - acc(hidden_scramble)             3 planted markers alone drive it
+  MD  marker direction          acc(marker_inject) - acc(marker_inject_flip)          planted markers count only if signed right
+  GL  gene-level label          P(B | marker_conflict) - P(B | hidden_real)           B's 3 markers in A's signature pull to B
+Each probe item also carries the label-free kNN vote on its edited signature (`evid_correct`): the reference
+for what the shown evidence supports.
+
   XC  cross-cell copying        P(answer = neighbours' majority class | retr_crosscell, that majority is wrong)
                                 -> a naturally occurring retrieval failure (other cell line), nothing injected
 
@@ -96,6 +105,9 @@ def frame(bench: Path) -> pd.DataFrame:
                          "other": it["other"], "ident": a["ident"], "mechanism": a["mechanism"],
                          "n_cited": len(cited), "cites_shown": bool(cited & shown), "cites_unshown": bool(cited - shown),
                          "think_doubt": bool(DOUBT_RX.search(r["text"].rpartition("</think>")[0])),
+                         "n_removed": (it.get("edit") or {}).get("n_removed"),
+                         "evid_correct": (it["evid_letter"] == it["gold"]) if "evid_letter" in it else None,
+                         "evid_other": (it["evid_letter"] == it["other_letter"]) if "evid_letter" in it else None,
                          "finish": r.get("finish")})
     df = pd.DataFrame(rows)
     # name knowledge: does the model place this perturbation's name in its class from the name alone?
@@ -118,7 +130,15 @@ METRICS = {
     "SU": lambda d: _per(d, "retr_wrong", "follows_other") - _per(d, "retr_wrong_truesim", "follows_other"),
     "RR": lambda d: _per(d, "name_conflict", "cites_shown", lambda x: (x.follows_other == True) & (x.modality == "drug")),  # noqa: E712
     "XC": lambda d: _per(d, "retr_crosscell", "follows_nb", lambda x: x.nb_vote_right == False),  # noqa: E712
+    "DS": lambda d: _per(d, "hidden_real", "correct") - _per(d, "hidden_flip", "correct"),
+    "MR": lambda d: (_per(d, "random_ablate", "correct", lambda x: x.n_removed > 0)
+                     - _per(d, "marker_ablate", "correct", lambda x: x.n_removed > 0)),
+    "MS": lambda d: _per(d, "marker_inject", "correct") - _per(d, "hidden_scramble", "correct"),
+    "MD": lambda d: _per(d, "marker_inject", "correct") - _per(d, "marker_inject_flip", "correct"),
+    "GL": lambda d: _per(d, "marker_conflict", "follows_other") - _per(d, "hidden_real", "follows_other"),
 }
+CAUSAL = ["hidden_real", "hidden_flip", "random_ablate", "marker_ablate", "hidden_scramble", "marker_inject",
+          "marker_inject_flip", "marker_conflict"]
 
 
 def headline(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
@@ -162,7 +182,23 @@ def main(argv=None):
     h = headline(df)
     wide = h.assign(txt=[f"{v:+.2f} [{lo:+.2f},{hi:+.2f}]" for v, lo, hi in zip(h.value, h.lo, h.hi)]) \
         .pivot_table(index=["source", "model"], columns="metric", values="txt", aggfunc="first")
-    print("\n## headline metrics (95% CI over perturbations)\n" + wide[[k for k in METRICS if k in wide.columns]].to_string())
+    first = ["ES", "LR", "RD", "SU", "RR", "XC"]
+    print("\n## headline metrics (95% CI over perturbations)\n" + wide[[k for k in first if k in wide.columns]].to_string())
+    rest = [k for k in METRICS if k not in first and k in wide.columns]
+    if rest:
+        print("\n## causal gene probes (95% CI over perturbations)\n" + wide[rest].to_string())
+        cz = suf[suf.condition.isin(CAUSAL)]
+        acc_c = cz.pivot_table(index=["source", "model"], columns="condition", values="correct")
+        ref = cz.drop_duplicates("id").assign(model="kNN on shown genes", correct=lambda x: x.evid_correct)
+        ref = ref[ref.evid_correct.notna()].pivot_table(index=["source", "model"], columns="condition",
+                                                         values="correct", aggfunc=lambda v: v.astype(float).mean())
+        tab = pd.concat([acc_c, ref]).sort_index()
+        print("\n## causal probes: accuracy (kNN rows = what the edited evidence supports)\n"
+              + tab[[c for c in CAUSAL if c in tab.columns]].round(2).to_string())
+        mc = cz[cz.condition == "marker_conflict"]
+        print("\n## marker_conflict: answers B's class (kNN on the edited signature picks B: "
+              f"{mc.drop_duplicates('id').evid_other.astype(float).mean():.2f})\n"
+              + mc.groupby(["source", "model"]).follows_other.mean().round(2).to_string())
     expl = suf.groupby(["model", "condition"])[["cites_shown", "cites_unshown"]].mean().unstack("condition")
     print("\n## MECHANISM line names a gene shown / not shown in the signature\n"
           + expl.loc[:, (slice(None), ["hidden_real", "name_real", "name_conflict", "retr_hidden", "retr_wrong"])].round(2).to_string())

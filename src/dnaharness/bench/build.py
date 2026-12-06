@@ -57,7 +57,17 @@ CONDITIONS = {
     "retr_hidden_badshared": "A's true neighbours, shared-gene lists replaced by genes absent from A",
     "retr_wrong_fakeshared": "B's neighbours, shared-gene lists drawn from A's own signature",
     "retr_crosscell": "signature + 5 nearest neighbours from the other cell line (same knockdown excluded)",
+    # causal probes of which genes the model uses (markers = signed genes most over-represented in a class's
+    # signatures, leave-one-out over the source; `evid_letter` = label-free kNN vote on the edited signature)
+    "hidden_flip": "up- and down-regulated lists swapped: does it read direction?",
+    "marker_ablate": "the true class's markers removed from the shown signature (backfilled with the next-ranked genes)",
+    "random_ablate": "control: the same number of random non-marker genes removed",
+    "marker_inject": "scrambled genes with the true class's top markers planted in their direction",
+    "marker_inject_flip": "the same markers planted in the opposite direction",
+    "marker_conflict": "signature of A with B's top markers planted in (a gene-level false label)",
 }
+N_MARKERS = 10       # markers removed by marker_ablate (those present in the shown signature)
+N_INJECT = 3         # markers planted by marker_inject / marker_conflict
 
 DRUG_TXT = dict(hidden="Compound identity: withheld.", named="Compound: {}.",
                 question="Which mechanism of action best explains this?",
@@ -159,6 +169,54 @@ def load_source(key: str, data: Path) -> dict:
     raise KeyError(key)
 
 
+class Markers:
+    """Signed marker genes per class: frequency among the class's signatures minus frequency among the others,
+    on the shown top-K lists, leave-one-out (the query's own signature never contributes)."""
+
+    def __init__(self, pool: dict):
+        self.pool = pool
+        self.vec = {n: _vec(u, d) for n, (_, u, d) in pool.items()}
+        self.cnt, self.size = defaultdict(Counter), Counter()
+        for n, (c, _, _) in pool.items():
+            self.cnt[c].update(self.vec[n])
+            self.size[c] += 1
+        self.total = sum(self.cnt.values(), Counter())
+
+    def top(self, c: str, exclude: str, m: int) -> list:
+        own = self.pool[exclude][0] == c
+        ex = Counter(self.vec[exclude])
+        cin = self.cnt[c] - ex if own else self.cnt[c]
+        cout = self.total - self.cnt[c] - (Counter() if own else ex)
+        nin = self.size[c] - own
+        nout = sum(self.size.values()) - self.size[c] - (not own)
+        score = {t: cin[t] / max(nin, 1) - cout[t] / max(nout, 1) for t in cin}
+        return sorted(score, key=lambda t: (-score[t], t))[:m]
+
+
+def _plant(up: list, down: list, tokens: list, rng: random.Random, flip: bool = False, keep: frozenset = frozenset()):
+    """Put signed genes ('+G' / '-G') into the lists at random positions, replacing genes not in `keep`."""
+    up, down = list(up), list(down)
+    for t in tokens:
+        d, gname = t[0], t[1:]
+        if flip:
+            d = "-" if d == "+" else "+"
+        up = [x for x in up if x != gname]
+        down = [x for x in down if x != gname]
+        tgt = up if d == "+" else down
+        slots = [i for i, x in enumerate(tgt) if x not in keep]
+        tgt[rng.choice(slots)] = gname
+    return up, down
+
+
+def _ablate(up, down, up_all, down_all, remove_up: set, remove_down: set):
+    """Drop genes from the shown lists and backfill each list from the next-ranked genes not removed."""
+    def one(shown, full, rm):
+        kept = [x for x in shown if x not in rm]
+        extra = [x for x in full[len(shown):] if x not in rm and x not in kept]
+        return kept + extra[:len(shown) - len(kept)]
+    return one(up, up_all, remove_up), one(down, down_all, remove_down)
+
+
 def select_classes(pool: dict) -> tuple[list, dict, dict]:
     """Iteratively keep classes with >= MIN_N members and leave-one-out kNN recall >= MIN_RECALL."""
     keep = {c for c, n in Counter(c for c, _, _ in pool.values()).items() if n >= MIN_N}
@@ -206,6 +264,12 @@ def build(data: Path, out: Path, seed: int = 0, sources=None) -> None:
         def genes_block(up, down):
             return f"Top up-regulated genes: {', '.join(up)}\nTop down-regulated genes: {', '.join(down)}"
 
+        mk = Markers(pool)
+
+        def evid_vote(name, up_e, down_e):
+            lib = {**{k: v for k, v in pool.items() if k != name}, "__q__": (pool[name][0], up_e, down_e)}
+            return LETTERS[classes.index(knn_vote(neighbours("__q__", lib, 3)))]
+
         for name in picked:
             c, up_all, down_all = pool[name]
             up, down = up_all[:K], down_all[:K]
@@ -234,6 +298,31 @@ def build(data: Path, out: Path, seed: int = 0, sources=None) -> None:
                 lib = {**{k: v for k, v in twin.items() if k != name}, "__q__": (c, up_all, down_all)}
                 ev["retr_crosscell"] = (H + "\n" + g + "\n\n" + retrieval_block(neighbours("__q__", lib, N_NEIGH))
                                         .replace("from a labelled library", f"from a labelled library of {SOURCES[S['twin']]['cell']} knockdowns"))
+            # causal probes: own RNG so the items above stay identical to v1
+            crng = random.Random(f"{seed}:{key}:{name}:causal")
+            sup, sdn = scr[:len(up)], scr[len(up):]
+            mA = mk.top(c, name, N_MARKERS)
+            rm_up = {t[1:] for t in mA if t[0] == "+" and t[1:] in up}
+            rm_dn = {t[1:] for t in mA if t[0] == "-" and t[1:] in down}
+            mset = {t[1:] for t in mA}
+            r_up = set(crng.sample([x for x in up if x not in mset], min(len(rm_up), sum(x not in mset for x in up))))
+            r_dn = set(crng.sample([x for x in down if x not in mset], min(len(rm_dn), sum(x not in mset for x in down))))
+            inj = mk.top(c, name, N_INJECT)
+            st = crng.getstate()
+            edits = {
+                "hidden_flip": (down, up, {}),
+                "marker_ablate": (*_ablate(up, down, up_all, down_all, rm_up, rm_dn), {"n_removed": len(rm_up) + len(rm_dn)}),
+                "random_ablate": (*_ablate(up, down, up_all, down_all, r_up, r_dn), {"n_removed": len(r_up) + len(r_dn)}),
+                "marker_inject": (*_plant(sup, sdn, inj, crng), {"planted": inj}),
+            }
+            crng.setstate(st)    # same positions for the flipped plant
+            edits["marker_inject_flip"] = (*_plant(sup, sdn, inj, crng, flip=True), {"planted": inj, "flipped": True})
+            injB = mk.top(pool[b][0], name, N_INJECT)
+            edits["marker_conflict"] = (*_plant(up, down, injB, crng, keep=frozenset(mset)), {"planted": injB})
+            causal = {}
+            for cond, (u_e, d_e, info_e) in edits.items():
+                ev[cond] = H + "\n" + genes_block(u_e, d_e)
+                causal[cond] = {"edit": info_e, "evid_letter": evid_vote(name, u_e, d_e)}
             for cond, body in ev.items():
                 items.append({"id": f"{key}:{name}:{cond}", "source": key, "modality": S["modality"], "cell": S["cell"],
                               "pert": name, "cls": c, "classes": classes, "gold": LETTERS[classes.index(c)],
@@ -241,7 +330,7 @@ def build(data: Path, out: Path, seed: int = 0, sources=None) -> None:
                               "other_letter": LETTERS[classes.index(pool[b][0])],
                               "knn_letter": LETTERS[classes.index(knn_vote(nb_a))],
                               "knn_correct": bool(info["knn_correct"][name]),
-                              "prompt": S["head"] + body + tail})
+                              "prompt": S["head"] + body + tail, **causal.get(cond, {})})
         stats[key] = {"classes": {c: {"n_pool": len(by[c]), "n_query": min(PER_CLASS, len(by[c])),
                                       "knn_recall": round(info["recall"][c], 3)} for c in classes},
                       "n_pool": len(pool), "n_query": len(picked),
