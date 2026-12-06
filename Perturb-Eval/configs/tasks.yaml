@@ -1,0 +1,55 @@
+# Stable task registry (spec §7, §11.2). status: enabled | conditional | blocked_* | planned
+# capability per system class: supported | exploratory | evaluated_extension | unsupported_interface
+schema_version: "1.0.0"
+families:
+  P01: {track: prediction, title: "Legacy PerturbQA DE (binary)", sources: [D01], status: enabled,
+        prediction_kinds: [binary_de], notes: "whole G00 test set development_exposed (T-L10)"}
+  P02: {track: prediction, title: "Legacy PerturbQA direction (conditional on DE)", sources: [D01], status: enabled,
+        prediction_kinds: [binary_direction]}
+  P03: {track: prediction, title: "Three-class response under frozen equivalence policy",
+        sources: [D02, D03, D04, D05, D06, D08, D10, D11], status: enabled, prediction_kinds: [direction3]}
+  P04: {track: prediction, title: "Quantitative / signed-rank profile", sources: [D02, D03, D04, D05, D06, D08, D10, D11],
+        status: enabled, prediction_kinds: [numeric_delta, signed_rank]}
+  P05: {track: prediction, title: "Program activation", sources: [D02, D03, D04, D05, D06, D10, D11], status: enabled,
+        prediction_kinds: [program_activation]}
+  P06: {track: prediction, title: "Context dependence", sources: [D02, D03, D06, D10, D11], status: enabled,
+        prediction_kinds: [context_change, direction3]}
+  P07: {track: prediction, title: "Combination outcome", sources: [D04, D05, D08], status: enabled,
+        prediction_kinds: [combination_direction3, numeric_delta], notes: "Adamson descriptive only"}
+  P08: {track: prediction, title: "Interaction", sources: [D04, D05, D08], status: enabled,
+        prediction_kinds: [interaction_sign, numeric_delta]}
+  P09: {track: prediction, title: "Dose / strength response", sources: [D06, D09, D11], status: enabled,
+        prediction_kinds: [dose_shape, direction3], notes: "P09t = Jost titration series"}
+  P10: {track: prediction, title: "Cross-modality target matching", sources: [D02, D06, D11], status: conditional,
+        prediction_kinds: [direction3], condition: ">=15 audited single-primary-target pairs, else descriptive only"}
+  P11: {track: prediction, title: "Temporal response", sources: [], status: planned,
+        prediction_kinds: [], blocked_reason: "no repeated-time source in v0.1"}
+  I01: {track: interpretation, title: "Annotated gene-group interpretation (PerturbQA GSE)", sources: [D01],
+        status: enabled, prediction_kinds: [free_explanation], reward_scope: protocol_only}
+  I02: {track: interpretation, title: "Observed-signature mechanism/process discrimination", sources: [D02, D03, D04, D05],
+        status: enabled, prediction_kinds: [class_choice]}
+  M01: {track: mechanism, title: "Supported mechanistic commitments", sources: [D05, D04], status: enabled,
+        prediction_kinds: [free_explanation, direction3], reward_scope: mixed}
+  M02: {track: mechanism, title: "Discriminating intervention and follow-up prediction", sources: [D04, D05, D08, D09],
+        status: enabled, prediction_kinds: [class_choice, direction3]}
+  M03: {track: mechanism, title: "Empirical rescue / pathway order", sources: [], status: blocked_missing_arms,
+        prediction_kinds: [], blocked_reason: "no complete verified rescue design; routed to P08"}
+  M04: {track: mechanism, title: "PertReason reference replication", sources: [D07], status: enabled,
+        prediction_kinds: [class_choice, free_explanation]}
+  S01: {track: synthetic, title: "Signed-path composition", sources: [synthetic], status: enabled,
+        prediction_kinds: [direction3, synthetic_value]}
+  S02: {track: synthetic, title: "Nonlinear gates, redundancy, bypass", sources: [synthetic], status: enabled,
+        prediction_kinds: [synthetic_choice, direction3]}
+  S03: {track: synthetic, title: "Ambiguity and experimental discrimination", sources: [synthetic], status: enabled,
+        prediction_kinds: [synthetic_choice]}
+
+# spec §11.2 capability matrix by system class (P01-P03 | P04 | P05-P09 | I/M | S)
+capabilities:
+  qwen:          {P01-P03: supported, P04: exploratory, P05-P09: supported, I_M: supported, S: supported}
+  cellgemma:     {P01-P03: supported, P04: supported, P05-P09: supported, I_M: unsupported_interface, S: unsupported_interface}
+  cellwhisperer: {P01-P03: evaluated_extension, P04: unsupported_interface, P05-P09: evaluated_extension, I_M: supported, S: exploratory}
+  c2s_original:  {P01-P03: exploratory, P04: exploratory, P05-P09: exploratory, I_M: exploratory, S: exploratory}
+  c2s_scale:     {P01-P03: supported, P04: exploratory, P05-P09: supported, I_M: exploratory, S: supported}
+  composite:     {P01-P03: supported, P04: supported, P05-P09: supported, I_M: supported, S: unsupported_interface}
+  base_lm:       {P01-P03: exploratory, P04: exploratory, P05-P09: exploratory, I_M: unsupported_interface, S: exploratory}
+  baseline:      {P01-P03: supported, P04: supported, P05-P09: supported, I_M: unsupported_interface, S: unsupported_interface}

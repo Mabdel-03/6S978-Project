@@ -1,0 +1,401 @@
+{
+  "$defs": {
+    "Capability": {
+      "enum": [
+        "supported",
+        "exploratory",
+        "evaluated_extension",
+        "unsupported_interface"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "Checkpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "base_architecture": {
+          "title": "Base Architecture",
+          "type": "string"
+        },
+        "biological_training_stage": {
+          "title": "Biological Training Stage",
+          "type": "string"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "license": {
+          "title": "License",
+          "type": "string"
+        },
+        "local_snapshot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Local Snapshot"
+        },
+        "repo_id": {
+          "title": "Repo Id",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[0-9a-f]{7,40}$",
+          "title": "Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo_id",
+        "revision",
+        "local_snapshot",
+        "files",
+        "license",
+        "base_architecture",
+        "biological_training_stage"
+      ],
+      "title": "Checkpoint",
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "tokenizer",
+            "decoder",
+            "mean_shift",
+            "projector",
+            "encoder",
+            "kg_sentences",
+            "calibrator",
+            "retrieval_index",
+            "overlay",
+            "adapter_weights",
+            "code"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lineage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lineage"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "ref",
+        "sha256",
+        "lineage"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "ContextLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "max_positions": {
+          "exclusiveMinimum": 0,
+          "title": "Max Positions",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_positions",
+        "evidence"
+      ],
+      "title": "ContextLimit",
+      "type": "object"
+    },
+    "Decoding": {
+      "additionalProperties": false,
+      "properties": {
+        "do_sample": {
+          "title": "Do Sample",
+          "type": "boolean"
+        },
+        "enable_thinking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Enable Thinking"
+        },
+        "extra": {
+          "additionalProperties": true,
+          "title": "Extra",
+          "type": "object"
+        },
+        "max_new_tokens": {
+          "exclusiveMinimum": 0,
+          "title": "Max New Tokens",
+          "type": "integer"
+        },
+        "min_p": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Min P"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Temperature"
+        },
+        "top_k": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Top K"
+        },
+        "top_p": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Top P"
+        }
+      },
+      "required": [
+        "do_sample",
+        "temperature",
+        "top_p",
+        "top_k",
+        "min_p",
+        "max_new_tokens",
+        "enable_thinking",
+        "extra"
+      ],
+      "title": "Decoding",
+      "type": "object"
+    },
+    "ExecutionRegime": {
+      "enum": [
+        "frozen_native",
+        "frozen_calibrated",
+        "adapted",
+        "composite_system"
+      ],
+      "title": "ExecutionRegime",
+      "type": "string"
+    },
+    "ExposureStatus": {
+      "enum": [
+        "exposure_confirmed",
+        "exposure_possible",
+        "audited_no_known_overlap",
+        "prospective_after_freeze",
+        "development_exposed"
+      ],
+      "title": "ExposureStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "backend": {
+      "enum": [
+        "vllm",
+        "hf",
+        "cw_native",
+        "cpu",
+        "composite"
+      ],
+      "title": "Backend",
+      "type": "string"
+    },
+    "capabilities": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Capability"
+      },
+      "title": "Capabilities",
+      "type": "object"
+    },
+    "checkpoint": {
+      "$ref": "#/$defs/Checkpoint"
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "context_limit": {
+      "$ref": "#/$defs/ContextLimit"
+    },
+    "decoding": {
+      "$ref": "#/$defs/Decoding"
+    },
+    "display_name": {
+      "title": "Display Name",
+      "type": "string"
+    },
+    "engine_env": {
+      "title": "Engine Env",
+      "type": "string"
+    },
+    "env_lock_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Env Lock Sha256"
+    },
+    "execution_regime": {
+      "$ref": "#/$defs/ExecutionRegime"
+    },
+    "exposure": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ExposureStatus"
+      },
+      "title": "Exposure",
+      "type": "object"
+    },
+    "native_input_frames": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Native Input Frames",
+      "type": "array"
+    },
+    "native_interface": {
+      "title": "Native Interface",
+      "type": "string"
+    },
+    "native_output_frames": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Native Output Frames",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "parent_system_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent System Id"
+    },
+    "precision": {
+      "enum": [
+        "bf16",
+        "fp16",
+        "fp32"
+      ],
+      "title": "Precision",
+      "type": "string"
+    },
+    "prompt_resources": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Prompt Resources",
+      "type": "object"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "system_id": {
+      "title": "System Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "system_id",
+    "display_name",
+    "execution_regime",
+    "checkpoint",
+    "components",
+    "native_interface",
+    "native_input_frames",
+    "native_output_frames",
+    "context_limit",
+    "capabilities",
+    "prompt_resources",
+    "decoding",
+    "precision",
+    "backend",
+    "engine_env",
+    "env_lock_sha256",
+    "exposure",
+    "parent_system_id",
+    "notes"
+  ],
+  "title": "ModelManifest",
+  "type": "object"
+}

@@ -1,0 +1,256 @@
+{
+  "$defs": {
+    "Analysis": {
+      "additionalProperties": false,
+      "properties": {
+        "bootstrap_draws": {
+          "minimum": 100,
+          "title": "Bootstrap Draws",
+          "type": "integer"
+        },
+        "bootstrap_unit": {
+          "title": "Bootstrap Unit",
+          "type": "string"
+        },
+        "primary_comparison_manifest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Primary Comparison Manifest"
+        }
+      },
+      "required": [
+        "bootstrap_unit",
+        "bootstrap_draws",
+        "primary_comparison_manifest"
+      ],
+      "title": "Analysis",
+      "type": "object"
+    },
+    "Cohort": {
+      "additionalProperties": false,
+      "properties": {
+        "max_parent_episodes_per_family": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Parent Episodes Per Family"
+        },
+        "preserve_complete_panels": {
+          "title": "Preserve Complete Panels",
+          "type": "boolean"
+        },
+        "selection": {
+          "enum": [
+            "deterministic_group_sample",
+            "all_eligible"
+          ],
+          "title": "Selection",
+          "type": "string"
+        },
+        "selection_seed": {
+          "title": "Selection Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "selection",
+        "selection_seed",
+        "max_parent_episodes_per_family",
+        "preserve_complete_panels"
+      ],
+      "title": "Cohort",
+      "type": "object"
+    },
+    "ExecutionRegime": {
+      "enum": [
+        "frozen_native",
+        "frozen_calibrated",
+        "adapted",
+        "composite_system"
+      ],
+      "title": "ExecutionRegime",
+      "type": "string"
+    },
+    "Generation": {
+      "additionalProperties": false,
+      "properties": {
+        "draw_subset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Draw Subset"
+        },
+        "draws": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Draws",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed",
+        "draws",
+        "draw_subset"
+      ],
+      "title": "Generation",
+      "type": "object"
+    },
+    "InformationRegime": {
+      "description": "Evidence regime visible to the model (spec \u00a73).",
+      "enum": [
+        "closed",
+        "knowledge",
+        "support",
+        "open_literature"
+      ],
+      "title": "InformationRegime",
+      "type": "string"
+    },
+    "Preflight": {
+      "additionalProperties": false,
+      "properties": {
+        "require_frozen_sources": {
+          "title": "Require Frozen Sources",
+          "type": "boolean"
+        },
+        "require_model_manifest": {
+          "title": "Require Model Manifest",
+          "type": "boolean"
+        },
+        "require_no_private_input_dependency": {
+          "title": "Require No Private Input Dependency",
+          "type": "boolean"
+        },
+        "require_supported_capability": {
+          "title": "Require Supported Capability",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "require_frozen_sources",
+        "require_model_manifest",
+        "require_no_private_input_dependency",
+        "require_supported_capability"
+      ],
+      "title": "Preflight",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "analysis": {
+      "$ref": "#/$defs/Analysis"
+    },
+    "backend": {
+      "enum": [
+        "docker",
+        "singularity"
+      ],
+      "title": "Backend",
+      "type": "string"
+    },
+    "cohort": {
+      "$ref": "#/$defs/Cohort"
+    },
+    "evidence_regimes": {
+      "items": {
+        "$ref": "#/$defs/InformationRegime"
+      },
+      "title": "Evidence Regimes",
+      "type": "array"
+    },
+    "execution_regime": {
+      "$ref": "#/$defs/ExecutionRegime"
+    },
+    "generation": {
+      "$ref": "#/$defs/Generation"
+    },
+    "live_audit_fraction": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Live Audit Fraction",
+      "type": "number"
+    },
+    "models": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Models",
+      "type": "array"
+    },
+    "plan_name": {
+      "title": "Plan Name",
+      "type": "string"
+    },
+    "preflight": {
+      "$ref": "#/$defs/Preflight"
+    },
+    "release": {
+      "title": "Release",
+      "type": "string"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "split_profile": {
+      "title": "Split Profile",
+      "type": "string"
+    },
+    "task_families": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Task Families",
+      "type": "array"
+    },
+    "views": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Views",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "plan_name",
+    "release",
+    "backend",
+    "models",
+    "task_families",
+    "split_profile",
+    "evidence_regimes",
+    "views",
+    "execution_regime",
+    "cohort",
+    "generation",
+    "analysis",
+    "preflight",
+    "live_audit_fraction"
+  ],
+  "title": "RunConfig",
+  "type": "object"
+}

@@ -1,0 +1,14 @@
+# Generated / large / private artifacts live under $PERTURB_EVAL_ROOT, never here.
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+generated/
+runs/
+*.sif
+*.h5ad
+*.npz
+.env
+secrets*

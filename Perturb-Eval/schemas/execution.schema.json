@@ -1,0 +1,345 @@
+{
+  "$defs": {
+    "ArtifactHash": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "ArtifactHash",
+      "type": "object"
+    },
+    "ServedFrom": {
+      "enum": [
+        "generated",
+        "ledger_replay",
+        "profile_cache",
+        "oracle"
+      ],
+      "title": "ServedFrom",
+      "type": "string"
+    },
+    "Status": {
+      "description": "Execution status (spec \u00a79.7).",
+      "enum": [
+        "ok",
+        "abstained",
+        "invalid_output",
+        "length_limit",
+        "context_overflow",
+        "unsupported_interface",
+        "unavailable_data",
+        "infrastructure_error",
+        "verifier_error"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Backend"
+        },
+        "generated_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generated Tokens"
+        },
+        "hardware": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hardware"
+        },
+        "n_calls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "N Calls"
+        },
+        "native_profile_draws": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Native Profile Draws"
+        },
+        "peak_memory_mb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Peak Memory Mb"
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt Tokens"
+        },
+        "reasoning_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reasoning Tokens"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Truncated"
+        },
+        "wall_time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Wall Time S"
+        }
+      },
+      "required": [
+        "prompt_tokens",
+        "generated_tokens",
+        "reasoning_tokens",
+        "n_calls",
+        "native_profile_draws",
+        "wall_time_s",
+        "peak_memory_mb",
+        "hardware",
+        "backend",
+        "truncated"
+      ],
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "draw_index": {
+      "minimum": 0,
+      "title": "Draw Index",
+      "type": "integer"
+    },
+    "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "episode_public_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Episode Public Sha256",
+      "type": "string"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error Code"
+    },
+    "finish_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Finish Reason"
+    },
+    "input_transform_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Input Transform Sha256"
+    },
+    "model_manifest_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Model Manifest Sha256",
+      "type": "string"
+    },
+    "oracle": {
+      "title": "Oracle",
+      "type": "boolean"
+    },
+    "profiles": {
+      "items": {
+        "$ref": "#/$defs/ArtifactHash"
+      },
+      "title": "Profiles",
+      "type": "array"
+    },
+    "raw_output_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Raw Output Ref"
+    },
+    "raw_output_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Raw Output Sha256"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "served_from": {
+      "$ref": "#/$defs/ServedFrom"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Status"
+        },
+        {
+          "const": "in_progress",
+          "type": "string"
+        }
+      ],
+      "title": "Status"
+    },
+    "submission": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtifactHash"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "system_id": {
+      "title": "System Id",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    }
+  },
+  "required": [
+    "schema_version",
+    "episode_id",
+    "episode_public_sha256",
+    "request_id",
+    "run_id",
+    "system_id",
+    "model_manifest_sha256",
+    "status",
+    "finish_reason",
+    "error_code",
+    "usage",
+    "raw_output_ref",
+    "raw_output_sha256",
+    "input_transform_sha256",
+    "served_from",
+    "draw_index",
+    "seed",
+    "submission",
+    "profiles",
+    "oracle"
+  ],
+  "title": "ExecutionEnvelope",
+  "type": "object"
+}

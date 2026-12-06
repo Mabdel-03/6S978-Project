@@ -1,0 +1,854 @@
+{
+  "$defs": {
+    "BaselineInput": {
+      "additionalProperties": false,
+      "description": "Immutable handle to an allowed public profile (resolved only via the service allowlist).",
+      "properties": {
+        "effect_scale": {
+          "title": "Effect Scale",
+          "type": "string"
+        },
+        "gene_universe_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Gene Universe Sha256",
+          "type": "string"
+        },
+        "handle": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Handle",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "profile",
+            "ranked_gene_list",
+            "embedding_source"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "missingness": {
+          "title": "Missingness",
+          "type": "string"
+        },
+        "n_cells": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "N Cells"
+        },
+        "representation": {
+          "title": "Representation",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "handle",
+        "kind",
+        "representation",
+        "effect_scale",
+        "gene_universe_sha256",
+        "sha256",
+        "n_cells",
+        "missingness"
+      ],
+      "title": "BaselineInput",
+      "type": "object"
+    },
+    "Compound": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pubchem_cid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pubchem Cid"
+        },
+        "smiles": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Smiles"
+        }
+      },
+      "required": [
+        "name",
+        "smiles",
+        "pubchem_cid"
+      ],
+      "title": "Compound",
+      "type": "object"
+    },
+    "Context": {
+      "additionalProperties": false,
+      "description": "Allowed public context. Omitted fields are *not stated* to the model (not 'unknown').",
+      "properties": {
+        "cell_line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Line"
+        },
+        "cell_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cell Type"
+        },
+        "donor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Donor"
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Protocol"
+        },
+        "species": {
+          "title": "Species",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        },
+        "time_unit": {
+          "anyOf": [
+            {
+              "enum": [
+                "h",
+                "d",
+                "synthetic_steps"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Unit"
+        },
+        "time_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Value"
+        }
+      },
+      "required": [
+        "species"
+      ],
+      "title": "Context",
+      "type": "object"
+    },
+    "Contrast": {
+      "additionalProperties": false,
+      "description": "A requested comparison (P06 context contrast, P08 interaction).",
+      "properties": {
+        "condition_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Condition Ids",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "context_contrast",
+            "interaction",
+            "dose_series",
+            "titration_series"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "condition_ids"
+      ],
+      "title": "Contrast",
+      "type": "object"
+    },
+    "Dose": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "enum": [
+            "nM",
+            "ng_per_mL",
+            "U_per_mL",
+            "synthetic_units"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "Dose",
+      "type": "object"
+    },
+    "EffectScale": {
+      "enum": [
+        "mean_log1p_tp10k_delta",
+        "program_activation",
+        "interaction_mean_log1p_tp10k",
+        "context_contrast_mean_log1p_tp10k",
+        "signed_rank",
+        "legacy_perturbqa_de",
+        "legacy_perturbqa_direction",
+        "synthetic_linear_delta",
+        "synthetic_boolean",
+        "categorical"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "stipulated_rule",
+            "gene_annotation",
+            "pathway_membership",
+            "literature_statement",
+            "knowledge_graph_edge",
+            "measured_support",
+            "model_native_input"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "kind",
+        "text"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "InformationRegime": {
+      "description": "Evidence regime visible to the model (spec \u00a73).",
+      "enum": [
+        "closed",
+        "knowledge",
+        "support",
+        "open_literature"
+      ],
+      "title": "InformationRegime",
+      "type": "string"
+    },
+    "Intervention": {
+      "additionalProperties": false,
+      "properties": {
+        "compound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dose": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guide_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guide Ids"
+        },
+        "intervention_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Intervention Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/InterventionKind"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "titration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Titration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "intervention_id",
+        "kind",
+        "targets"
+      ],
+      "title": "Intervention",
+      "type": "object"
+    },
+    "InterventionKind": {
+      "enum": [
+        "crispri",
+        "crispra",
+        "knockout",
+        "chemical",
+        "cytokine",
+        "degradation",
+        "synthetic_do"
+      ],
+      "title": "InterventionKind",
+      "type": "string"
+    },
+    "OutputContract": {
+      "additionalProperties": false,
+      "properties": {
+        "claims_required": {
+          "default": false,
+          "title": "Claims Required",
+          "type": "boolean"
+        },
+        "max_claims": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Max Claims",
+          "type": "integer"
+        },
+        "max_json_bytes": {
+          "exclusiveMinimum": 0,
+          "maximum": 8388608,
+          "title": "Max Json Bytes",
+          "type": "integer"
+        },
+        "rationale_max_words": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale Max Words"
+        },
+        "schema_version": {
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "max_claims",
+        "max_json_bytes"
+      ],
+      "title": "OutputContract",
+      "type": "object"
+    },
+    "PredictionKind": {
+      "enum": [
+        "binary_de",
+        "binary_direction",
+        "direction3",
+        "numeric_delta",
+        "signed_rank",
+        "program_activation",
+        "context_change",
+        "combination_direction3",
+        "interaction_sign",
+        "dose_shape",
+        "class_choice",
+        "free_explanation",
+        "synthetic_value",
+        "synthetic_choice"
+      ],
+      "title": "PredictionKind",
+      "type": "string"
+    },
+    "Query": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidates"
+        },
+        "classes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classes"
+        },
+        "condition_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition Id"
+        },
+        "contrast": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Contrast"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "effect_scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "equivalence_margin": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equivalence Margin"
+        },
+        "prediction_kind": {
+          "$ref": "#/$defs/PredictionKind"
+        },
+        "query_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Query Id",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
+        },
+        "readout": {
+          "$ref": "#/$defs/Readout"
+        },
+        "reference_frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceFrame"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "query_id",
+        "readout",
+        "prediction_kind",
+        "effect_scale"
+      ],
+      "title": "Query",
+      "type": "object"
+    },
+    "Readout": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "gene",
+            "program",
+            "node",
+            "set",
+            "text"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Readout",
+      "type": "object"
+    },
+    "ReferenceFrame": {
+      "enum": [
+        "matched_control",
+        "other_context",
+        "additive_expectation",
+        "synthetic_baseline",
+        "not_applicable"
+      ],
+      "title": "ReferenceFrame",
+      "type": "string"
+    },
+    "SupportObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "effect_scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "handle": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Handle",
+          "type": "string"
+        },
+        "interventions": {
+          "items": {
+            "$ref": "#/$defs/Intervention"
+          },
+          "title": "Interventions",
+          "type": "array"
+        },
+        "n_cells": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "N Cells"
+        },
+        "observation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "reference_frame": {
+          "$ref": "#/$defs/ReferenceFrame"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_id",
+        "interventions",
+        "handle",
+        "effect_scale",
+        "reference_frame",
+        "sha256",
+        "n_cells"
+      ],
+      "title": "SupportObservation",
+      "type": "object"
+    },
+    "Titration": {
+      "additionalProperties": false,
+      "description": "Guide titration identity (e.g. Jost 2020 mismatched sgRNAs). Measured activity is private.",
+      "properties": {
+        "design_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Design Class"
+        },
+        "guide_variant": {
+          "title": "Guide Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guide_variant",
+        "design_class"
+      ],
+      "title": "Titration",
+      "type": "object"
+    },
+    "Track": {
+      "enum": [
+        "prediction",
+        "interpretation",
+        "mechanism",
+        "synthetic"
+      ],
+      "title": "Track",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "baseline_inputs": {
+      "items": {
+        "$ref": "#/$defs/BaselineInput"
+      },
+      "title": "Baseline Inputs",
+      "type": "array"
+    },
+    "context": {
+      "$ref": "#/$defs/Context"
+    },
+    "episode_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "information_regime": {
+      "$ref": "#/$defs/InformationRegime"
+    },
+    "interventions": {
+      "items": {
+        "$ref": "#/$defs/Intervention"
+      },
+      "title": "Interventions",
+      "type": "array"
+    },
+    "output_contract": {
+      "$ref": "#/$defs/OutputContract"
+    },
+    "parent_episode_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+      "title": "Parent Episode Id",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "queries": {
+      "items": {
+        "$ref": "#/$defs/Query"
+      },
+      "minItems": 1,
+      "title": "Queries",
+      "type": "array"
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Question"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "support_observations": {
+      "items": {
+        "$ref": "#/$defs/SupportObservation"
+      },
+      "title": "Support Observations",
+      "type": "array"
+    },
+    "task_family": {
+      "title": "Task Family",
+      "type": "string"
+    },
+    "track": {
+      "$ref": "#/$defs/Track"
+    }
+  },
+  "required": [
+    "schema_version",
+    "episode_id",
+    "parent_episode_id",
+    "task_family",
+    "track",
+    "information_regime",
+    "context",
+    "interventions",
+    "baseline_inputs",
+    "evidence",
+    "support_observations",
+    "queries",
+    "output_contract",
+    "prompt_version"
+  ],
+  "title": "Episode",
+  "type": "object"
+}

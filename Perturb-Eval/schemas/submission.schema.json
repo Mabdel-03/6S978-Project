@@ -1,0 +1,374 @@
+{
+  "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "properties": {
+        "abstain": {
+          "default": false,
+          "title": "Abstain",
+          "type": "boolean"
+        },
+        "effect_scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "predicted_effect": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Effect"
+        },
+        "prediction_kind": {
+          "$ref": "#/$defs/PredictionKind"
+        },
+        "probabilities": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Probabilities"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "reference_frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceFrame"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "query_id",
+        "prediction_kind",
+        "effect_scale"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "assumption": {
+          "default": false,
+          "title": "Assumption",
+          "type": "boolean"
+        },
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "context_scope": {
+          "maxLength": 200,
+          "title": "Context Scope",
+          "type": "string"
+        },
+        "diagnostic_prediction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiagnosticPrediction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "molecular_layer": {
+          "$ref": "#/$defs/MolecularLayer"
+        },
+        "object": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Object",
+          "type": "string"
+        },
+        "query_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Query Ids",
+          "type": "array"
+        },
+        "relation": {
+          "$ref": "#/$defs/ClaimRelation"
+        },
+        "subject": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim_id",
+        "query_ids",
+        "subject",
+        "relation",
+        "object",
+        "molecular_layer",
+        "context_scope",
+        "evidence_ids",
+        "confidence"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ClaimRelation": {
+      "enum": [
+        "positively_regulates",
+        "negatively_regulates",
+        "required_for",
+        "activates",
+        "inhibits",
+        "binds",
+        "member_of",
+        "upstream_of",
+        "downstream_of",
+        "no_effect_on",
+        "compensates_for",
+        "redundant_with"
+      ],
+      "title": "ClaimRelation",
+      "type": "string"
+    },
+    "DiagnosticPrediction": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_id": {
+          "title": "Arm Id",
+          "type": "string"
+        },
+        "predicted_label": {
+          "title": "Predicted Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "arm_id",
+        "predicted_label"
+      ],
+      "title": "DiagnosticPrediction",
+      "type": "object"
+    },
+    "EffectScale": {
+      "enum": [
+        "mean_log1p_tp10k_delta",
+        "program_activation",
+        "interaction_mean_log1p_tp10k",
+        "context_contrast_mean_log1p_tp10k",
+        "signed_rank",
+        "legacy_perturbqa_de",
+        "legacy_perturbqa_direction",
+        "synthetic_linear_delta",
+        "synthetic_boolean",
+        "categorical"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "MolecularLayer": {
+      "enum": [
+        "transcript",
+        "protein_abundance",
+        "protein_activity",
+        "complex",
+        "pathway",
+        "cell_state",
+        "synthetic_variable"
+      ],
+      "title": "MolecularLayer",
+      "type": "string"
+    },
+    "PredictionKind": {
+      "enum": [
+        "binary_de",
+        "binary_direction",
+        "direction3",
+        "numeric_delta",
+        "signed_rank",
+        "program_activation",
+        "context_change",
+        "combination_direction3",
+        "interaction_sign",
+        "dose_shape",
+        "class_choice",
+        "free_explanation",
+        "synthetic_value",
+        "synthetic_choice"
+      ],
+      "title": "PredictionKind",
+      "type": "string"
+    },
+    "ProfileArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "effect_scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "gene_universe_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Gene Universe Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "delta_profile",
+            "ranked_genes",
+            "posterior_profile"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^profiles/[A-Za-z0-9_.\\-]{1,96}\\.npz$",
+          "title": "Path",
+          "type": "string"
+        },
+        "reference_frame": {
+          "$ref": "#/$defs/ReferenceFrame"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "shape": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Shape",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "shape",
+        "gene_universe_sha256",
+        "effect_scale",
+        "reference_frame",
+        "kind"
+      ],
+      "title": "ProfileArtifact",
+      "type": "object"
+    },
+    "ReferenceFrame": {
+      "enum": [
+        "matched_control",
+        "other_context",
+        "additive_expectation",
+        "synthetic_baseline",
+        "not_applicable"
+      ],
+      "title": "ReferenceFrame",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "answers": {
+      "items": {
+        "$ref": "#/$defs/Answer"
+      },
+      "title": "Answers",
+      "type": "array"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "maxItems": 5,
+      "title": "Claims",
+      "type": "array"
+    },
+    "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "profile_artifacts": {
+      "items": {
+        "$ref": "#/$defs/ProfileArtifact"
+      },
+      "title": "Profile Artifacts",
+      "type": "array"
+    },
+    "rationale": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rationale"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "episode_id",
+    "answers"
+  ],
+  "title": "Submission",
+  "type": "object"
+}

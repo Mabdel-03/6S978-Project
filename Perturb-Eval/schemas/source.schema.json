@@ -1,0 +1,363 @@
+{
+  "$defs": {
+    "ExposureStatus": {
+      "enum": [
+        "exposure_confirmed",
+        "exposure_possible",
+        "audited_no_known_overlap",
+        "prospective_after_freeze",
+        "development_exposed"
+      ],
+      "title": "ExposureStatus",
+      "type": "string"
+    },
+    "Rights": {
+      "additionalProperties": false,
+      "properties": {
+        "code_license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Code License"
+        },
+        "data_license": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Data License"
+        },
+        "redistribution": {
+          "enum": [
+            "allowed",
+            "not_allowed",
+            "unresolved"
+          ],
+          "title": "Redistribution",
+          "type": "string"
+        },
+        "third_party_terms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Third Party Terms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "data_license",
+        "code_license",
+        "third_party_terms",
+        "redistribution"
+      ],
+      "title": "Rights",
+      "type": "object"
+    },
+    "SourceFile": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Byte Size"
+        },
+        "local_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Local Path"
+        },
+        "origin_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Origin Path"
+        },
+        "publisher_checksum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Publisher Checksum"
+        },
+        "publisher_checksum_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "md5",
+                "sha256",
+                "etag",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Publisher Checksum Kind"
+        },
+        "resolved_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved Url"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sha256"
+        },
+        "upstream_filename": {
+          "title": "Upstream Filename",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upstream_filename",
+        "resolved_url",
+        "byte_size",
+        "sha256",
+        "publisher_checksum",
+        "publisher_checksum_kind",
+        "local_path",
+        "origin_path",
+        "role"
+      ],
+      "title": "SourceFile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "accession": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accession"
+    },
+    "acquired_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Acquired At"
+    },
+    "control_definition": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Control Definition"
+    },
+    "doi_or_url": {
+      "title": "Doi Or Url",
+      "type": "string"
+    },
+    "experimental_metadata": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Experimental Metadata",
+      "type": "object"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/SourceFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "gene_namespace": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Gene Namespace"
+    },
+    "inspection_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Inspection Sha256"
+    },
+    "known_training_exposure": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ExposureStatus"
+      },
+      "title": "Known Training Exposure",
+      "type": "object"
+    },
+    "lineage_parents": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Lineage Parents",
+      "type": "array"
+    },
+    "measurement_scale": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Measurement Scale"
+    },
+    "modality": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Modality",
+      "type": "array"
+    },
+    "release": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release"
+    },
+    "rights": {
+      "$ref": "#/$defs/Rights"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_id": {
+      "pattern": "^D\\d{2}[a-z]?$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "species": {
+      "title": "Species",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "tool_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tool Version"
+    },
+    "unresolved": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_id",
+    "title",
+    "doi_or_url",
+    "accession",
+    "release",
+    "files",
+    "species",
+    "gene_namespace",
+    "modality",
+    "control_definition",
+    "measurement_scale",
+    "lineage_parents",
+    "experimental_metadata",
+    "rights",
+    "acquired_at",
+    "tool_version",
+    "inspection_sha256",
+    "known_training_exposure",
+    "unresolved"
+  ],
+  "title": "SourceLock",
+  "type": "object"
+}

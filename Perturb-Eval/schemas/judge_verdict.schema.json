@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "ClaimVerdict": {
+      "additionalProperties": false,
+      "properties": {
+        "claim_index": {
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Claim Index",
+          "type": "integer"
+        },
+        "context_uncertainty": {
+          "enum": [
+            0,
+            1,
+            2,
+            "unassessable"
+          ],
+          "title": "Context Uncertainty"
+        },
+        "independent_support": {
+          "enum": [
+            0,
+            1,
+            2,
+            "unassessable"
+          ],
+          "title": "Independent Support"
+        },
+        "input_grounding": {
+          "enum": [
+            0,
+            1,
+            2,
+            "unassessable"
+          ],
+          "title": "Input Grounding"
+        },
+        "mapped_diagnostic_arm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mapped Diagnostic Arm"
+        },
+        "molecular_semantics": {
+          "enum": [
+            0,
+            1,
+            2,
+            "unassessable"
+          ],
+          "title": "Molecular Semantics"
+        },
+        "rationale": {
+          "maxLength": 800,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "reference_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reference Claim Ids",
+          "type": "array"
+        },
+        "support_status": {
+          "$ref": "#/$defs/SupportStatus"
+        }
+      },
+      "required": [
+        "claim_index",
+        "input_grounding",
+        "independent_support",
+        "molecular_semantics",
+        "context_uncertainty",
+        "support_status",
+        "reference_claim_ids",
+        "mapped_diagnostic_arm",
+        "rationale"
+      ],
+      "title": "ClaimVerdict",
+      "type": "object"
+    },
+    "SupportStatus": {
+      "description": "Judge/curator status of one claim (spec \u00a714.2).",
+      "enum": [
+        "supported",
+        "partly",
+        "contradicted",
+        "unassessable"
+      ],
+      "title": "SupportStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/ClaimVerdict"
+      },
+      "maxItems": 5,
+      "title": "Claims",
+      "type": "array"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "overall_note": {
+      "maxLength": 800,
+      "title": "Overall Note",
+      "type": "string"
+    }
+  },
+  "required": [
+    "item_id",
+    "claims",
+    "overall_note"
+  ],
+  "title": "JudgeVerdict",
+  "type": "object"
+}

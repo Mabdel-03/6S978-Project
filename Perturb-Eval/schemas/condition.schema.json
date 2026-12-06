@@ -1,0 +1,476 @@
+{
+  "$defs": {
+    "CanonicalContext": {
+      "additionalProperties": false,
+      "properties": {
+        "batch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Batch"
+        },
+        "cell_line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cell Line"
+        },
+        "cell_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cell Type"
+        },
+        "donor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Donor"
+        },
+        "protocol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Protocol"
+        },
+        "species": {
+          "title": "Species",
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "State"
+        },
+        "time_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Time Unit"
+        },
+        "time_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Time Value"
+        }
+      },
+      "required": [
+        "species",
+        "cell_line",
+        "cell_type",
+        "state",
+        "donor",
+        "protocol",
+        "batch",
+        "time_value",
+        "time_unit"
+      ],
+      "title": "CanonicalContext",
+      "type": "object"
+    },
+    "Compound": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pubchem_cid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pubchem Cid"
+        },
+        "smiles": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Smiles"
+        }
+      },
+      "required": [
+        "name",
+        "smiles",
+        "pubchem_cid"
+      ],
+      "title": "Compound",
+      "type": "object"
+    },
+    "Dose": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "enum": [
+            "nM",
+            "ng_per_mL",
+            "U_per_mL",
+            "synthetic_units"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "unit"
+      ],
+      "title": "Dose",
+      "type": "object"
+    },
+    "EffectScale": {
+      "enum": [
+        "mean_log1p_tp10k_delta",
+        "program_activation",
+        "interaction_mean_log1p_tp10k",
+        "context_contrast_mean_log1p_tp10k",
+        "signed_rank",
+        "legacy_perturbqa_de",
+        "legacy_perturbqa_direction",
+        "synthetic_linear_delta",
+        "synthetic_boolean",
+        "categorical"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "InferenceScope": {
+      "enum": [
+        "replicate_population",
+        "conditional_screen",
+        "synthetic_exact"
+      ],
+      "title": "InferenceScope",
+      "type": "string"
+    },
+    "Intervention": {
+      "additionalProperties": false,
+      "properties": {
+        "compound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compound"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dose": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guide_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guide Ids"
+        },
+        "intervention_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+          "title": "Intervention Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/InterventionKind"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "titration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Titration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "intervention_id",
+        "kind",
+        "targets"
+      ],
+      "title": "Intervention",
+      "type": "object"
+    },
+    "InterventionKind": {
+      "enum": [
+        "crispri",
+        "crispra",
+        "knockout",
+        "chemical",
+        "cytokine",
+        "degradation",
+        "synthetic_do"
+      ],
+      "title": "InterventionKind",
+      "type": "string"
+    },
+    "QCRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "exclusion_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exclusion Reasons",
+          "type": "array"
+        },
+        "filters": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Filters",
+          "type": "array"
+        },
+        "n_cells_raw": {
+          "minimum": 0,
+          "title": "N Cells Raw",
+          "type": "integer"
+        },
+        "n_cells_retained": {
+          "minimum": 0,
+          "title": "N Cells Retained",
+          "type": "integer"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "n_cells_raw",
+        "n_cells_retained",
+        "filters",
+        "exclusion_reasons",
+        "passed"
+      ],
+      "title": "QCRecord",
+      "type": "object"
+    },
+    "Titration": {
+      "additionalProperties": false,
+      "description": "Guide titration identity (e.g. Jost 2020 mismatched sgRNAs). Measured activity is private.",
+      "properties": {
+        "design_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Design Class"
+        },
+        "guide_variant": {
+          "title": "Guide Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guide_variant",
+        "design_class"
+      ],
+      "title": "Titration",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "biological_unit_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Biological Unit Ids",
+      "type": "array"
+    },
+    "condition_id": {
+      "title": "Condition Id",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/CanonicalContext"
+    },
+    "control_condition_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Control Condition Ids",
+      "type": "array"
+    },
+    "counts_ref": {
+      "title": "Counts Ref",
+      "type": "string"
+    },
+    "dose": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Dose"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "effect_scale": {
+      "$ref": "#/$defs/EffectScale"
+    },
+    "guide_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Guide Ids",
+      "type": "array"
+    },
+    "inference_scope": {
+      "$ref": "#/$defs/InferenceScope"
+    },
+    "interventions": {
+      "items": {
+        "$ref": "#/$defs/Intervention"
+      },
+      "title": "Interventions",
+      "type": "array"
+    },
+    "is_control": {
+      "title": "Is Control",
+      "type": "boolean"
+    },
+    "lineage_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Lineage Ids",
+      "type": "array"
+    },
+    "qc": {
+      "$ref": "#/$defs/QCRecord"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "targets": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Targets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "condition_id",
+    "source_id",
+    "lineage_ids",
+    "context",
+    "interventions",
+    "targets",
+    "dose",
+    "guide_ids",
+    "control_condition_ids",
+    "biological_unit_ids",
+    "counts_ref",
+    "qc",
+    "effect_scale",
+    "inference_scope",
+    "is_control"
+  ],
+  "title": "Condition",
+  "type": "object"
+}

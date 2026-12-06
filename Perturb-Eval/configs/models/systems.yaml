@@ -1,0 +1,32 @@
+# System registry (spec §11.1 + user-approved optional systems). `models resolve` writes
+# locks/models/<system>.json with per-file SHA-256; until then file hashes are UNRESOLVED.
+schema_version: "1.0.0"
+hf_hub_root: /orcd/compute/bcs/001/mabdel03/model_weights/hf_hub
+systems:
+  # ---------------- required (spec §11.1)
+  qwen3_1p7b_think:   {class: qwen, repo: Qwen/Qwen3-1.7B, revision: 70d244cc, regime: frozen_native, engine: vllm, thinking: true, required: true}
+  qwen3_1p7b_nothink: {class: qwen, repo: Qwen/Qwen3-1.7B, revision: 70d244cc, regime: frozen_native, engine: vllm, thinking: false, required: true}
+  qwen3_8b_think:     {class: qwen, repo: Qwen/Qwen3-8B, revision: b968826d, regime: frozen_native, engine: vllm, thinking: true, required: true}
+  qwen3_8b_nothink:   {class: qwen, repo: Qwen/Qwen3-8B, revision: b968826d, regime: frozen_native, engine: vllm, thinking: false, required: true}
+  cellgemma_e4b:      {class: cellgemma, repo: google/cellgemma-e4b, revision: 6212145e, regime: frozen_calibrated, engine: hf_then_vllm_after_parity, required: true}
+  cellwhisperer_v1:   {class: cellwhisperer, repo: "author:cellwhisperer_clip_v1", revision: "f152d591", regime: frozen_native, engine: cw_native, required: true,
+                       components: {ckpt_sha256_prefix: f152d591, tarball_sha256_prefix: 8c7215e7, code: "epigen/cellwhisperer@29843cf", llava: "59a00c2", geneformer: "17203854"}}
+  c2s_original_410m:  {class: c2s_original, repo: vandijklab/C2S-Pythia-410m-diverse-single-and-multi-cell-tasks, revision: 51f7c9d4, regime: frozen_native, engine: vllm, required: true}
+  c2s_scale_2b:       {class: c2s_scale, repo: vandijklab/C2S-Scale-Gemma-2-2B, revision: 5ddf28b8, regime: frozen_native, engine: vllm, required: true}
+  c2s_scale_27b:      {class: c2s_scale, repo: vandijklab/C2S-Scale-Gemma-2-27B, revision: 44c2ff7d, regime: frozen_native, engine: vllm, required: true}
+  # ---------------- optional, user opted in 2026-12-06 (separate tables)
+  c2s_410m_adapted_legacy: {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G00, required: false}
+  c2s_410m_adapted_g02:    {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G02, required: false}
+  c2s_2b_adapted_legacy:   {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G00, required: false}
+  c2s_2b_adapted_g02:      {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G02, required: false}
+  cellgemma_plus_qwen3_8b: {class: composite, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, required: false}
+  gemma4_e4b_it:           {class: qwen, parent_of: cellgemma_e4b, repo: google/gemma-4-E4B-it, revision: UNRESOLVED, regime: frozen_native, engine: hf, required: false, gated: true}
+  pythia_410m:             {class: base_lm, parent_of: c2s_original_410m, repo: EleutherAI/pythia-410m, revision: UNRESOLVED, regime: frozen_native, engine: vllm, required: false}
+  gemma2_2b:               {class: base_lm, parent_of: c2s_scale_2b, repo: google/gemma-2-2b, revision: UNRESOLVED, regime: frozen_native, engine: vllm, required: false, gated: true}
+  gemma2_27b:              {class: base_lm, parent_of: c2s_scale_27b, repo: google/gemma-2-27b, revision: UNRESOLVED, regime: frozen_native, engine: vllm, required: false, gated: true}
+  mistral_7b_instruct_v0p2: {class: qwen, parent_of: cellwhisperer_v1, repo: mistralai/Mistral-7B-Instruct-v0.2, revision: 63a8b081, regime: frozen_native, engine: vllm, required: false}
+baselines: [no_change, train_gene_prior, context_mean_shift, knn_transfer, ridge, additive_singles, perturbqa_within_gene_prior, control_expression_only]
+judges:
+  primary: {model: claude-fable-5-2, effort: high}
+  second:  {model: claude-opus-5-5, effort: high}
+  adjudicator: {model: claude-fable-5-2, effort: xhigh}

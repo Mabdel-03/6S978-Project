@@ -1,0 +1,107 @@
+# Human-edited source declarations (spec §5). `sources resolve` writes locks/sources.lock.json.
+# `unresolved` lists anything that must be settled before a frozen release (planning registry).
+schema_version: "1.0.0"
+sources:
+  D01:
+    title: "PerturbQA (Wu et al.)"
+    doi_or_url: "https://github.com/Genentech/PerturbQA"
+    release: "df2fe3a"
+    accession: "zenodo:14915313"
+    species: human
+    modality: [crispri]
+    origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbqa"
+    expected_inventory:
+      de_test_pairs: {K562: 23212, RPE1: 37942, HepG2: 25749, Jurkat: 29138, K562_set: 5235}
+      dir_test_pairs: {K562: 3119, RPE1: 5365, HepG2: 3603, Jurkat: 4121, K562_set: 2832}
+      shards_32: {de: 4467, dir: 1496, total: 5963}
+    rights: {data_license: "CC-BY-4.0", code_license: "Genentech non-commercial (code not copied)", redistribution: unresolved}
+    lineage_parents: [D02, D03]
+    unresolved: []
+  D02:
+    title: "Replogle 2022 genome-scale Perturb-seq (K562 essential, K562 GWPS, RPE1)"
+    doi_or_url: "https://doi.org/10.1016/j.cell.2022.05.013"
+    accession: "figshare:20029387"
+    species: human
+    modality: [crispri]
+    files:
+      K562_essential_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/scfm_bench/raw/figshare/replogle2022_k562_essential/", scperturb_md5_check: true}
+      K562_gwps_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/", publisher_md5: "887e3e6a"}
+      rpe1_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/", publisher_md5: "6a2a9d0d"}
+    rights: {data_license: "CC-BY-4.0", redistribution: allowed}
+    unresolved: ["full publisher MD5 strings for all three files (figshare API)"]
+  D03:
+    title: "Nadig 2025 HepG2/Jurkat Perturb-seq"
+    accession: "GEO:GSE264667"
+    doi_or_url: "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE264667"
+    species: human
+    modality: [crispri]
+    files:
+      hepg2_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/nadig2024/"}
+      jurkat_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/nadig2024/"}
+    rights: {data_license: "GEO public", redistribution: unresolved}
+    unresolved: ["GEO supplementary checksum (GEO publishes none; local SHA-256 recorded)"]
+  D04:
+    title: "Norman 2019 CRISPRa combinatorial (scPerturb v1.4)"
+    accession: "zenodo:13350497"
+    doi_or_url: "https://doi.org/10.1126/science.aax4438"
+    species: human
+    modality: [crispra]
+    rights: {data_license: "CC-BY-4.0", redistribution: allowed}
+    unresolved: ["download pending"]
+  D05:
+    title: "Adamson 2016 UPR Perturb-seq"
+    accession: "GEO:GSE90546"
+    doi_or_url: "https://doi.org/10.1016/j.cell.2016.11.048"
+    species: human
+    modality: [crispri]
+    rights: {data_license: "GEO public", redistribution: unresolved}
+    exposure_note: "development_exposed (prior pilots, 7 cases) and is_target_outcome_source"
+    unresolved: ["download pending (pertpy URL + GEO cross-check)"]
+  D06:
+    title: "sci-Plex3 (Srivatsan 2020; scPerturb v1.4 processing only)"
+    accession: "zenodo:13350497"
+    doi_or_url: "https://doi.org/10.1126/science.aax6234"
+    species: human
+    modality: [chemical]
+    rights: {data_license: "CC-BY-4.0", redistribution: allowed}
+    rejected_processings: ["zenodo record 7041849", "CPA sciplex_raw_chunk_* on BCS"]
+    unresolved: ["download pending"]
+  D07:
+    title: "PertReasonQA"
+    accession: "hf:yiminggao618/PertReasonQA@73ee605"
+    doi_or_url: "https://huggingface.co/datasets/yiminggao618/PertReasonQA"
+    species: human
+    modality: [crispri, crispra, chemical]
+    rights: {data_license: "MIT (HF card)", code_license: "none in GitHub repo", redistribution: unresolved}
+    unresolved: ["download pending", "lineage audit vs D02/D03/D06"]
+  D08:
+    title: "Replogle 2020 direct-capture Perturb-seq (extended)"
+    accession: "GEO:GSE146194"
+    doi_or_url: "https://doi.org/10.1038/s41587-020-0470-y"
+    species: human
+    modality: [crispri]
+    rights: {data_license: "GEO public", redistribution: unresolved}
+    unresolved: ["download pending", "combination-arm inventory"]
+  D09:
+    title: "Jost 2020 CRISPRi titration (extended)"
+    accession: "GEO:GSE132080"
+    doi_or_url: "https://doi.org/10.1038/s41587-019-0387-5"
+    species: human
+    modality: [crispri]
+    rights: {data_license: "GEO public", redistribution: unresolved}
+    unresolved: ["download pending"]
+  D10:
+    title: "Parse 10M PBMC cytokines (extended)"
+    doi_or_url: "https://www.parsebiosciences.com/datasets/10-million-human-pbmcs-in-a-single-experiment/"
+    species: human
+    modality: [cytokine]
+    rights: {data_license: "CC-BY-NC-4.0", redistribution: not_allowed}
+    unresolved: ["acquisition path (registration?)", "download pending"]
+  D11:
+    title: "Tahoe-100M subset (extended)"
+    accession: "hf:tahoebio/Tahoe-100M"
+    doi_or_url: "https://huggingface.co/datasets/tahoebio/Tahoe-100M"
+    species: human
+    modality: [chemical]
+    rights: {data_license: "CC0-1.0", redistribution: allowed}
+    unresolved: ["subset selection after coverage/overlap audit", "revision pin"]

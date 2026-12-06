@@ -1,0 +1,22 @@
+# Perturb-Eval episode
+
+{question}
+
+Read the task and permitted evidence in /app/public/episode.json (reproduced below).
+Predict every listed query using only the declared inputs and permitted support.
+Use the class meanings, effect scale and reference frame stated in each query.
+If mechanism claims are requested, provide at most {max_claims} testable claims with
+evidence IDs. Distinguish unsupported assumptions from supported statements.
+
+Write one UTF-8 JSON submission satisfying the declared schema to
+/logs/artifacts/submission.json. Include the episode ID and every query ID
+exactly once. Do not include answers for unrequested queries.
+
+For native profile models, the registered trusted adapter performs deterministic
+output conversion and writes the same submission contract. No extra reasoning
+model is included unless the system is explicitly registered as composite.
+
+<!-- perturb-eval public episode sha256: {episode_sha256} -->
+```json perturb-eval-episode
+{episode_json}
+```

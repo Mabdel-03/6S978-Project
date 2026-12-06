@@ -1,0 +1,507 @@
+{
+  "$defs": {
+    "ClaimRelation": {
+      "enum": [
+        "positively_regulates",
+        "negatively_regulates",
+        "required_for",
+        "activates",
+        "inhibits",
+        "binds",
+        "member_of",
+        "upstream_of",
+        "downstream_of",
+        "no_effect_on",
+        "compensates_for",
+        "redundant_with"
+      ],
+      "title": "ClaimRelation",
+      "type": "string"
+    },
+    "DiagnosticArm": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_id": {
+          "title": "Arm Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "measured": {
+          "title": "Measured",
+          "type": "boolean"
+        },
+        "measured_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Measured Label"
+        }
+      },
+      "required": [
+        "arm_id",
+        "description",
+        "measured_label",
+        "measured"
+      ],
+      "title": "DiagnosticArm",
+      "type": "object"
+    },
+    "GoldQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted_alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Accepted Alternatives",
+          "type": "array"
+        },
+        "categorical_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Categorical Label"
+        },
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "eligible_metrics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Eligible Metrics",
+          "type": "array"
+        },
+        "experimental_units": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Experimental Units",
+          "type": "array"
+        },
+        "ineligibility_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ineligibility Reason"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Interval"
+        },
+        "label_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabelState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "point_estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Point Estimate"
+        },
+        "query_id": {
+          "title": "Query Id",
+          "type": "string"
+        },
+        "strata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Strata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "query_id",
+        "eligible",
+        "ineligibility_reason",
+        "label_state",
+        "categorical_label",
+        "point_estimate",
+        "interval",
+        "eligible_metrics",
+        "accepted_alternatives",
+        "cluster_id",
+        "experimental_units",
+        "strata"
+      ],
+      "title": "GoldQuery",
+      "type": "object"
+    },
+    "InferenceScope": {
+      "enum": [
+        "replicate_population",
+        "conditional_screen",
+        "synthetic_exact"
+      ],
+      "title": "InferenceScope",
+      "type": "string"
+    },
+    "LabelState": {
+      "enum": [
+        "up",
+        "down",
+        "equivalent_mean",
+        "unresolved",
+        "positive",
+        "negative"
+      ],
+      "title": "LabelState",
+      "type": "string"
+    },
+    "MechanismReference": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "context_assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Context Assumptions",
+          "type": "array"
+        },
+        "diagnostic_arms": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticArm"
+          },
+          "title": "Diagnostic Arms",
+          "type": "array"
+        },
+        "disqualifying_contradictions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Disqualifying Contradictions",
+          "type": "array"
+        },
+        "frozen_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Frozen Sha256"
+        },
+        "narrowest_supported_claims": {
+          "items": {
+            "$ref": "#/$defs/ReferenceClaim"
+          },
+          "title": "Narrowest Supported Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "narrowest_supported_claims",
+        "alternatives",
+        "disqualifying_contradictions",
+        "context_assumptions",
+        "diagnostic_arms",
+        "frozen_sha256"
+      ],
+      "title": "MechanismReference",
+      "type": "object"
+    },
+    "MolecularLayer": {
+      "enum": [
+        "transcript",
+        "protein_abundance",
+        "protein_activity",
+        "complex",
+        "pathway",
+        "cell_state",
+        "synthetic_variable"
+      ],
+      "title": "MolecularLayer",
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "lineage_component_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Lineage Component Ids",
+          "type": "array"
+        },
+        "parent_episode_id": {
+          "title": "Parent Episode Id",
+          "type": "string"
+        },
+        "partition": {
+          "enum": [
+            "train",
+            "dev",
+            "test",
+            "smoke",
+            "pilot"
+          ],
+          "title": "Partition",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "split_profile": {
+          "title": "Split Profile",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_ids",
+        "lineage_component_ids",
+        "split_profile",
+        "partition",
+        "parent_episode_id"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "ReferenceClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "citations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Citations",
+          "type": "array"
+        },
+        "context_scope": {
+          "title": "Context Scope",
+          "type": "string"
+        },
+        "evidence_tier": {
+          "enum": [
+            "direct_experimental",
+            "indirect_experimental",
+            "curated_database",
+            "review"
+          ],
+          "title": "Evidence Tier",
+          "type": "string"
+        },
+        "molecular_layer": {
+          "$ref": "#/$defs/MolecularLayer"
+        },
+        "object": {
+          "title": "Object",
+          "type": "string"
+        },
+        "quoted_spans": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Quoted Spans",
+          "type": "array"
+        },
+        "ref_claim_id": {
+          "title": "Ref Claim Id",
+          "type": "string"
+        },
+        "relation": {
+          "$ref": "#/$defs/ClaimRelation"
+        },
+        "status": {
+          "enum": [
+            "draft_unreviewed",
+            "llm_reviewed",
+            "human_reviewed",
+            "unassessable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref_claim_id",
+        "subject",
+        "relation",
+        "object",
+        "molecular_layer",
+        "context_scope",
+        "evidence_tier",
+        "citations",
+        "quoted_spans",
+        "status"
+      ],
+      "title": "ReferenceClaim",
+      "type": "object"
+    },
+    "ScorerSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        },
+        "family": {
+          "title": "Family",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family",
+        "version",
+        "config"
+      ],
+      "title": "ScorerSpec",
+      "type": "object"
+    },
+    "TruthType": {
+      "enum": [
+        "measured_outcome",
+        "curated_causal_evidence",
+        "knowledge_graph_reference",
+        "synthetic_exact"
+      ],
+      "title": "TruthType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "inference_scope": {
+      "$ref": "#/$defs/InferenceScope"
+    },
+    "label_policy_id": {
+      "title": "Label Policy Id",
+      "type": "string"
+    },
+    "label_policy_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Label Policy Sha256"
+    },
+    "mechanism_reference": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MechanismReference"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "queries": {
+      "items": {
+        "$ref": "#/$defs/GoldQuery"
+      },
+      "minItems": 1,
+      "title": "Queries",
+      "type": "array"
+    },
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scorer": {
+      "$ref": "#/$defs/ScorerSpec"
+    },
+    "truth_type": {
+      "$ref": "#/$defs/TruthType"
+    }
+  },
+  "required": [
+    "schema_version",
+    "episode_id",
+    "truth_type",
+    "inference_scope",
+    "label_policy_id",
+    "label_policy_sha256",
+    "scorer",
+    "queries",
+    "mechanism_reference",
+    "provenance"
+  ],
+  "title": "Gold",
+  "type": "object"
+}
