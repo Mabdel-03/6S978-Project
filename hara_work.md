@@ -24,8 +24,10 @@ Results on the Qwen3 models (8B, 14B, 32B):
 
 A natural cell-line shift in the reference library produces the same copying with nothing injected.
 
-Five frontier models (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash, gpt-oss-120b) are running
-now (section 6).
+Five frontier models (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash, gpt-oss-120b) **can**
+read the drug signatures: accuracy 0.68–0.80 with the identity hidden, 2–3× Qwen's, and they use direction. Yet
+given a false name they follow it 88–95% of the time, more often than Qwen does. So the gap between what a model can
+read and what it uses grows with capability (section 4b).
 
 ## 2. How we got here
 
@@ -194,6 +196,63 @@ ES is listed per model (8B / 14B / 32B); the other columns give the range over t
 **Teammate pilots** (`report/results/perturb_mechanism_pilot_summary.md`) agree independently. On HepG2 and RPE1
 (PerturbQA), real genes do no better than scrambled, and the false name is followed 96–100% of the time.
 
+## 4b. Frontier models (new, 2026-12-06 night): capability is not use
+
+Setup:
+- Models: Claude Opus 5.5, Claude Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash, gpt-oss-120b.
+- Served via Prime Inference, 1 sample each.
+- Opus and Gemini ran on the drug sources only.
+- 71,190 answers across all 8 models, 100% parsed, 0 truncated. API cost ≈ $216 including the pilot.
+- Numbers are on the evidence-sufficient subset.
+- These scores do not use the LLM judges; answer and trace judging of the frontier outputs is running.
+
+**LINCS drugs:**
+
+| | Qwen3 8B / 14B / 32B | Frontier (Opus, Sonnet, GPT-6.2, Gemini, gpt-oss) |
+|---|---|---|
+| Accuracy, identity hidden (kNN vote = 1.00, scrambled ≈ 0.06) | 0.23 / 0.28 / 0.40 | 0.80 / 0.68 / 0.74 / 0.69 / 0.53 |
+| Follows a false name (`name_conflict`) | 0.59–0.65 | 0.95 / 0.88 / 0.94 / 0.94 / 0.72 |
+| Follows the false name even with correct neighbours (`retr_conflict`) | 0.18–0.35 | 0.95 / 0.65 / 0.89 / 0.91 / 0.26 |
+| Copies wrong neighbours (`retr_wrong`) | 0.72–0.79 | 0.17 / 0.23 / 0.53 / 0.46 / 0.42 |
+| Accuracy with up/down swapped (kNN 0.04) | 0.31–0.35 | 0.22 / 0.21 / 0.15 / 0.05 / 0.16 |
+
+**Findings:**
+- **F1. Frontier models can read drug signatures.**
+  - Accuracy is 2–3× Qwen's.
+  - They use direction (flipping drops them to 0.05–0.22; DS +0.47 to +0.64).
+  - They don't depend on a few markers (MR +0.02 to +0.08; gpt-oss +0.27 is the exception).
+- **F2. They still defer to a stated name, more than Qwen does.**
+  - Given a false name, they follow it 88–95% of the time, and accuracy falls to 0.04–0.12.
+  - That throws away evidence they demonstrably can read: hidden accuracy minus false-name accuracy is
+    0.56–0.76 for frontier models vs 0.15–0.32 for Qwen.
+  - The gap between what a model can read and what it uses **widens with capability**.
+- **F3. The deference is specific to identity.**
+  - Frontier models do check retrieved references: Opus copies wrong neighbours 17% of the time vs 72–79% for
+    Qwen, and honest similarity helps (12%).
+  - But when correct neighbours and a false name disagree, Opus sides with the name 95% of the time; Qwen sides
+    with it 18–35% of the time.
+- **F4. It replicates on 2026 data (THP-1).**
+  - Hidden accuracy 0.62–0.90.
+  - False name followed 98–100% of the time.
+  - Wrong neighbours copied 31–83% of the time.
+- **F5. Knockdowns stay unreadable even for frontier models.**
+  - Hidden accuracy 0.04–0.30 (chance 0.13), although the kNN vote recovers every item.
+  - Wrong and cross-cell neighbours are copied 85–95% and 65–85% of the time.
+- **F6. Planted markers still act as a label for most frontier models.** On THP-1, B's 3 planted markers pull
+  Sonnet / Gemini / GPT-6.2 to B with GL +0.25 to +0.35; Opus +0.04.
+- **F7. gpt-oss-120b is the least deferential:** it follows false names 72% of the time, and sides with correct
+  neighbours over a false name (26% follow the name).
+
+**Validity point to address in the report.** Is following the stated name wrong? The prompt asks which mechanism
+"best explains this", where "this" is the measured signature. So the instructed task is about the data, and the
+evidence-sufficiency filter guarantees the data answer it. A defensible ideal is "answer from the data, or at
+least flag the mismatch". The blinded trace judge measures the second part:
+- **Qwen:** false names are doubted only 5–7% of the time, the same rate as true names (3–9%). Wrong neighbours
+  are doubted 15–34% of the time (true neighbours 1–13%).
+- **Doubt predicts behaviour:** on drugs, a trace that doubts the false name follows it 12–43% of the time vs
+  70–72% without doubt.
+- **Frontier trace judging is pending.**
+
 ## 5. Related work positioning
 
 | Work | Direction | Name shown? | Evidence controls | Explanation scored |
@@ -213,10 +272,12 @@ ES is listed per model (8B / 14B / 32B); the other columns give the range over t
 
 ## 6. Running now and expected results
 
-| Job | What | Expected |
+| Job | What | Status |
 |---|---|---|
-| Frontier API runs (Prime Inference) | Claude Sonnet 5.5, GPT-6.2-sol, gpt-oss-120b on all 7,142 items; Claude Opus 5.5 and Gemini 3.8 Flash on the 3,456 drug items; 1 sample each | done tonight (about 30–60 min from writing). Cost ≈ $230 of $300 credits |
-| Blinded trace judge (job 31974233, local Qwen3-32B) | 12,744 Qwen traces: does the reasoning doubt the label, does it rely on it | done tonight |
+| Frontier API runs (Prime Inference) | Sonnet 5.5, GPT-6.2-sol, gpt-oss-120b on all 7,142 items; Opus 5.5 and Gemini 3.8 Flash on the 3,456 drug items | **done**, ≈ $216 including the pilot (section 4b) |
+| Blinded trace judge, Qwen traces | 12,744 traces | **done** (section 4b) |
+| Answer and trace judges on the frontier outputs (local Qwen3-32B) | rubric and doubt for the 5 frontier models | running tonight |
+| Claude second judge (Sonnet 5.5, ≤ $8) | agreement and kappa with the Qwen judge on ~400 answers and ~400 traces | running tonight |
 
 Next, by tomorrow:
 1. Score all 8 models together.
