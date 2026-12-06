@@ -1,0 +1,175 @@
+{
+  "collected_on": "2026-12-05",
+  "project_upstream_commit": "ca6e14abb54a17102bc51bfbb1878e1db69ab596",
+  "perturbqa_revision": "df2fe3a7802f2a46a43876b4f8674734aad3a30a",
+  "files": [
+    {
+      "path": "data/raw/perturb-mechanisms/enrichr/PerturbSeq_ReplogleK562.gmt",
+      "url": "https://maayanlab.cloud/Enrichr/geneSetLibrary?mode=text&libraryName=PerturbSeq_ReplogleK562",
+      "bytes": 2227630,
+      "sha256": "5769f6d9aa6d3edd9348b1da6b4c953540afb8639311722b323c17ab5575b90d",
+      "sets": 4102
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/enrichr/MSigDB_Hallmark_2020.gmt",
+      "url": "https://maayanlab.cloud/Enrichr/geneSetLibrary?mode=text&libraryName=MSigDB_Hallmark_2020",
+      "bytes": 44235,
+      "sha256": "4275592957a1587652092bb398cf77216fde5b8daa2aedaa0e016f7d10bbdb81",
+      "sets": 50
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/perturbqa/k562-dir.csv",
+      "url": "https://raw.githubusercontent.com/Genentech/PerturbQA/df2fe3a7802f2a46a43876b4f8674734aad3a30a/perturbqa/datasets/k562-dir.csv",
+      "bytes": 401361,
+      "sha256": "84a0bc9631b33b8720663ed69506a316dad0f686a51f702f277914cc722000f4",
+      "git_blob": "5e868d2f115a6f8d9b7bf65bf7003c49acc2e1d3",
+      "rows_by_split": {
+        "train": 16861,
+        "test": 3119
+      },
+      "targets_by_split": {
+        "train": 1489,
+        "test": 242
+      },
+      "label_counts": {
+        "0": 6409,
+        "1": 13571
+      }
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/perturbqa/k562_pert-gse.json",
+      "url": "https://raw.githubusercontent.com/Genentech/PerturbQA/df2fe3a7802f2a46a43876b4f8674734aad3a30a/perturbqa/datasets/k562_pert-gse.json",
+      "bytes": 9300,
+      "sha256": "b930662f0226d2bc394f00b2f0eea083aad5f3c3d316cfdf330390e9aa3bf2f4",
+      "git_blob": "30ede3525f8a5300c622c30aa4f2335c7315e7a1",
+      "keys": [
+        "genes",
+        "label"
+      ],
+      "rows": 64,
+      "annotated": 52,
+      "label_types": [
+        "NoneType",
+        "str"
+      ]
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/perturbqa/k562_gene-gse.json",
+      "url": "https://raw.githubusercontent.com/Genentech/PerturbQA/df2fe3a7802f2a46a43876b4f8674734aad3a30a/perturbqa/datasets/k562_gene-gse.json",
+      "bytes": 12640,
+      "sha256": "718f85e2cbecf58faa57eb710a709a26a6f6cef95354237fce514d83327b62ae",
+      "git_blob": "9a609b2368b5618fda030d7baeb5aa4eb8858c30",
+      "keys": [
+        "genes",
+        "label"
+      ],
+      "rows": 38,
+      "annotated": 25,
+      "label_types": [
+        "NoneType",
+        "str"
+      ]
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/perturbqa/rpe1-dir.csv",
+      "url": "https://raw.githubusercontent.com/Genentech/PerturbQA/df2fe3a7802f2a46a43876b4f8674734aad3a30a/perturbqa/datasets/rpe1-dir.csv",
+      "bytes": 532606,
+      "sha256": "25fa0b37c7e86cd73e8135b83513ea9d96c55e5a6c3f222ffbb531b91ab0fb0c",
+      "git_blob": "4e226bf32360804ee1ae568cc94b0571015e3f30",
+      "rows_by_split": {
+        "train": 21287,
+        "test": 5365
+      },
+      "targets_by_split": {
+        "train": 1521,
+        "test": 381
+      },
+      "label_counts": {
+        "0": 16150,
+        "1": 10502
+      }
+    },
+    {
+      "path": "data/raw/perturb-mechanisms/perturbqa/hepg2-dir.csv",
+      "url": "https://raw.githubusercontent.com/Genentech/PerturbQA/df2fe3a7802f2a46a43876b4f8674734aad3a30a/perturbqa/datasets/hepg2-dir.csv",
+      "bytes": 356655,
+      "sha256": "8c642ab6e6996887dce6c774d5fc58546970ba9216a636c7547b5039062a2cc3",
+      "git_blob": "ae8889f721a34becdaa15bb763067f014cf65c4a",
+      "rows_by_split": {
+        "train": 14257,
+        "test": 3603
+      },
+      "targets_by_split": {
+        "train": 1011,
+        "test": 253
+      },
+      "label_counts": {
+        "0": 10012,
+        "1": 7848
+      }
+    },
+    {
+      "shape": [
+        15006,
+        32738
+      ],
+      "path": "data/raw/perturb-mechanisms/adamson/adamson_2016_upr_epistasis.h5ad",
+      "url": "https://scverse-exampledata.s3.eu-west-1.amazonaws.com/pertpy/adamson_2016_upr_epistasis.h5ad",
+      "bytes": 139059637,
+      "sha256": "6c6eca0f53f8887b86597e2a4ff512ff2b2d3d9c78ee7deec9a6e7d6ae859d01",
+      "observed_perturbation_labels": 20
+    }
+  ],
+  "coverage": {
+    "pilot_pool_size": 157,
+    "pilot_pool_class_counts": {
+      "DNA replication (MCM/GINS/Pol delta/alpha/epsilon)": 8,
+      "Integrator complex": 10,
+      "Mediator complex": 25,
+      "RNA exosome": 7,
+      "TFIID (TAF subunits)": 10,
+      "TRiC/CCT chaperonin": 5,
+      "cytosolic ribosome": 53,
+      "mitochondrial ribosome": 15,
+      "proteasome": 10,
+      "translation initiation (eIF2/eIF2B/eIF3)": 14
+    },
+    "pilot_pool_target_overlap": {
+      "k562-dir.csv": {
+        "train": 111,
+        "test": 36
+      },
+      "rpe1-dir.csv": {
+        "train": 115,
+        "test": 30
+      },
+      "hepg2-dir.csv": {
+        "train": 113,
+        "test": 28
+      }
+    },
+    "rpe1_test_targets_also_in_k562_test": 36,
+    "hepg2_test_targets_also_in_k562_test": 28
+  },
+  "fresh_pilot_items": {
+    "path": "runs/perturb-mechanism-data-20261205/items_gene_v2_fresh.jsonl",
+    "sha256": "b049f2e387de6202f042eddaca8c6a0d0841af90d5f193e0403042b405c5945e",
+    "n_items": 810,
+    "n_targets": 90,
+    "n_conditions": 9,
+    "overlap": {
+      "hepg2-dir.csv": {
+        "test_targets": 15,
+        "test_rows": 225
+      },
+      "k562-dir.csv": {
+        "test_targets": 20,
+        "test_rows": 279
+      },
+      "rpe1-dir.csv": {
+        "test_targets": 17,
+        "test_rows": 241
+      }
+    }
+  }
+}
