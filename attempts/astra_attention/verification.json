@@ -1,0 +1,21 @@
+{
+  "status": "weight transformations verified; model evaluation pending",
+  "experiments": {
+    "dna_head_gain": {
+      "layer": 16,
+      "head": 6,
+      "scale": 2,
+      "changed_values": 262144,
+      "stored_and_bf16_control_match": true,
+      "linear_algebra_check": true
+    },
+    "gene_head_ablation": {
+      "layer": 20,
+      "head": 13,
+      "scale": 0,
+      "changed_values": 262144,
+      "stored_and_bf16_control_match": true,
+      "linear_algebra_check": true
+    }
+  }
+}

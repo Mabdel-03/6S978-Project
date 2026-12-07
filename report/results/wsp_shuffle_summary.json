@@ -1,0 +1,102 @@
+{
+  "results": {
+    "adapter": {
+      "intact": {
+        "n": 96,
+        "correct": 23,
+        "minority_correct": 16,
+        "sha256": "99eeb9dd334b03eb87e89e1bc2801a7602044392aefe4f1136011d046fed0ae1"
+      },
+      "shuffles": {
+        "shuffle_0": {
+          "n": 96,
+          "correct": 25,
+          "minority_n": 22,
+          "minority_correct": 18,
+          "mapped": 88,
+          "hit_token_limit": 0,
+          "sha256": "7ee4e9894d32c4e711a6ee1197fe9d16b97d90580d5f9ae5114ddc032d59edd6"
+        },
+        "shuffle_1": {
+          "n": 96,
+          "correct": 24,
+          "minority_n": 22,
+          "minority_correct": 17,
+          "mapped": 89,
+          "hit_token_limit": 0,
+          "sha256": "c8eebd6b7ee7fe316843f1a0f524aba927442b3dc5d9bba0d57ec6078155a633"
+        },
+        "shuffle_2": {
+          "n": 96,
+          "correct": 26,
+          "minority_n": 22,
+          "minority_correct": 16,
+          "mapped": 89,
+          "hit_token_limit": 0,
+          "sha256": "3ee544dd43b9e2b308546f60992b1d0a9a6533088ddbbf6443a29bea73f27a27"
+        }
+      },
+      "mean_shuffled_correct_per_96": 25.0,
+      "mean_shuffled_accuracy": 0.2604166666666667,
+      "intact_minus_mean_shuffled_accuracy": -0.02083333333333333,
+      "intact_minus_mean_shuffled_accuracy_95": [
+        -0.0744704180664427,
+        0.025641025641025654
+      ]
+    },
+    "uniform": {
+      "intact": {
+        "n": 96,
+        "correct": 37,
+        "minority_correct": 13,
+        "sha256": "0313651fcb95051d40b66f8a7e364521c6e2cb1659f836c9931c1baebdc6f126"
+      },
+      "shuffles": {
+        "shuffle_0": {
+          "n": 96,
+          "correct": 25,
+          "minority_n": 22,
+          "minority_correct": 13,
+          "mapped": 78,
+          "hit_token_limit": 0,
+          "sha256": "bb731ef01683d958cc7cda97c4dee0ef2a19a78c035c4627a7f1f8c962fe16e7"
+        },
+        "shuffle_1": {
+          "n": 96,
+          "correct": 32,
+          "minority_n": 22,
+          "minority_correct": 14,
+          "mapped": 81,
+          "hit_token_limit": 0,
+          "sha256": "4c851168b4aec61845a6841c4fcf6a2df57d01d93557539c32adaf327913f4a1"
+        },
+        "shuffle_2": {
+          "n": 96,
+          "correct": 31,
+          "minority_n": 22,
+          "minority_correct": 16,
+          "mapped": 80,
+          "hit_token_limit": 0,
+          "sha256": "e9b8e042d17766865f459f6413cf32abba5e4c6611e6d8b4d8a4e242b408f2e8"
+        }
+      },
+      "mean_shuffled_correct_per_96": 29.333333333333332,
+      "mean_shuffled_accuracy": 0.3055555555555555,
+      "intact_minus_mean_shuffled_accuracy": 0.07986111111111112,
+      "intact_minus_mean_shuffled_accuracy_95": [
+        -0.015015015015015004,
+        0.16529035812672174
+      ]
+    }
+  },
+  "gap_change_vs_full_adapter": {
+    "uniform": {
+      "versus_full_adapter": 0.10069444444444443,
+      "versus_full_adapter_95": [
+        -0.016666666666666666,
+        0.21147691334598348
+      ]
+    }
+  },
+  "interpretation_limit": "Development-set evidence only. Shuffles assess robustness to the three frozen DNA permutations. They do not establish generalization or clinical utility. No no-DNA native condition was run."
+}

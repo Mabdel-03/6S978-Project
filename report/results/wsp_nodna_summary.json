@@ -1,0 +1,56 @@
+{
+  "results": {
+    "adapter": {
+      "intact": {
+        "n": 96,
+        "correct": 23,
+        "minority_correct": 16,
+        "sha256": "99eeb9dd334b03eb87e89e1bc2801a7602044392aefe4f1136011d046fed0ae1"
+      },
+      "no_dna": {
+        "n": 96,
+        "correct": 0,
+        "minority_correct": 0,
+        "mapped": 0,
+        "hit_token_limit": 8,
+        "sha256": "0ef70ebd15d7067f612853cae1c0a8c8f19c5b6ab07862360e056340c83ba0ad"
+      },
+      "intact_minus_no_dna_accuracy": 0.23958333333333334,
+      "intact_minus_no_dna_accuracy_95": [
+        0.0875,
+        0.4
+      ]
+    },
+    "uniform": {
+      "intact": {
+        "n": 96,
+        "correct": 37,
+        "minority_correct": 13,
+        "sha256": "0313651fcb95051d40b66f8a7e364521c6e2cb1659f836c9931c1baebdc6f126"
+      },
+      "no_dna": {
+        "n": 96,
+        "correct": 0,
+        "minority_correct": 0,
+        "mapped": 0,
+        "hit_token_limit": 39,
+        "sha256": "034eac6885dd95f7718a1d2248704ef0731721391f70af1b6dc6a26fbf0bfcf3"
+      },
+      "intact_minus_no_dna_accuracy": 0.3854166666666667,
+      "intact_minus_no_dna_accuracy_95": [
+        0.25,
+        0.4902053274139843
+      ]
+    }
+  },
+  "intact_minus_no_dna_change_vs_full_adapter": {
+    "uniform": {
+      "versus_full_adapter": 0.14583333333333334,
+      "versus_full_adapter_95": [
+        0.0,
+        0.26595744680851063
+      ]
+    }
+  },
+  "interpretation_limit": "Development-set evidence only. The neutral <|dna_pad|> embedding removes sequence content while retaining native positions and lengths. It is an artificial ablation, not a substitute for a fresh genome-disjoint confirmation set."
+}

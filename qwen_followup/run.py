@@ -137,13 +137,13 @@ def verify_cpu_edit_lookup(model, tokenizer, dataset, proposal, proposal_path):
     return matches
 
 
-def run_condition(model, tokenizer, dataset, rows, condition, destination):
+def run_condition(model, tokenizer, dataset, rows, condition, destination, *, batch_size=BATCH_SIZE):
     groups = input_groups(dataset, rows, condition)
     checkpoint = destination / f"{condition}.json"
     records = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else []
     completed = len({item["prompt_sha256"] for item in records})
     expected = [example_id for _, ids in groups[:completed] for example_id in ids]
-    if [item["example_id"] for item in records] != expected or (completed % BATCH_SIZE and completed != len(groups)):
+    if [item["example_id"] for item in records] != expected or (completed % batch_size and completed != len(groups)):
         raise RuntimeError("Resume checkpoint does not match the frozen batches.")
     if completed == len(groups):
         return records
@@ -151,8 +151,8 @@ def run_condition(model, tokenizer, dataset, rows, condition, destination):
     event(destination / "forward_log.jsonl", status="start", condition=condition, resumed_at_prompt=completed,
           queries=len(rows), unique_prompts=len(groups))
     try:
-        for start in range(completed, len(groups), BATCH_SIZE):
-            batch = groups[start:start + BATCH_SIZE]
+        for start in range(completed, len(groups), batch_size):
+            batch = groups[start:start + batch_size]
             predictions = generate(model, tokenizer, [prompt for prompt, _ in batch])
             for (prompt, ids), prediction in zip(batch, predictions, strict=True):
                 for example_id in ids:

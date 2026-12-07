@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatch
 import json
 import subprocess
+import sys
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -29,7 +30,8 @@ def download(model, revision, directory, entry):
     url = f"{HF}/{model}/resolve/{revision}/{quote(name)}"
     partial = path.with_suffix(path.suffix + ".transfer")
     if expected_size and expected_size > 32 * 1024**2:
-        subprocess.run(["curl.exe", "--silent", "--show-error", "--fail", "--location", "--retry", "2",
+        curl = "curl.exe" if sys.platform == "win32" else "curl"
+        subprocess.run([curl, "--silent", "--show-error", "--fail", "--location", "--retry", "2",
                         "--speed-limit", "1024", "--speed-time", "40", "--max-time", "1500", "--continue-at", "-",
                         "--output", str(partial), url], check=True)
     else:

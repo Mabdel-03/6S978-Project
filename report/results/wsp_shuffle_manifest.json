@@ -1,0 +1,36 @@
+{
+  "arms": [
+    "adapter",
+    "uniform"
+  ],
+  "shuffles": [
+    "shuffle_0",
+    "shuffle_1",
+    "shuffle_2"
+  ],
+  "recipe_sha256": "0b4bc532f270e4745b0f4bd340a304c78c10a83a66c3d1d841d5eedc40150522",
+  "runner_sha256": "d88c0941b21f5e4c0f74373ac86275067564a9d5a5fc7cd30bbec4153fc0f729",
+  "tradeoff_manifest_sha256": "f45eeefa652b1865dfc0f042f03e2f15c6055472d9e080b5c78bba8fc467ae86",
+  "candidate_manifests": {
+    "target": "0c0c53c299ea2a7a4c346b955342794ac31e02bada74e90d768f3cce72473f45",
+    "uniform": "2febd2896955b2a7f8faf19f24a6d428d7267732b1f1b0c9e85d4db5117c9386",
+    "random": "492edff8b4e0a813579ee0d779781be554238bcca65027cf5d3baebd3178d86b"
+  },
+  "baseline_native_settings": {
+    "population": "dev",
+    "condition": "intact",
+    "do_sample": false,
+    "batch_size": 4,
+    "max_new_tokens": 2048
+  },
+  "shuffle_batch_size": 4,
+  "max_new_tokens": 2048,
+  "queries": 96,
+  "dtype": "bfloat16",
+  "gpu": "NVIDIA L40S",
+  "no_dna_condition": "Not included; the native protocol's frozen conditions are intact and three matched shuffles.",
+  "resume_runners_sha256": [
+    "5c45f35ae50f4a94d549ba95a059a05c6bb70c0ae1aecf1269788482a32a1b2f",
+    "d88c0941b21f5e4c0f74373ac86275067564a9d5a5fc7cd30bbec4153fc0f729"
+  ]
+}

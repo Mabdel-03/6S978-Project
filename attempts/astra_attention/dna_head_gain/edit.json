@@ -1,0 +1,11 @@
+{
+  "delta_sha256": "82e48e5388d62d950bf8f1c3c9a15800468e497a627c61931a94a15ab5d0dbac",
+  "original_tensor_sha256": {
+    "model.layers.16.self_attn.o_proj.weight": "d79267548fb4ef79e53ea01577d7a29321748712b3bda3311bea3550d0e6b7c1"
+  },
+  "proposal_sha256": "3721a369cadb7a19a59e222799949dd15778460419f2adfd0eaa30df7f0cec9a",
+  "changed_values": 262144,
+  "frobenius_norm": 16.689355145807554,
+  "label_fitted": false,
+  "variant": "edit"
+}

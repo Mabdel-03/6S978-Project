@@ -1,0 +1,29 @@
+{
+  "arms": [
+    "adapter",
+    "uniform"
+  ],
+  "condition": "no_dna",
+  "recipe_sha256": "0b4bc532f270e4745b0f4bd340a304c78c10a83a66c3d1d841d5eedc40150522",
+  "runner_sha256": "a2880bdf72a7c9d00bd38d116e9650c2e8c21cc53edad1521cc6e8ac615a1501",
+  "tradeoff_manifest_sha256": "f45eeefa652b1865dfc0f042f03e2f15c6055472d9e080b5c78bba8fc467ae86",
+  "candidate_manifests": {
+    "target": "0c0c53c299ea2a7a4c346b955342794ac31e02bada74e90d768f3cce72473f45",
+    "uniform": "2febd2896955b2a7f8faf19f24a6d428d7267732b1f1b0c9e85d4db5117c9386",
+    "random": "492edff8b4e0a813579ee0d779781be554238bcca65027cf5d3baebd3178d86b"
+  },
+  "baseline_native_settings": {
+    "population": "dev",
+    "condition": "intact",
+    "do_sample": false,
+    "batch_size": 4,
+    "max_new_tokens": 2048
+  },
+  "batch_size": 4,
+  "max_new_tokens": 2048,
+  "queries": 96,
+  "dtype": "bfloat16",
+  "gpu": "NVIDIA L40S",
+  "definition": "Preserve the native prompt, special DNA-pad positions, and position lengths; replace every projected Evo2 vector with the frozen decoder's learned embedding for that <|dna_pad|> token. This removes sequence content but retains length cues.",
+  "out_of_distribution_risk": "Repeated learned placeholder embeddings are not a natural DNA representation. Interpret this as a controlled no-sequence-content ablation."
+}

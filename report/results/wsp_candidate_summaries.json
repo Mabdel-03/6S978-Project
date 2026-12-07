@@ -1,0 +1,173 @@
+{
+  "random": {
+    "manifest": {
+      "arm": "random",
+      "config_sha256": "a57f71fb0b97c97e5f05918809690fedfac0d7827e43dccf73c11ea8b9c6451d",
+      "gpu": "NVIDIA L40S",
+      "harness": {
+        "attention_mask": true,
+        "do_sample": false,
+        "max_new_tokens": 320,
+        "seed_pattern": "heldout-eval-20261129|{task_type}"
+      },
+      "native": {
+        "batch_size": 4,
+        "condition": "intact",
+        "do_sample": false,
+        "max_new_tokens": 2048,
+        "population": "dev"
+      },
+      "recipe_sha256": "0b4bc532f270e4745b0f4bd340a304c78c10a83a66c3d1d841d5eedc40150522",
+      "runner_sha256": "b41b385521a2a25ee5907f07757fd65cc49033069170b2fd69bf2a09980233e9",
+      "tradeoff_manifest_sha256": "f45eeefa652b1865dfc0f042f03e2f15c6055472d9e080b5c78bba8fc467ae86",
+      "weights_sha256": "efa2f7c52afd463891f2283cb3064e0c51081afb64d39a6a91809ba818c118b4"
+    },
+    "summary": {
+      "arm": "random",
+      "harness": {
+        "correct": 128,
+        "n": 128,
+        "valid": 128
+      },
+      "harness_gain_retained": 1.0,
+      "native": {
+        "correct": 22,
+        "hit_token_limit": 0,
+        "intact_gain_vs_full_95": [
+          -0.0625,
+          0.03670574243968727
+        ],
+        "mapped": 86,
+        "minority_correct": 18,
+        "minority_n": 22,
+        "n": 96,
+        "same_text_diagnostic": {
+          "correct_on_both": 1,
+          "donor_accuracy": 0.5822784810126582,
+          "donor_correct_after_swap": 46,
+          "eligible_recipients": 79,
+          "paired_success": 0.012658227848101266,
+          "recipient_intact_correct": 22,
+          "switch_given_intact_correct": 0.045454545454545456,
+          "unordered_pairs": 68
+        }
+      },
+      "native_loss_recovered": -0.037037037037037035,
+      "practical_thresholds_met": false
+    }
+  },
+  "target": {
+    "manifest": {
+      "arm": "target",
+      "config_sha256": "a57f71fb0b97c97e5f05918809690fedfac0d7827e43dccf73c11ea8b9c6451d",
+      "gpu": "NVIDIA L40S",
+      "harness": {
+        "attention_mask": true,
+        "do_sample": false,
+        "max_new_tokens": 320,
+        "seed_pattern": "heldout-eval-20261129|{task_type}"
+      },
+      "native": {
+        "batch_size": 4,
+        "condition": "intact",
+        "do_sample": false,
+        "max_new_tokens": 2048,
+        "population": "dev"
+      },
+      "recipe_sha256": "0b4bc532f270e4745b0f4bd340a304c78c10a83a66c3d1d841d5eedc40150522",
+      "runner_sha256": "b41b385521a2a25ee5907f07757fd65cc49033069170b2fd69bf2a09980233e9",
+      "tradeoff_manifest_sha256": "f45eeefa652b1865dfc0f042f03e2f15c6055472d9e080b5c78bba8fc467ae86",
+      "weights_sha256": "ea4defc889509f53869a42ddeee84438d41a0df90c3bba57a911d2075b818bc8"
+    },
+    "summary": {
+      "arm": "target",
+      "harness": {
+        "correct": 128,
+        "n": 128,
+        "valid": 128
+      },
+      "harness_gain_retained": 1.0,
+      "native": {
+        "correct": 23,
+        "hit_token_limit": 0,
+        "intact_gain_vs_full_95": [
+          -0.054945054945054944,
+          0.05263157894736842
+        ],
+        "mapped": 86,
+        "minority_correct": 18,
+        "minority_n": 22,
+        "n": 96,
+        "same_text_diagnostic": {
+          "correct_on_both": 3,
+          "donor_accuracy": 0.5949367088607594,
+          "donor_correct_after_swap": 47,
+          "eligible_recipients": 79,
+          "paired_success": 0.0379746835443038,
+          "recipient_intact_correct": 23,
+          "switch_given_intact_correct": 0.13043478260869565,
+          "unordered_pairs": 68
+        }
+      },
+      "native_loss_recovered": 0.0,
+      "practical_thresholds_met": false
+    }
+  },
+  "uniform": {
+    "manifest": {
+      "arm": "uniform",
+      "config_sha256": "a57f71fb0b97c97e5f05918809690fedfac0d7827e43dccf73c11ea8b9c6451d",
+      "gpu": "NVIDIA L40S",
+      "harness": {
+        "attention_mask": true,
+        "do_sample": false,
+        "max_new_tokens": 320,
+        "seed_pattern": "heldout-eval-20261129|{task_type}"
+      },
+      "native": {
+        "batch_size": 4,
+        "condition": "intact",
+        "do_sample": false,
+        "max_new_tokens": 2048,
+        "population": "dev"
+      },
+      "recipe_sha256": "0b4bc532f270e4745b0f4bd340a304c78c10a83a66c3d1d841d5eedc40150522",
+      "runner_sha256": "b41b385521a2a25ee5907f07757fd65cc49033069170b2fd69bf2a09980233e9",
+      "tradeoff_manifest_sha256": "f45eeefa652b1865dfc0f042f03e2f15c6055472d9e080b5c78bba8fc467ae86",
+      "weights_sha256": "5bd7b06995d781647c9c1daed4ccc09979d42ff5a17131c983041db76dcb537c"
+    },
+    "summary": {
+      "arm": "uniform",
+      "harness": {
+        "correct": 128,
+        "n": 128,
+        "valid": 128
+      },
+      "harness_gain_retained": 1.0,
+      "native": {
+        "correct": 37,
+        "hit_token_limit": 0,
+        "intact_gain_vs_full_95": [
+          0.0,
+          0.26595744680851063
+        ],
+        "mapped": 79,
+        "minority_correct": 13,
+        "minority_n": 22,
+        "n": 96,
+        "same_text_diagnostic": {
+          "correct_on_both": 12,
+          "donor_accuracy": 0.45569620253164556,
+          "donor_correct_after_swap": 36,
+          "eligible_recipients": 79,
+          "paired_success": 0.1518987341772152,
+          "recipient_intact_correct": 37,
+          "switch_given_intact_correct": 0.32432432432432434,
+          "unordered_pairs": 68
+        }
+      },
+      "native_loss_recovered": 0.5185185185185185,
+      "practical_thresholds_met": true
+    }
+  }
+}

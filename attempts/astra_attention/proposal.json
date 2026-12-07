@@ -1,0 +1,49 @@
+{
+  "programmer": "GPT-6 Astra",
+  "reasoning_effort": "high (user-selected)",
+  "base": {
+    "model": "mims-harvard/bio-posttrain-qwen3-1.7b-dna-sft",
+    "revision": "0fc8d19d6a0fc3046cc3aa7b75e3627c4e2f225f"
+  },
+  "source_sha256": "bdfe0e2e558aea2696592149b4bc430967b3cb13a3a6d9f7da44eaecf49f420d",
+  "statistics_sha256": "04a68b0d909f1babdebbc64f7448ed00a3ff5cbc1456e7e33b95a2db82f3378b",
+  "label_fitted": false,
+  "selection": "Argmax of equal-genome answer-prefix attention mass in the final half of layers; ties use lowest layer and head.",
+  "control": "One seed-0 random sign per nonzero changed coordinate, with exactly matched stored update magnitudes.",
+  "limitations": [
+    "Original generated token IDs and exact vLLM decoding states are not reconstructed; omitted special tokens or noncanonical generated tokenization can change states.",
+    "Attention association does not establish causal relevance.",
+    "Existing dev results informed these follow-up hypotheses.",
+    "Earlier raw-DNA work has already evaluated the historical held-out partition.",
+    "This is a BioReason adaptation of weight-space programming, using Astra high; the paper's Experiment 8 used max."
+  ],
+  "evaluation_status": "Unevaluated. No model forward passes used to construct the edits.",
+  "experiments": {
+    "dna_head_gain": {
+      "layer": 16,
+      "head": 6,
+      "indexing": "zero-based",
+      "scale": 2,
+      "selection_metric": "dna_mass",
+      "selection_value": 0.13450658321380615,
+      "tensor": "model.layers.16.self_attn.o_proj.weight",
+      "columns": [
+        768,
+        896
+      ]
+    },
+    "gene_head_ablation": {
+      "layer": 20,
+      "head": 13,
+      "indexing": "zero-based",
+      "scale": 0,
+      "selection_metric": "gene_mass",
+      "selection_value": 0.0950549989938736,
+      "tensor": "model.layers.20.self_attn.o_proj.weight",
+      "columns": [
+        1664,
+        1792
+      ]
+    }
+  }
+}

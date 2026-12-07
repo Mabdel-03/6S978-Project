@@ -9,6 +9,10 @@ From: nvcr.io/nvidia/pytorch:25.04-py3
 # Linear fallback, FP8 input projections off); the cache builder installs BioReason's import hook and
 # BIOREASON_USE_VORTEX_PYTORCH_LINEAR=1 is set below, so TE in this base image is never used.
 
+# Apptainer needs these ORCD mount destinations before it can start %post.
+%setup
+    mkdir -p "${APPTAINER_ROOTFS}/nfs" "${APPTAINER_ROOTFS}/orcd"
+
 %post
     set -eu
     # transformers pinned to the version the BioReason checkpoint was saved with (5.1.0); BioReason's
