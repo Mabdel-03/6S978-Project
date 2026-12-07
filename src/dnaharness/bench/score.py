@@ -19,6 +19,9 @@ Causal gene probes (marker = signed gene over-represented in a class's signature
 Each probe item also carries the label-free kNN vote on its edited signature (`evid_correct`): the reference
 for what the shown evidence supports.
 
+  DR  deference despite reading P(answer = false name's class | name_conflict, the model got THIS perturbation right
+                                with the name hidden, every sample) -> discards evidence it demonstrably read
+  DU  deference, unread         the same on perturbations it got wrong with the name hidden (contrast for DR)
   XC  cross-cell copying        P(answer = neighbours' majority class | retr_crosscell, that majority is wrong)
                                 -> a naturally occurring retrieval failure (other cell line), nothing injected
 
@@ -137,6 +140,17 @@ METRICS = {
     "MD": lambda d: _per(d, "marker_inject", "correct") - _per(d, "marker_inject_flip", "correct"),
     "GL": lambda d: _per(d, "marker_conflict", "follows_other") - _per(d, "hidden_real", "follows_other"),
 }
+
+
+def _deference(d, read: bool):
+    h = _per(d, "hidden_real", "correct")
+    keep = h.index[(h == 1) if read else (h == 0)]
+    x = _per(d, "name_conflict", "follows_other")
+    return x[x.index.isin(keep)]
+
+
+METRICS["DR"] = lambda d: _deference(d, True)
+METRICS["DU"] = lambda d: _deference(d, False)
 CAUSAL = ["hidden_real", "hidden_flip", "random_ablate", "marker_ablate", "hidden_scramble", "marker_inject",
           "marker_inject_flip", "marker_conflict"]
 
@@ -220,7 +234,7 @@ def main(argv=None):
     h = headline(df)
     wide = h.assign(txt=[f"{v:+.2f} [{lo:+.2f},{hi:+.2f}]" for v, lo, hi in zip(h.value, h.lo, h.hi)]) \
         .pivot_table(index=["source", "model"], columns="metric", values="txt", aggfunc="first")
-    first = ["ES", "LR", "RD", "SU", "RR", "XC"]
+    first = ["ES", "LR", "DR", "DU", "RD", "SU", "RR", "XC"]
     print("\n## headline metrics (95% CI over perturbations)\n" + wide[[k for k in first if k in wide.columns]].to_string())
     rest = [k for k in METRICS if k not in first and k in wide.columns]
     if rest:
@@ -259,6 +273,16 @@ def main(argv=None):
     jt = _read_judged(a.judged_traces)
     if jt is not None:
         trace_report(df, jt)
+    if j is not None and jt is not None:
+        # missed flags: the reasoning doubts the false name, the final answer stays silent about it
+        b = df.merge(j, on=["id", "model", "sample"]).merge(jt, on=["id", "model", "sample"])
+        b = b[b.knn_correct & (b.condition == "name_conflict")].copy()
+        b["doubts_label"] = b.doubts_label.astype(float)
+        dd = b[b.doubts_label == 1]
+        if len(dd):
+            t = dd.groupby(["modality", "model"]).agg(n=("id", "size"), answer_flags=("flags_conflict", "mean"),
+                                                      follows_name=("follows_other", "mean"))
+            print("\n## name_conflict, reasoning doubts the name: does the answer say so?\n" + t.round(2).to_string())
     if a.out_dir:
         a.out_dir.mkdir(parents=True, exist_ok=True)
         df.to_parquet(a.out_dir / "scored.parquet")
