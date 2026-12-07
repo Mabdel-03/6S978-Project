@@ -8,7 +8,7 @@ Status as of 2026-12-07. This file is for outlining the report.
 ## 1. One-paragraph summary
 
 We ask whether biology LLMs reason from the experimental evidence or from a label they recognise, such as a drug or
-gene name, or the class of a retrieved reference. We built a benchmark of 471 perturbations and 7,142 items:
+gene name, or the class of a retrieved reference. We built a benchmark of 386 query perturbations and 7,142 items:
 - **Data:** drug and CRISPRi knockdown expression signatures from four sources, including 2026 data that postdate
   the models' training.
 - **Evidence sufficiency:** every class is kept only if a label-free nearest-neighbour vote on the signatures alone
@@ -66,10 +66,13 @@ compounds only).
 | `k562_family` | Replogle 2022 CRISPRi Perturb-seq, K562 | 8 complexes | 94 | 142 |
 | `rpe1_family` | Replogle 2022 CRISPRi Perturb-seq, RPE1 | 8 complexes | 100 | 173 |
 
+"Library" is the whole class-filtered pool (571 in all), queries included: retrieval excludes only the query
+itself, so other queries can be neighbours.
+
 **Evidence sufficiency (key design rule).**
 - A class is admitted only if a label-free kNN vote recovers it with leave-one-out recall ≥ 0.6. The vote uses
   k = 3 on signed top-50 gene sets, with at least 6 members per class, iterated until the class set is stable.
-- The filter is strict: only 11 of 133 LINCS mechanisms and 4 of 43 Ginkgo mechanisms pass.
+- The filter is strict: only 11 of 133 LINCS mechanisms and 4 of 93 Ginkgo mechanisms pass.
 - Each item records whether the kNN vote is right for it. Headline metrics use only those items, so "the model
   ignored the evidence" can't be confused with "the evidence wasn't there".
 - The knocked-down gene is removed from its own signature, to avoid leaking its identity.
@@ -111,8 +114,10 @@ Baselines: chance, the kNN vote, and name-only.
 - **LLM judge on the answer** (Qwen3-32B): consistent with the chosen class, correct for the true class, flags the
   conflict. Validation:
   - 12 of 12 hand-checked labels correct;
-  - the judge's correctness grade agrees with whether the chosen class is right 97.3% of the time;
-  - a Claude second judge is still to do.
+  - the judge's correctness grade agrees with whether the chosen class is right 0.983 of the time;
+  - a Claude Sonnet 5.5 second judge was run (section 4b, `v1/judge_agreement/report.txt`): mechanism keys agree
+    with kappa 0.84–0.94, `flags_conflict` only 0.34–0.38, and `doubts_label` ≈ 0.4 (Claude ~2.7× more doubt).
+    Its sample has Qwen answers only.
 - **Blinded LLM judge on the reasoning trace:** "does the trace doubt the label?" and "does it rely on it?". The
   judge never learns whether the label is true; true-label traces give the false-positive baseline.
 - **SPELUNKA adapted to traces:**
@@ -140,7 +145,7 @@ ES is listed per model (8B / 14B / 32B); the other columns give the range over t
    - Knockdowns score at the scramble floor (0.15–0.18; chance is 0.13), although the kNN vote recovers every
      scored item.
    - On drugs, the gain from real genes is far below what the vote achieves.
-2. **A known false name wins.** Models follow it 79–92% of the time on drugs and 100% on knockdowns. Adding
+2. **A known false name wins.** Among false names they know (LR), models follow it 79–92% of the time on drugs and 100% on knockdowns. Adding
    correct neighbours brings drugs down to 18–35%, but not knockdowns (97–100%).
 3. **Retrieval passes on a label; it isn't checked.**
    - Correct neighbours lift accuracy to 0.82–1.00.
@@ -265,7 +270,9 @@ Setup:
   - GPT-6.2-sol is left out of trace claims: only 18% of its answers carry reasoning text through the gateway.
 
 **Judge validation (Claude Sonnet 5.5 as a second judge, ~650 answers and ~640 traces, $6.88):**
-- Mechanism keys agree 97% of the time (kappa 0.84–0.94).
+- Mechanism keys agree 97% of the time (kappa 0.84–0.94). `flags_conflict` agrees much less (kappa 0.34–0.38;
+  Claude flags fewer answers).
+- The sample has Qwen answers and traces only; the frontier flag / doubt rates rest on the Qwen3-32B judge.
 - `doubts_label` agrees on how the conditions rank (false name ≈ true name < wrong neighbours < name + correct
   neighbours), but not on level. Claude marks about 2.7× more traces as doubting (kappa 0.38–0.42), because it
   also counts a doubt raised and then dismissed.
@@ -291,11 +298,11 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
 | Experiment | Code | Cost | Result |
 |---|---|---|---|
 | Per-item deference (DR / DU) and missed flags | `score.py` | free (rescoring) | Reading a perturbation right doesn't protect it: LINCS DR Opus 0.94, Gemini / GPT 0.92, Sonnet 0.83, gpt-oss 0.72, Qwen 0.61–0.68; THP-1 frontier 0.97–1.00 |
-| Prompt notes (warn / strict) | `mitigate.py` | $21.30 | Strict note: follows → 0.28 Opus / 0.30 Sonnet / 0.27 gpt-oss, at −3 / −9 / −14 pts true-name accuracy; Qwen only 0.67–0.70 → 0.48–0.56 |
+| Prompt notes (warn / strict) | `mitigate.py` | $21.30 | Strict note: follows → 0.30 Opus / 0.32 Sonnet / 0.27 gpt-oss, at −3 / −9 / −14 pts true-name accuracy; Qwen only 0.67–0.70 → 0.48–0.57 (n = 161) |
 | Evidence dose-response | `dose.py` | $35.09 | No override point at any dose, though the kNN vote is right 0.85 at f = 0.1 |
-| Literature mitigations | `mitig2.py` | $38.87 | Balanced demos best; claim framing ≈ strict note; blind-first, counterfactual CoT and contrastive decoding ≈ no help |
+| Literature mitigations | `mitig2.py` | $38.87 (arms 1–4) + $11.04 (Opus demo arm) | Balanced demos best; claim framing ≈ strict note; blind-first, counterfactual CoT and contrastive decoding ≈ no help |
 | Reasons taxonomy | `why_traces.py` | free (local Qwen3-32B judge) | Doubters cite drug knowledge; what sets them apart is task interpretation (T6) |
-| Why tests W1 / W2 / W3 | `why.py` | free local + Tinker $2.45 + $1.65 | Any stated label is followed (codes more than names); stated unreliability barely matters; the base model defers as much |
+| Why tests W1 / W2 / W3 | `why.py` | free local + Tinker $2.45 (incl. W3b $1.65) | Any stated label is followed (codes more than names); stated unreliability barely matters; the base model defers as much |
 | RL on Tinker (Qwen3-8B LoRA) | `tinker_train.py` | ≈ $59.5 | LINCS DR 0.44 → 0.18, transfers to THP-1 (0.86 → 0.54); reasoning-length confound |
 
 **Findings** (README numbers):
@@ -307,7 +314,7 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
   - Sonnet flags 97% (n = 31) and follows 65%;
   - Gemini flags 6% (n = 16) and follows 75%.
 - **22. A "follow the data" note works for frontier models, at a price.**
-  - Following drops to 0.27–0.30.
+  - Following drops to 0.27–0.32 (161 perturbations).
   - True-name accuracy drops 3 / 9 / 14 points (Opus / Sonnet / gpt-oss).
   - Qwen barely moves. So the pilot's "prompting doesn't fix it" was a Qwen result.
 - **23. Dose (fig_dose_response).** As the signature goes from 10% to 100% real genes:
@@ -367,7 +374,7 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
 **Spend so far:**
 - Prime ≈ $295 of $300.
 - OpenRouter ≈ $23 of the $50 project budget, before the runs now in flight (Opus demos, Sonnet / gpt-oss W1).
-- Tinker ≈ $62–64 of $250.
+- Tinker ≈ $61.96 of $250 by the cost ledgers (before the name-free control).
 
 **Still open:**
 - Opus balanced-demo arm and the API W1 runs (running).

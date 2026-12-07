@@ -29,7 +29,8 @@ Explanation checks without a judge: genes named in the MECHANISM line are matche
 vocabulary; `cites_shown` / `cites_unshown` = it names a gene that is / is not in this prompt's signature.
 LLM-judged rubric items (dnaharness.bench.judge) are merged in when --judged is given.
 
-CIs: percentile bootstrap over perturbations (2000 resamples), metrics paired within a resample.
+CIs: percentile bootstrap over perturbations (2000 resamples). Each metric is resampled on its own (one RNG stream
+across model x source x metric); difference metrics are paired per perturbation, but metrics do not share resamples.
 
     python -m dnaharness.bench.score --bench <bench>/v1 [--judged <judged.parquet> ...] [--judged-traces <judged_traces.parquet> ...] [--out-dir <dir>]
 """

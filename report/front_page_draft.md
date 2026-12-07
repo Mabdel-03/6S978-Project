@@ -14,8 +14,8 @@ Here, unlike most domains, we can:
 2. *Pull evidence and label apart:* hide, show or falsify the name; scramble, flip or edit the genes; give
    correct or wrong references.
 
-471 perturbations × 19 conditions (7,142 items) from 4 sources, including 2026 data that postdate
-training. Every edited item carries the kNN vote as the evidence-ideal answer.
+386 query perturbations × 18 conditions, plus a cross-cell condition for the 194 knockdowns (7,142 items), from 4
+sources, including 2026 data that postdate training. Every edited item carries the kNN vote as the evidence-ideal answer.
 
 [FIGURE: capability vs use. Blue: accuracy with the identity hidden. Orange: accuracy with a false name. 8 models,
 LINCS and THP-1.]
@@ -24,8 +24,9 @@ LINCS and THP-1.]
 1. **Frontier models can read the data.** With the identity hidden they score 0.68–0.80 on LINCS, vs 0.23–0.40
    for Qwen3 8–32B. They also read direction: swapping up and down drops them to 0.05–0.22.
 2. **Shown a false name, they follow it 88–95% of the time** (98–100% on the 2026 data), more often than Qwen
-   (59–65%). The readable evidence they discard grows with capability: 0.15–0.32 for Qwen, 0.56–0.76 for
-   frontier models.
+   (59–65%; unconditional rates on LINCS, whereas Qwen's 79–92% elsewhere is LR, conditional on knowing the false
+   name). The readable evidence they discard grows with capability: 0.15–0.32 for Qwen, 0.56–0.76 for frontier
+   models.
 3. **The deference is specific to identity.** The same models reject wrong retrieved references (Opus copies 17%), yet side with a false name over correct references 65–95% of the time.
 4. **They notice, and defer anyway.** Opus's reasoning doubts the false name 38% of the time (2% for true names),
    and its answer flags the mismatch 46% of the time. Yet when it doubts the name, it still follows it 95% of the

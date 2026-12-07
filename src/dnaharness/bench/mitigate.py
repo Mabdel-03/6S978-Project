@@ -114,9 +114,10 @@ def analyse(base: Path, bench: Path, out_dir: Path, n_boot: int = 2000, seed: in
     hr = df[df.condition == "hidden_real"].groupby(["model", "source", "pert"]).correct.min() == 1.0
     df["hidden_right"] = [hr.get(k, False) for k in zip(df.model, df.source, df.pert)]
     rows = []
+    df["osrc"] = df.source  # keep the original source: 11 compounds are queries in both drug sources
     pooled = df.assign(source="drug (both)")
     for (mod, src), d in pd.concat([df, pooled]).groupby(["model", "source"]):
-        d = d.assign(key=d.pert if src != "drug (both)" else d.source + ":" + d.pert)
+        d = d.assign(key=d.osrc + ":" + d.pert)
         hd = d[d.condition == "hidden_real"].groupby("key").correct.mean()
         per = {c: d[d.condition == c].groupby("key")[["correct", "follow", "hidden_right"]].mean() for c in ORDER}
         for c in ORDER:

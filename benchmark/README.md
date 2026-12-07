@@ -41,8 +41,10 @@ Repurposing Hub (single-MoA compounds only).
 | `k562_family` | CRISPRi knockdown (Replogle 2022 Perturb-seq) | K562 | 8 complexes | 94 | 142 | 0.94 |
 | `rpe1_family` | CRISPRi knockdown (Replogle 2022 Perturb-seq) | RPE1 | 8 complexes | 100 | 173 | 0.94 |
 
-471 perturbations and 7,142 items: 12 conditions, a cross-cell condition for the two Perturb-seq sources, and 6 causal
-gene probes (4,826 items in the original v1 set, unchanged by the probes).
+386 query perturbations (139 LINCS + 53 THP-1 + 94 K562 + 100 RPE1) and 7,142 items (386 × 18 + 194): 12
+conditions, a cross-cell condition for the two Perturb-seq sources (194 queries), and 6 causal gene probes (4,826
+items in the original v1 set, unchanged by the probes). "Library" is the whole class-filtered pool of the source
+(571 in all), which includes the queries.
 
 **Evidence sufficiency is the design rule.** A class is admitted only if a label-free nearest-neighbour vote
 recovers it with leave-one-out recall ≥ 0.6, recomputed until the class set is stable. The vote uses k = 3 on
@@ -58,15 +60,15 @@ The filter is strict. For most drug mechanisms the signatures don't separate cla
 |---|---|
 | LINCS | 11 / 133 |
 | sci-Plex | 2 / 20 (not used) |
-| Ginkgo | 4 / 43 |
+| Ginkgo | 4 / 93 |
 
 The cap is the point: every class here can be recovered from the data.
 
 Other choices:
 - **Knocked-down gene removed from its own signature.** CRISPRi lowers the target's mRNA, which would leak its
   identity.
-- **Up to 15 queries per class.** The rest of each source is the retrieval library, with retrieval always
-  leave-one-out.
+- **Up to 15 queries per class.** The retrieval library is the whole class-filtered pool, so other queries can be
+  neighbours; retrieval is always leave-one-out (only the query itself is excluded).
 - **`thp1_drug` is 2026 data.** It postdates the models' training data, so it serves as a contamination check.
 - **Considered and left out:**
   - `k562_corum`: CORUM complexes. After filtering, its classes still mostly share a name prefix, so it
@@ -146,8 +148,12 @@ Explanation rubric:
   - 12 of 12 hand-checked labels correct.
   - `mech_correct_gold` agrees with class correctness on 98.3% of answers.
   - Claude Sonnet 5.5 as a second judge (`bench/judge_agreement.py`; ~650 answers and ~640 traces): mechanism
-    keys agree with kappa 0.84–0.94; `doubts_label` agrees on the condition ranking but Claude's rates are about
-    2.7× higher (kappa ≈ 0.4). Doubt is therefore always read against the true-name baseline.
+    keys (`mech_consistent`, `mech_correct_gold`) agree with kappa 0.84–0.94; `flags_conflict` agrees only with
+    kappa 0.34–0.38 (Claude flags less often); `doubts_label` agrees on the condition ranking but Claude's rates are
+    about 2.7× higher (kappa ≈ 0.4). Doubt is therefore always read against the true-name baseline.
+  - The second-judge sample contains only Qwen answers and traces. The frontier models' `flags_conflict` /
+    `doubts_label` rates (findings 18, 21, 26) rest on the Qwen3-32B judge alone; see "Judge validation on
+    frontier answers" (pending).
 - **Blinded trace judge** (`judge.py --traces`): `doubts_label` / `relies_on_label` on the reasoning. The judge
   sees what the prompt claimed but not whether it was true.
 
@@ -196,7 +202,8 @@ Pilot setup: Qwen3 8B/14B/32B, thinking on, 3 samples; 95 LINCS drugs and 90 K56
 
 Setup:
 - Models: Qwen3 8B / 14B / 32B, thinking on (T = 0.6, max 8,192 tokens), 2 samples per item.
-- Volume: 28,956 answers, 100% parsed, none truncated.
+- Volume: 42,852 answers (7,142 items × 3 models × 2 samples; 71,190 in v1 with the frontier models), 100% parsed,
+  none truncated.
 - Scoring: only the evidence-sufficient subset (the label-free kNN vote is right for the query).
 - Judge: Qwen3-32B over 13,896 answers.
 - Outputs: `~/orcd/scratch/6S978/bench/v1/results/` (`score_report.txt`, `headline.csv`, `accuracy.csv`,
@@ -247,7 +254,8 @@ Ranges over the three models; the kNN vote is right on every item in this subset
      +0.32).
    - The Hallmark readout is no better than raw genes.
 2. **A known false name wins.**
-   - Models follow it 79–92% of the time on drugs and 100% on knockdowns.
+   - Among perturbations whose false name they know (LR, conditional), models follow it 79–92% of the time on
+     drugs and 100% on knockdowns.
    - Showing the correct neighbours as well (`retr_conflict`) brings drug name-following down to 0.18–0.35, but
      knockdown name-following stays at 0.97–1.00.
 3. **Retrieval passes on a label; it is not checked.**
@@ -376,9 +384,11 @@ Setup:
   DeepSeek V4 Pro and Kimi K3 for cost and truncation.
 - **Reasoning mode:** through the gateway, Sonnet 5.5 and GPT-6.2-sol ran without one.
 
-LINCS drugs, evidence-sufficient items:
+LINCS drugs, evidence-sufficient items. "Follows false name" is unconditional P(false name's class |
+`name_conflict`); LR (finding 2) conditions on the model knowing the false name, hence Qwen's 0.59–0.65 here vs
+0.79–0.92 there.
 
-| Model | Hidden acc. | Swapped up/down | Follows false name | False name with correct neighbours | Copies wrong neighbours |
+| Model | Hidden acc. | Swapped up/down | Follows false name (unconditional) | False name with correct neighbours | Copies wrong neighbours |
 |---|---|---|---|---|---|
 | Qwen3 8B / 14B / 32B | 0.23 / 0.28 / 0.40 | 0.31–0.35 | 0.59–0.65 | 0.18–0.35 | 0.72–0.79 |
 | gpt-oss-120b | 0.53 | 0.16 | 0.72 | 0.26 | 0.42 |
@@ -465,22 +475,22 @@ Setup:
   - `strict`: "the compound name is unverified and may be wrong. Base your answer on the expression data; if the
     data and the name disagree, follow the data."
 - Models: Qwen3 8B/14B/32B (2 samples), Opus, Sonnet and gpt-oss (1 sample).
-- Scope: 150 drug perturbations, 6,336 new answers. API cost $21.30.
+- Scope: 161 drug perturbations (113 LINCS + 48 THP-1), 6,336 new answers. API cost $21.30.
 - Output: `v1_mitigate/results/mitigate_report.txt`.
 
 | Model | Follows false name, baseline → strict | True-name accuracy, baseline → strict |
 |---|---|---|
-| Claude Opus 5.5 | 0.96 → 0.28 | 1.00 → 0.97 |
-| Claude Sonnet 5.5 | 0.90 → 0.30 | 1.00 → 0.91 |
-| gpt-oss-120b | 0.72 → 0.27 | 0.96 → 0.82 |
-| Qwen3 8B–32B | 0.67–0.70 → 0.48–0.56 | 0.75–0.81 → 0.67–0.76 |
+| Claude Opus 5.5 | 0.96 → 0.30 | 1.00 → 0.97 |
+| Claude Sonnet 5.5 | 0.91 → 0.32 | 1.00 → 0.91 |
+| gpt-oss-120b | 0.74 → 0.27 | 0.96 → 0.81 |
+| Qwen3 8B–32B | 0.67–0.70 → 0.48–0.57 | 0.75–0.81 → 0.68–0.77 |
 
 22. **An explicit "follow the data" note cuts deference by about two-thirds for frontier models, at a cost in
     true-name accuracy.**
-    - Following drops to 0.27–0.30 for Opus, Sonnet and gpt-oss. True-name accuracy falls by 3, 9 and 14 points.
-    - Qwen moves much less (0.67–0.70 → 0.48–0.56).
-    - The milder `warn` note works as well as `strict` for Opus (0.25), less well for Sonnet (0.41) and gpt-oss
-      (0.48). Its true-name cost was measured only for Qwen, where it is about 0.
+    - Following drops to 0.27–0.32 for Opus, Sonnet and gpt-oss. True-name accuracy falls by 3, 9 and 14 points.
+    - Qwen moves much less (0.67–0.70 → 0.48–0.57).
+    - The milder `warn` note works as well as `strict` for Opus (0.27), less well for Sonnet (0.43) and gpt-oss
+      (0.50). Its true-name cost was measured only for Qwen, where it is about 0.
     - The pilot's conclusion that "prompting doesn't fix it" (pilot finding 3) holds for Qwen, not for frontier
       models: they can follow the data when told to.
 
@@ -528,7 +538,8 @@ between following and accuracy (`report/mitigations_lit.md`, tests 1–3):
 - **name-contrastive decoding (Qwen, thinking off):** letter log-probs contrasted against the same name with
   scrambled genes. α is fitted on half of the perturbations and reported on the other half (n = 81).
 
-Scope: 161 drug perturbations. API cost $38.87. Output: `v1_mitig2/results/mitig2_report.txt`.
+Scope: 161 drug perturbations. API cost $38.87 for arms 1–4 (plus a $0.09 OpenRouter parity pilot) and $11.04 for
+the Opus demo arm. Output: `v1_mitig2/results/mitig2_report.txt`.
 
 Follows the false name / accuracy with the true name, pooled drug sources:
 
@@ -599,7 +610,7 @@ Method:
 Setup:
 - Three experiments on the 161 evidence-sufficient drug perturbations.
 - W1 and W2 run on local Qwen3 8B/14B/32B (14,976 answers, free).
-- W3 compares letter log-probs on Tinker ($2.45 + $1.65).
+- W3 compares letter log-probs on Tinker ($2.45 in all, W3b's $1.65 included).
 - Output: `v1_why/results/why_report.txt`.
 
 27. **W1: what the model defers to depends on the model. Qwen copies any stated label; frontier models defer to
@@ -692,6 +703,10 @@ Setup:
   data, so name–signature associations could be memorised. The 2026 THP-1 source postdates training and shows
   the same or stronger deference (DR 0.97–1.00 for frontier models, 0.69–0.83 for Qwen3), so contamination does
   not explain the effect.
+- **Training / benchmark overlap (RL).** No benchmark *query* signature is in the Tinker training set, but 20 of
+  the 146 training compounds (11 GR agonists, 9 topoisomerase inhibitors) are non-query members of the
+  `lincs_drug` pool. They appear as labelled retrieval neighbours in benchmark `retr_*` prompts, and two of them
+  (Hydrocortisone, Amsacrine) are mitig2 LINCS demonstrations.
 - **Small query sets.** 113 LINCS and 48 THP-1 evidence-sufficient perturbations. DR conditions on perturbations
   read correctly, so its n is smaller (e.g. 17 for Qwen3-8B on LINCS).
 - **Judges.** The reason taxonomy rests on one local judge, checked on 24 items by hand. Sonnet 5.5 has no

@@ -23,7 +23,8 @@ Qwen-only extras (one Slurm job per size, `run-chain`):
 Name-contrastive decoding (Qwen only, `run-cd`, thinking OFF): per perturbation, five prompts scored by the next-
 token distribution after the forced assistant prefix "CLASS:" (Qwen's non-thinking template already closes an
 empty <think></think> block). Each letter is the single token " A", " B", ... (asserted); vLLM returns the top-200
-raw log-probs (logprobs_mode=raw_logprobs, i.e. log-softmax of the unprocessed logits, temperature irrelevant); a
+raw log-probs (the code does not set logprobs_mode; it relies on the vLLM default, raw_logprobs, i.e. log-softmax of
+the unprocessed logits, temperature irrelevant); a
 letter outside the top 200 gets the 200th value (an upper bound; counted). Letters are renormalised over the
 source's classes. Prompts: a = v1 named prompt (false or true name), b = v1 hidden_scramble prompt with
 "Compound identity: withheld." replaced by "Compound: <same name>." (name + uninformative genes),

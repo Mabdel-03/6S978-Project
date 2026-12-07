@@ -8,8 +8,10 @@ queries and thp1_drug queries removed by name). The class panel is chosen on tha
 build.py's evidence rule (select_panel: >= MIN_N members, leave-one-out kNN recall >= --min-recall, default 0.4;
 build.select_classes' iteration collapses this small pool to 4-8 classes), and every perturbation carries its own
 `knn_correct` (k=3 label-free vote, leave-one-out within the panel), which gates the conflict items. Retrieval is leave-one-out within the training pool only, so no
-benchmark signature ever appears in a training prompt. Prompts reuse build.py's templates (head, name lines, genes
-block, retrieval block, answer format); option order is shuffled per item so no letter prior can be learned.
+benchmark *query* signature ever appears in a training prompt. Caveat: 20 of the 146 training compounds (11 GR
+agonists, 9 topoisomerase inhibitors) are non-query members of the lincs_drug pool, so they appear as labelled
+retrieval neighbours in benchmark retr_* prompts (Hydrocortisone and Amsacrine are also mitig2 LINCS demos).
+Prompts reuse build.py's templates (head, name lines, genes block, retrieval block, answer format); option order is shuffled per item so no letter prior can be learned.
 Per perturbation and per variant (each variant draws a new false name / wrong-neighbour donor and option order):
   name_real      every perturbation (incl. knn wrong: the true name is then the right thing to use)
   hidden_real    knn_correct only

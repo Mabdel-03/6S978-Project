@@ -14,7 +14,7 @@ A hard --budget-usd stops new requests once the running cost (including earlier 
 The API key is read from a file and never printed.
 
     python -m dnaharness.bench.judge_agreement --bench <bench>/v1 --out <bench>/v1/judge_agreement \\
-        --n-strat 400 --n-random 150 --budget-usd 8 [--limit 10]
+        --n-strat 400 --n-random 250 --budget-usd 8 [--limit 10]   # v1 report used 250 (CLI default 150)
 """
 from __future__ import annotations
 
