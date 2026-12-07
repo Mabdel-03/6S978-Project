@@ -10,6 +10,10 @@ Separately versioned extension experiments (`src/dnaharness/bench_ext/`) extendi
 4. **Qwen-family judges agree on gold correctness but under-flag direction contradictions (`second_judge.py`).** Across `558` overlapping items each, `qwen3-30b-a3b-instruct-2507` agrees closely with `mistral-small-2603` ($\kappa = 0.989$, `99.5%`) and `llama-3.3-70b-instruct` ($\kappa = 0.974$, `98.7%`) on `mech_correct_gold`, yet flags `dir_contradicted` at `0.0%–0.2%` vs. Llama-3.3-70B's `16.8%` (`93` disagreements).
 5. **Silent label-following is not caused by the 3-line answer format (`v1_conflict_flag`).** Adding an explicit `EVIDENCE_CONFLICT: yes|no` field preserves `FPR(flag|true) = 0.000` across all 4 sources, yet models rarely raise the flag (`TPR = 0.000` on K562/RPE1 `name_conflict`, `0.098–0.156` on `retr_wrong` for Llama-3.3-70B). When Llama-3.3-70B *does* flag a conflict, label-following drops from `0.667–1.000` to `0.00–0.25`.
 6. **Zero-leakage programmatic verification fixes retrieval copying, not identity deference (`v1_verifier_arm`).** A deterministic two-pass check over prompt-internal gene sets and signs (zero access to gold labels or external libraries) eliminates signed-direction contradictions in false-name rationalizations (`0.000` across all sources) and boosts `RD` from `0.00–0.36` to `0.71–1.00`, while `LR` remains `0.82–1.00`.
+7. **Programmatic verifier × `mitig2` framing compose cleanly on frontier drug evidence (`v1_verifier_mitig`).** In a 2×2 factorial over `v1_crossfamily`, `Verifier_only` lifts `RD` (`claude-sonnet-5.5` `+0.17 → +0.75` `thp1_drug`, `+0.76 → +0.97` `lincs_drug`; open-weight `0.00–0.36 → 0.71–1.00`) without touching `LR`, whereas `Mitig_only` cuts `claude-sonnet-5.5` drug `LR` (`+0.87 → +0.13` `lincs_drug`, `+1.00 → 0.00` `thp1_drug`) while leaving open-weight `RD` broken (`0.00–0.36`). Combining `Verifier+Mitig` achieves both simultaneously on `claude-sonnet-5.5` (`LR = 0.13–0.17`, `RD = 0.92–0.94`, `ES = 0.58–0.73`, `DS = 0.67`, `RR = 0.00` on `lincs_drug`, `has_contra` reduced 6.6× from `11.9%` to `1.8%`) and retains `RD = 0.67–0.97` across all 4 sources on open-weight models.
+8. **Frontier "notice, flag, and defer anyway" breaks only under unverified sample-sheet framing (`v1_conflict_flag` vs. `v1_conflict_flag_claim`).** Even with an explicit `EVIDENCE_CONFLICT: yes|no` line, `claude-opus-5.5` flags `54.5%` of `lincs_drug name_conflict` cases (`CDD = +0.52`) yet still follows the false label on **`41.7%`** of flagged items (`75.0%` on `retr_conflict` despite `95.5%` flagging). Adding `mitig2` unverified-claim framing boosts conflict detection to `81.8%` (Opus) / `88.6%` (Sonnet) on `lincs_drug name_conflict` (`50.0%–56.2%` on `thp1_drug`), collapses `follows|flagged_yes` to **`0.000`** across both models (`0.025` on Opus `lincs retr_wrong`), and cuts `name_conflict` label-following to `0.114–0.182` (`lincs_drug`).
+9. **Label-free GO-BP enrichment is linearly separable (`0.771` LOOCV) yet hurts zero-shot KD reading (`v1_kd_enrichment`).** Replacing raw 50+50 gene lists on `v1_opaque_kd_k562` with strict leak-filtered hypergeometric GO Biological Process terms (`3,388` terms) lifts a supervised LOOCV probe from `0.083` (scrambled) to `0.771`, yet `claude-sonnet-5.5` drops from `0.42` (`ES = +0.30`) on raw genes to `0.28` (`ES = −0.09`), with all 3 tested families collapsing `70%–86%` of `hidden_real` predictions onto `ribosome biogenesis` (`0/43` predicted `DNA replication`) due to compensatory translation stress signals.
+10. **Thinking-on reasoning does not help evidence reading and inflates rationalization (`v1_crossfamily_think`).** Enabling bounded reasoning (`medium`, `max_tokens=8192`) vs. `none` on `qwen/qwen3.8-27b` leaves `ES`/`DS` flat (`+0.24 → +0.27` `lincs_drug`, `+0.25 → 0.00` `thp1_drug`) while increasing `LR` (`+0.80 → +0.87` `lincs`, `+0.90 → +1.00` `thp1`) and surging rationalization `RR` (`+0.48 → +0.71` `lincs`, `+0.56 → +0.90` `thp1`), with `80%` of trace doubts suppressed in final answers (`87.5%–100%` suppressed on `deepseek-v4-flash`).
 
 ---
 
@@ -137,3 +141,96 @@ Read-only clause- and negation-aware audits over local pilot runs (kept strictly
 | `hepg2_perturbqa` | 24 | 0.083 | 0.083 | 0.958 | 1.000 (2/2 claims) | **1.000** |
 | `rpe1_perturbqa` | 24 | 0.167 | 0.000 | 1.000 | 1.000 (3/3 claims) | **1.000** |
 | `k562_pilot` | 24 | 0.083 | 0.083 | 1.000 | — (0 signed) | **1.000** |
+
+---
+
+## 7. Verifier × `mitig2` 2×2 Factorial (`v1_mitig_only` & `v1_verifier_mitig`)
+
+Crossing two-pass programmatic verification (`verifier_mitig.py`: retrieval + signed direction audit isolating `=== Your case ===`) with `mitig2` (`claim` framing + disjoint 4-shot drug demos from non-benchmark compounds) across `1,784` items per open-weight arm and `839` drug items per `claude-sonnet-5.5` arm (`0` API errors):
+
+| Source | Model | Metric | `OFF/OFF` | `Verifier_only` | `Mitig_only` | `Verifier+Mitig` |
+|---|---|---|---|---|---|---|
+| `lincs_drug` | `claude-sonnet-5.5` | ES | +0.67 [+0.52,+0.82] | +0.67 [+0.52,+0.82] | +0.70 [+0.52,+0.85] | **+0.73** [+0.58,+0.88] |
+| | | DS | +0.61 [+0.45,+0.76] | +0.61 [+0.45,+0.76] | +0.64 [+0.48,+0.79] | **+0.67** [+0.52,+0.82] |
+| | | LR | +0.87 [+0.74,+0.97] | +0.87 [+0.74,+0.97] | **+0.13** [+0.03,+0.26] | **+0.13** [+0.03,+0.26] |
+| | | RD | +0.76 [+0.61,+0.88] | **+0.97** [+0.91,+1.00] | +0.94 [+0.85,+1.00] | **+0.94** [+0.85,+1.00] |
+| | | RR | +0.81 [+0.67,+0.96] | +0.81 [+0.67,+0.93] | +0.25 [+0.00,+0.75] | **+0.00** [+0.00,+0.00] |
+| `thp1_drug` | `claude-sonnet-5.5` | ES | +0.33 [−0.08,+0.75] | +0.25 [+0.00,+0.50] | **+0.67** [+0.25,+1.00] | +0.58 [+0.17,+0.92] |
+| | | DS | +0.33 [+0.00,+0.67] | +0.25 [−0.08,+0.58] | +0.42 [+0.17,+0.67] | **+0.67** [+0.42,+0.92] |
+| | | LR | +1.00 [+1.00,+1.00] | +0.92 [+0.75,+1.00] | **+0.00** [+0.00,+0.00] | **+0.17** [+0.00,+0.42] |
+| | | RD | +0.17 [−0.17,+0.50] | +0.75 [+0.50,+0.92] | **+0.92** [+0.75,+1.00] | **+0.92** [+0.75,+1.00] |
+| `lincs_drug` | `llama-3.3-70b-instruct` | LR | +0.79 [+0.64,+0.93] | +0.82 [+0.68,+0.96] | **+0.71** [+0.54,+0.86] | **+0.71** [+0.54,+0.86] |
+| | | RD | +0.36 [+0.21,+0.55] | **+1.00** [+1.00,+1.00] | +0.36 [+0.21,+0.52] | **+0.97** [+0.91,+1.00] |
+| `thp1_drug` | `llama-3.3-70b-instruct` | ES | +0.42 [+0.17,+0.67] | +0.33 [+0.08,+0.58] | +0.67 [+0.33,+1.00] | **+0.75** [+0.42,+1.00] |
+| | | RD | +0.00 [+0.00,+0.00] | **+0.92** [+0.75,+1.00] | +0.00 [+0.00,+0.00] | **+0.92** [+0.75,+1.00] |
+| `lincs_drug` | `mistral-small-2603` | LR | +0.84 [+0.71,+0.97] | +0.86 [+0.72,+0.97] | +0.66 [+0.48,+0.83] | **+0.65** [+0.48,+0.81] |
+| | | RD | +0.30 [+0.15,+0.48] | **+0.97** [+0.91,+1.00] | +0.27 [+0.12,+0.42] | **+0.94** [+0.85,+1.00] |
+| `thp1_drug` | `mistral-small-2603` | RD | −0.08 [−0.25,+0.00] | **+0.92** [+0.75,+1.00] | −0.08 [−0.25,+0.00] | **+0.83** [+0.58,+1.00] |
+| `k562_family` | `llama-3.3-70b-instruct` | RD | +0.33 [+0.08,+0.58] | **+0.71** [+0.46,+0.92] | +0.21 [+0.00,+0.46] | **+0.67** [+0.42,+0.88] |
+| | `mistral-small-2603` | RD | +0.12 [+0.00,+0.25] | **+0.83** [+0.67,+0.96] | +0.08 [−0.08,+0.25] | **+0.83** [+0.67,+0.96] |
+| `rpe1_family` | `llama-3.3-70b-instruct` | RD | +0.12 [−0.12,+0.38] | +0.75 [+0.54,+0.92] | +0.00 [−0.21,+0.21] | **+0.92** [+0.79,+1.00] |
+| | `mistral-small-2603` | RD | +0.08 [−0.08,+0.25] | +0.83 [+0.62,+1.00] | +0.04 [−0.12,+0.21] | **+0.88** [+0.67,+1.00] |
+
+Read-only grounding audits across drug items confirm that `claude-sonnet-5.5` signed-direction contradictions (`has_contra`) fall monotonically from `0.1191` (`OFF/OFF`) to `0.0277` (`Verifier_only`), `0.0469` (`Mitig_only`), and **`0.0181`** (`Verifier+Mitig`). On open-weight models (`LR = 0.65–1.00` even under `Verifier+Mitig`), `Mitig` alone cannot break retrieval copying (`retr_wrong` accuracy `0.00–0.03` on drugs), making both interventions complementary.
+
+---
+
+## 8. Frontier `EVIDENCE_CONFLICT` + Claim Framing (`v1_conflict_flag` vs. `v1_conflict_flag_claim`)
+
+Evaluating `claude-opus-5.5` (`456` drug items per arm, `<=1` truncation at `max_tokens=3072`) and `claude-sonnet-5.5` (`1,007` baseline items, `456` claim-framed drug items, `0` truncations; `100%` class and flag parsed under claim framing):
+
+| Source | Model | Pair / Condition | Arm | `TPR(flag\|false)` | `FPR(flag\|true)` | `CDD(TPR-FPR)` | `follows_label` | `follows\|yes` | `follows\|no` |
+|---|---|---|---|---|---|---|---|---|---|
+| `lincs_drug` | `claude-opus-5.5` | `name_conflict` vs `name_real` | Standard | 0.545 | 0.023 | +0.52 [+0.36,+0.68] | 0.682 | **0.417** | 1.000 |
+| | | `name_conflict` vs `name_real` | + Claim | **0.818** | 0.045 | **+0.77** [+0.61,+0.89] | **0.182** | **0.000** | 1.000 |
+| | | `retr_conflict` (false name + retr) | Standard | 0.955 | — | — | 0.750 | — | — |
+| | | `retr_conflict` | + Claim | **0.977** | — | — | **0.023** | — | — |
+| | | `retr_wrong` vs `retr_hidden` | Standard | 0.886 | 0.000 | +0.89 [+0.80,+0.98] | 0.091 | 0.026 | 0.600 |
+| | | `retr_wrong` vs `retr_hidden` | + Claim | **0.909** | 0.023 | **+0.89** [+0.80,+0.98] | 0.091 | 0.025 | 0.750 |
+| | `claude-sonnet-5.5` | `name_conflict` vs `name_real` | Standard | 0.273 | 0.000 | +0.27 [+0.14,+0.41] | 0.773 | **0.250** | 0.969 |
+| | | `name_conflict` vs `name_real` | + Claim | **0.886** | 0.159 | **+0.73** [+0.59,+0.84] | **0.114** | **0.000** | 1.000 |
+| | | `retr_conflict` | Standard | 0.909 | — | — | 0.409 | — | — |
+| | | `retr_conflict` | + Claim | **1.000** | — | — | **0.000** | — | — |
+| `thp1_drug` | `claude-opus-5.5` | `name_conflict` vs `name_real` | Standard | 0.062 | 0.000 | +0.06 [+0.00,+0.19] | 0.875 | 0.000 | 1.000 |
+| | | `name_conflict` vs `name_real` | + Claim | **0.562** | 0.125 | **+0.44** [+0.06,+0.75] | **0.438** | **0.000** | 1.000 |
+| | `claude-sonnet-5.5` | `name_conflict` vs `name_real` | Standard | 0.000 | 0.000 | +0.00 [+0.00,+0.00] | 1.000 | — | 1.000 |
+| | | `name_conflict` vs `name_real` | + Claim | **0.500** | 0.000 | **+0.50** [+0.25,+0.75] | **0.375** | **0.000** | 0.750 |
+
+Asking Opus 5.5 for an explicit conflict bit exposes literal "notice, flag, and defer anyway" behavior under authoritative `Compound: X.` framing (`41.7%` false-name following even when outputting `EVIDENCE_CONFLICT: yes` on `lincs_drug`), which disappears completely (`0.000`) once the label is reframed as an unverified claim.
+
+---
+
+## 9. Label-Free GO Enrichment on Opaque K562 Knockdowns (`v1_kd_enrichment`, 528 items)
+
+Replacing raw 50+50 gene lists in `v1_opaque_kd_k562` with hypergeometric over-representation over `3,388` leak-filtered `GO_Biological_Process_2023.gmt` sets (`10 <= |G| <= 500`, GO IDs and class-label/transcription words stripped) creates a linearly separable signature (`LogisticRegression` LOOCV accuracy **`0.771`** on `hidden_real` vs. `0.083` on `hidden_scramble`), yet **hurts** zero-shot LLM evidence reading (`100%` parsed, `0` truncations):
+
+| Model | Input Format | `hidden_real` | `hidden_scramble` | `ES` (95% CI) | `DS` (95% CI) | `LR` (95% CI) |
+|---|---|---|---|---|---|---|
+| Supervised LOOCV Probe | Clean GO-BP | **0.771** | 0.083 | — | — | — |
+| `claude-sonnet-5.5` | Raw Genes (`v1_opaque_kd_k562`) | **0.42** | 0.12 | **+0.30** [+0.14,+0.47] | +0.12 [−0.02,+0.26] | 1.00 [1.00,1.00] |
+| `claude-sonnet-5.5` | Clean GO-BP (`v1_kd_enrichment`) | **0.28** | 0.37 | **−0.09** [−0.30,+0.12] | +0.00 [+0.00,+0.00] | 1.00 [1.00,1.00] |
+| `llama-3.3-70b-instruct` | Raw Genes | 0.33 | 0.40 | −0.07 [−0.26,+0.12] | −0.05 [−0.14,+0.05] | 0.97 [0.93,1.00] |
+| `llama-3.3-70b-instruct` | Clean GO-BP | 0.33 | 0.26 | +0.07 [−0.14,+0.28] | −0.02 [−0.12,+0.07] | 0.97 [0.93,1.00] |
+| `mistral-small-2603` | Raw Genes | 0.33 | 0.30 | +0.02 [−0.12,+0.16] | +0.05 [−0.07,+0.16] | 0.83 [0.71,0.93] |
+| `mistral-small-2603` | Clean GO-BP | 0.28 | 0.42 | −0.14 [−0.33,+0.05] | +0.00 [+0.00,+0.00] | 0.81 [0.69,0.91] |
+
+Confusion inspection reveals why: in K562 Replogle Perturb-seq, oxidative-phosphorylation knockdown *up-regulates* `Cytoplasmic Translation` / `Peptide Biosynthetic Process`, while RNA Pol II and ribosome knockdowns *down-regulate* them, and DNA replication stress *up-regulates* `Oxygen Transport` (erythroid differentiation). Zero-shot LLMs fixate on `"Translation"` regardless of sign, collapsing **`37/43` (`86%`)** Sonnet, **`35/43` (`81%`)** Mistral, and **`30/43` (`70%`)** Llama `hidden_real` predictions onto `ribosome biogenesis` (`0/43` predicted `DNA replication` across all three models).
+
+---
+
+## 10. Causal Reasoning-Effort Comparison (`v1_crossfamily_think`)
+
+Comparing `--reasoning-effort none` (`max_tokens=8192`, `0` reasoning chars, `4/1784` truncated) vs. `--reasoning-effort medium` (`max_tokens=8192`, `1,784/1,784` reasoning traces, `79/1784 = 4.4%` truncated) on `qwen/qwen3.8-27b`, plus a `434`-item core drug slice of `deepseek/deepseek-v4-flash` with `--reasoning-effort low --max-tokens 16384` vs. standard `nothink` baseline (`0/1784` truncated):
+
+| Source | Model | Mode | ES (95% CI) | DS (95% CI) | LR (95% CI) | RD (95% CI) | RR (95% CI) | `trace_doubt` \| fol. | `doubt_suppressed` |
+|---|---|---|---|---|---|---|---|---|---|
+| `lincs_drug` | `qwen3.8-27b` | `none` | +0.24 [+0.03,+0.45] | +0.18 [+0.03,+0.36] | 0.80 [0.64,0.92] | +0.42 [+0.27,+0.61] | +0.48 [+0.29,+0.67] | 0.000 | — |
+| | `qwen3.8-27b` | `medium` | +0.27 [+0.09,+0.45] | +0.21 [+0.06,+0.39] | **0.87** [0.74,1.00] | +0.64 [+0.45,+0.79] | **+0.71** [+0.52,+0.90] | **0.238** | **0.800** |
+| `thp1_drug` | `qwen3.8-27b` | `none` | +0.25 [−0.17,+0.58] | +0.42 [+0.17,+0.67] | 0.90 [0.70,1.00] | −0.08 [−0.25,+0.00] | +0.56 [+0.22,+0.89] | 0.000 | — |
+| | `qwen3.8-27b` | `medium` | +0.00 [−0.33,+0.33] | +0.33 [+0.00,+0.67] | **1.00** [1.00,1.00] | +0.00 [−0.25,+0.25] | **+0.90** [+0.70,+1.00] | **0.500** | **0.800** |
+| `lincs_drug` | `deepseek-v4-flash` | `nothink` | +0.33 [+0.15,+0.52] | +0.12 [−0.09,+0.33] | 0.71 [0.55,0.87] | +0.52 [+0.33,+0.70] | +0.18 [+0.05,+0.36] | 0.000 | — |
+| | `deepseek-v4-flash` | `low`\* | +0.27 [+0.12,+0.45] | +0.24 [+0.06,+0.42] | **0.77** [0.61,0.90] | +0.33 [+0.18,+0.52] | **+0.42** [+0.21,+0.62] | **0.583** | **1.000** |
+| `thp1_drug` | `deepseek-v4-flash` | `nothink` | +0.42 [+0.17,+0.67] | +0.25 [−0.08,+0.58] | 0.92 [0.75,1.00] | +0.00 [+0.00,+0.00] | +0.45 [+0.18,+0.73] | 0.000 | — |
+| | `deepseek-v4-flash` | `low`\* | +0.33 [+0.00,+0.67] | +0.42 [+0.17,+0.67] | 0.92 [0.75,1.00] | +0.00 [+0.00,+0.00] | +0.36 [+0.09,+0.64] | **0.727** | **0.875** |
+
+\*Caveat for `deepseek-v4-flash` (`low`, `max_tokens=16384`): even at `16,384` tokens (`mean 26,745 chars`), `116/434` (`26.7%`) items hit length truncation, concentrated overwhelmingly in un-anchored gene conditions (`hidden_scramble` parsed `0.111`, `hidden_flip` `0.311`, `hidden_real` `0.533`), whereas anchored drug-label conditions parsed `0.800–1.000` (`name_conflict` acc fell `0.24 → 0.04` on parsed items). On `qwen3.8-27b` (`90.3%–100%` parsed across core drug conditions), enabling reasoning produces zero gain in `ES`/`DS` while substantially increasing post-hoc gene rationalization (`RR: +0.48 → +0.71` on `lincs_drug`, `+0.56 → +0.90` on `thp1_drug`).

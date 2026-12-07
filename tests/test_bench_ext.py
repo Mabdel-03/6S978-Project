@@ -13,6 +13,11 @@ from dnaharness.bench_ext.grounding_audit import (
     extract_prompt_genes,
     extract_signed_claims,
 )
+from dnaharness.bench_ext.kd_enrichment import (
+    load_clean_go_terms,
+    rank_go_enrichments,
+    transform_prompt_with_go,
+)
 from dnaharness.bench_ext.probes import (
     _add_conflict_line,
     build_conflict_probe,
@@ -26,6 +31,12 @@ from dnaharness.bench_ext.verifier_arm import (
     audit_draft_answer,
     audit_retrieval_claims,
     inject_audit_block,
+)
+from dnaharness.bench_ext.verifier_mitig import (
+    apply_claim_framing,
+    audit_case_draft,
+    inject_case_audit_block,
+    split_case_prompt,
 )
 
 
@@ -233,3 +244,67 @@ def test_cohen_kappa_and_compare_judges(tmp_path: Path):
     res = compare_judges(pa, pb, tmp_path / "agree.txt")
     assert res.loc[res.criterion == "mech_consistent", "raw_agree"].iloc[0] == 1.0
     assert res.loc[res.criterion == "flags_conflict", "raw_agree"].iloc[0] == 0.5
+
+
+def test_verifier_mitig_case_isolation_and_claim_framing():
+    p_drug = "Header.\nCompound: Trametinib.\nTop up-regulated genes: A, B\nTop down-regulated genes: C\n"
+    framed_d = apply_claim_framing(p_drug)
+    assert "The sample sheet lists this compound as Trametinib (unverified)." in framed_d
+    p_kd = "Header.\nKnocked-down gene: TAF3.\nTop up-regulated genes: A\n"
+    assert "The sample sheet lists this knocked-down gene as TAF3 (unverified)." in apply_claim_framing(p_kd)
+
+    demo_prefix = (
+        "=== Example 1 ===\nTop up-regulated genes: DUSP6\nTop down-regulated genes: HSPA5\n\n"
+        "=== Your case ===\n"
+    )
+    target = _sample_prompt(with_retr=True)
+    combined = demo_prefix + target
+    pref, tgt = split_case_prompt(combined)
+    assert pref == demo_prefix and tgt == target
+    aug, retr_au = inject_case_audit_block(combined)
+    assert aug.startswith(demo_prefix)
+    assert retr_au["refs"][0]["consistent"] is True
+
+    # Draft claiming DUSP6 is UP contradicts target case (where DUSP6 is DOWN), even though demo had DUSP6 UP!
+    item = {
+        "prompt": combined,
+        "classes": ["MEK inhibitor", "PI3K inhibitor", "HDAC inhibitor"],
+        "pert": "drug_a",
+        "other": "drug_b",
+    }
+    vocab = {"HSPA5", "DDIT4", "CDKN1A", "DUSP6", "CDK1", "HERPUD1"}
+    bad = "CLASS: A\nCOMPOUND: unknown\nMECHANISM: Upregulation of DUSP6."
+    issues = audit_case_draft(item, bad, vocab, {"has_retrieval": False, "refs": []})
+    assert any("Direction contradiction" in x and "DUSP6" in x for x in issues)
+
+
+def test_kd_enrichment_leak_filter_and_transform(tmp_path: Path):
+    gmt = tmp_path / "go.gmt"
+    genes_a = [f"G{i}" for i in range(15)]
+    genes_b = [f"X{i}" for i in range(15)]
+    gmt.write_text(
+        "Oxidative Phosphorylation (GO:0006119)\tna\t" + "\t".join(genes_a) + "\n"
+        + "Mitochondrial Translation (GO:0032543)\tna\t" + "\t".join(genes_a) + "\n"
+        + "Ribosome Biogenesis (GO:0042254)\tna\t" + "\t".join(genes_a) + "\n"
+        + "Cytoplasmic Translation (GO:0002181)\tna\t" + "\t".join(genes_a) + "\n"
+        + "Oxygen Transport (GO:0015671)\tna\t" + "\t".join(genes_b) + "\n",
+        encoding="utf-8",
+    )
+    go_terms, uni = load_clean_go_terms(gmt)
+    assert "Cytoplasmic Translation" in go_terms
+    assert "Oxygen Transport" in go_terms
+    assert not any("Oxidative" in k or "Mitochondrial" in k or "Ribosome" in k for k in go_terms)
+    assert len(uni) == 30
+
+    hits = rank_go_enrichments({"G0", "G1", "G2", "G3"}, go_terms, len(uni), top_k=3)
+    assert hits and hits[0]["term"] == "Cytoplasmic Translation"
+    assert hits[0]["p_value"] < 0.05
+
+    prompt = (
+        "Head\nTop up-regulated genes: G0, G1, G2, G3\nTop down-regulated genes: X0, X1, X2\n\nWhich complex?"
+    )
+    out, up_h, dn_h = transform_prompt_with_go(prompt, go_terms, len(uni), top_k=3)
+    assert "Top up-regulated biological processes" in out
+    assert "Cytoplasmic Translation" in out and "Oxygen Transport" in out
+    assert "Top up-regulated genes:" not in out
+    assert up_h[0]["term"] == "Cytoplasmic Translation" and dn_h[0]["term"] == "Oxygen Transport"

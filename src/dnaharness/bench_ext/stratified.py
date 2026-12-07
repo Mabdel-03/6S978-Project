@@ -255,6 +255,8 @@ async def _run_api_async(a) -> None:
                 try:
                     r = await client.chat.completions.create(
                         model=a.model, messages=[{"role": "user", "content": it["prompt"]}], **kw)
+                    if not getattr(r, "choices", None):
+                        raise RuntimeError("API returned empty choices")
                     break
                 except Exception as e:  # noqa: BLE001
                     code = getattr(e, "status_code", None)
@@ -279,7 +281,8 @@ async def _run_api_async(a) -> None:
             pt, ct = (u.prompt_tokens or 0, u.completion_tokens or 0) if u else (0, 0)
             cost = pt / 1e6 * p_in + ct / 1e6 * p_out
             rec = {
-                "id": it["id"], "model": a.model, "sample": s, "think": bool(reasoning or a.reasoning_effort),
+                "id": it["id"], "model": a.model, "sample": s,
+                "think": bool(reasoning or (a.reasoning_effort and a.reasoning_effort.lower() != "none")),
                 "text": (f"<think>\n{reasoning}\n</think>\n\n" if reasoning else "") + content,
                 "finish": ch.finish_reason, "prompt_tokens": pt, "completion_tokens": ct,
                 "has_reasoning_text": bool(reasoning), "cost_usd": cost,
