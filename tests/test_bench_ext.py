@@ -13,6 +13,13 @@ from dnaharness.bench_ext.grounding_audit import (
     extract_prompt_genes,
     extract_signed_claims,
 )
+from dnaharness.bench_ext.controls import (
+    REPHRASE_NEW,
+    REPHRASE_OLD,
+    build_rephrase_control,
+    run_python_portable,
+    shuffle_item_options,
+)
 from dnaharness.bench_ext.kd_enrichment import (
     load_clean_go_terms,
     rank_go_enrichments,
@@ -308,3 +315,31 @@ def test_kd_enrichment_leak_filter_and_transform(tmp_path: Path):
     assert "Cytoplasmic Translation" in out and "Oxygen Transport" in out
     assert "Top up-regulated genes:" not in out
     assert up_h[0]["term"] == "Cytoplasmic Translation" and dn_h[0]["term"] == "Oxygen Transport"
+
+
+def test_controls_rephrase_shuffle_and_portable_python(tmp_path: Path):
+    base = {
+        "id": "lincs_drug:d1:name_conflict",
+        "source": "lincs_drug",
+        "condition": "name_conflict",
+        "classes": ["ClassA", "ClassB", "ClassC"],
+        "gold": "A",
+        "other_letter": "B",
+        "knn_letter": "A",
+        "prompt": (
+            f"Head\nCompound: x.\nTop up-regulated genes: G1\nTop down-regulated genes: G2\n\n"
+            f"{REPHRASE_OLD}\nA. ClassA\nB. ClassB\nC. ClassC\n"
+        ),
+    }
+    p_in = tmp_path / "in.jsonl"
+    p_in.write_text(json.dumps(base) + "\n", encoding="utf-8")
+    out_r = build_rephrase_control(p_in, tmp_path / "rep")
+    assert REPHRASE_NEW in out_r[0]["prompt"] and REPHRASE_OLD not in out_r[0]["prompt"]
+
+    shuf = shuffle_item_options(base)
+    assert shuf["classes"][ord(shuf["gold"]) - 65] == "ClassA"
+    assert shuf["classes"][ord(shuf["other_letter"]) - 65] == "ClassB"
+    assert f"{shuf['gold']}. ClassA" in shuf["prompt"]
+
+    out_py, status, _ = run_python_portable("print(len(up), options['A'])", {"up": ["G1", "G2"], "down": [], "options": {"A": "ClassA"}, "library": []})
+    assert status == "ok" and "2 ClassA" in out_py
