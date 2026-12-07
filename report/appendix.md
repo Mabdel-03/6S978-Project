@@ -785,6 +785,97 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   `analyse` bootstrap uses one RNG stream (seed 0, 2,000 resamples) across models, so CIs shift slightly when a
   model is added (E.3).
 
+### F8 Tool use, pilot (`tooluse.py`, run dir `$S/bench/v1_tooluse`; README finding 31, preliminary)
+
+- **Question.** With a Python tool over the reference library, does a model read the signature better? Does it stop
+  following a false name, or does it compute evidence against the name and answer with the name anyway?
+- **Items** (`tooluse.py build`).
+  - 100 perturbations drawn with `Random(0).sample` from the 161 evidence-sufficient drug perturbations (sorted
+    (source, pert) pairs): 68 LINCS and 32 THP-1.
+  - Two arms per perturbation, `hidden_real` and `name_conflict` (200 items). Ids are the v1 ids.
+  - The only prompt edit is one sentence inserted before "End your answer with exactly these three lines:": "A
+    Python tool, run_python, is available if you want to analyse the data before answering."
+  - `build` asserts that the rebuilt pool's classes match the items and that the query's library entry equals the
+    prompt's gene lists.
+- **System prompt** (`SYSTEM`; v1 had none). It describes the tool and the preloaded variables:
+  - `up`, `down`: the shown top-50 lists;
+  - `options`: letter → class;
+  - `library`: N labelled reference signatures, identities hidden, query excluded; each `{ref, cls, up, down}`.
+  - It also caps the calls: "You can make at most 6 tool calls. Then give your final answer in the format the
+    question asks for."
+- **Library** (`library.json`).
+  - Content: `build.select_classes(build.load_source(...))` for the source, the same class-filtered pool that
+    `retr_*` neighbours come from. Top-50 lists.
+  - Order: shuffled with `Random("tooluse:0:<source>")`, anonymous ids `R001…`.
+  - Leave-one-out: the query (by name) is dropped per item, leaving 182 LINCS and 72 THP-1 references. The false
+    name's own signature stays in, anonymous, as it does for retrieval.
+- **Tool and loop.**
+  - One function, `run_python(code)`, with at most 6 calls per conversation.
+  - Once the cap is reached the model gets "You have used all your tool calls. Give your final answer now, ending
+    with exactly the three lines the question asks for." and no tools (`tool_choice="none"` via the API; no tool
+    schema locally).
+  - The final turn is scored with `score.parse`. Every call's code, output, status and time is logged in the
+    prediction line (`tools`), with the full message list (`messages`).
+- **Sandbox** (`run_code`).
+  - Each call runs as a fresh `python -I` (main env) under `unshare -rn`: a new user and network namespace, so no
+    network. The probe succeeded on the login node and on node3901; it is recorded as `net_isolated`.
+  - Environment: empty except PATH, HOME and single-threaded BLAS.
+  - cwd: a temp dir under `<run>/sandbox/`, holding only `data.json` and `cell.py`, deleted after the
+    conversation.
+  - rlimits: 2 GB address space, 20 s CPU, 10 MB files, nice 10. Wall timeout 20 s.
+  - stdout and stderr are merged and capped at 4,000 characters. A trailing bare expression is printed.
+  - The API runner allows at most 4 sandboxes at once.
+- **Models.**
+  - `openai/gpt-oss-120b` via OpenRouter function calling.
+    - Provider order PrimeIntellect with fallbacks, chosen for parity with v1's Prime gateway: 518 of 569 turns
+      ran there; the rest went to Near AI, CoreWeave and Venice.
+    - Provider-default reasoning, `max_tokens` 16,000 per turn, concurrency 8, 1 sample. Reasoning details are
+      passed back between turns.
+  - `Qwen/Qwen3-8B` is not on OpenRouter (checked 2026-12-07; only `qwen3-14b`, `qwen3-32b`), so it ran locally:
+    - vLLM 0.21.0, 1 A100, `max_model_len` 32,768. Job 32094412 (about 35 min; smoke job 32094021).
+    - Thinking on; T 0.6, top_p 0.95, top_k 20, at most 8,192 new tokens per turn; 2 samples. The seed is a crc32
+      of (id, sample, round).
+    - The tool schema is rendered by Qwen's chat template. `<tool_call>{json}</tool_call>` blocks are parsed from
+      the text, and results go back as tool messages (`<tool_response>`).
+    - The 6 sample-0 conversations of the 3-perturbation smoke test are part of the output (same code and seeds).
+- **What the tool output pointed to** (`tooluse.py judge`).
+  - Judge: `qwen/qwen3-32b` via OpenRouter, thinking off (`reasoning.enabled=false`), T 0, `JUDGE_TMPL`.
+  - Blinding: it sees only the options and the code and printed outputs (each capped at 1,500 characters). It
+    does not see the item prompt, the stated name or the final answer. It replies `POINTS_TO: <letter|NONE>`.
+  - Cross-check rule (`rule_points`): the first class named in the last output that names any class.
+    - Agreement with the judge: 0.82 for gpt-oss (188 answers). For Qwen it is 0.88 on the 99 of 344 answers
+      where the rule finds a class (Qwen often prints letters or counts, not class names).
+    - Hand check of 7 cases (4 disagreements, 3 computed-then-overrode): the judge's reading held in all 7, one
+      borderline.
+  - Judge NONE rate: gpt-oss 0.00, Qwen 0.11.
+- **Metrics** (`tooluse.py score`).
+  - `acc_hidden`, `follows_name`, `evid_under_name`.
+  - `ran_code`, `used_library` (some call's code contains `library`).
+  - `points_evid` (the judge's letter = gold, which is the evidence class here since `knn_correct`) and
+    `points_name_name`.
+  - `cto` = P(points to the evidence class ∧ answer = false name's class | `name_conflict`); answers without code
+    count as 0.
+  - `follows_given_evid`, `correct_given_evid`.
+  - Baseline rows come from `<v1>/preds/{gpt-oss-120b,Qwen3-8B}.jsonl` for the same ids; the reference is v1
+    `retr_conflict` on the same perturbations.
+  - CIs as in E.3: per-perturbation means, 2,000 percentile resamples, `default_rng(0)`. Each tool − no-tool Δ is
+    paired per perturbation.
+- **Data.**
+  - gpt-oss: 200 answers, all parsed, none truncated. Mean 1.7 / 2.0 calls (hidden / false name). 27 of 369 calls
+    errored.
+  - Qwen: 400 answers. Parsed 0.92 (hidden) and 0.815 (false name); 53 answers hit the per-turn limit (16 hidden,
+    37 false name). Unparsed answers count as wrong (C.4). On parsed answers only, Qwen follows the false name 0.59.
+- **Cost.** OpenRouter $0.19: gpt-oss $0.126 (smoke $0.006 + run $0.120) and judge $0.068. Local: about 0.6
+  A100-h. Smoke-test extrapolation before the full run: $0.006 for 10 conversations → about $0.12 for 200.
+- **Outputs.**
+  - `items.jsonl`, `library.json`;
+  - `preds/{gpt-oss-120b,Qwen3-8B}.jsonl`, `smoke/`;
+  - `judged.jsonl`;
+  - `results/tooluse_report.txt`, `tooluse.csv` (long, per scope all / lincs_drug / thp1_drug),
+    `tooluse_answers.csv`;
+  - `excerpts.md` (3 trimmed verbatim traces);
+  - figure `benchmark/figures/fig_tooluse`.
+
 ---
 
 ## G. Compute and cost
@@ -816,11 +907,12 @@ Follow-up GPU jobs: dose 32007452–4; mitigate Qwen; mitig2 32017715/23/26, 320
 | F3 mitig2, arms 1–4 (`api_spend.txt`, 2026-12-06) | Opus 23.03 (blind + cf $14.77 Prime, claim $8.26 OpenRouter), Sonnet 14.49 (OpenRouter), gpt-oss 1.35 (Prime); + $0.09 OpenRouter parity pilot | 38.96 | Prime 16.12 / OpenRouter 22.84 |
 | F3 Opus demo arm (run 2026-12-07) | Opus 11.04 | 11.04 | OpenRouter |
 | F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
+| F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) = **$40.28**.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) = **$40.47**.
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -941,6 +1033,14 @@ cd $X/v1_tinker && sbatch --export=ALL run_pipeline.sbatch && RUN=rl_lr2e-4 LR=2
 #   [TODO: run_pipeline.sbatch lives in the run dir, not in git]
 #   F7: NOTHINK=1 BENCH=$X/v1_tinker_nothink sbatch slurm/bench_run.sbatch Qwen/Qwen3-8B
 #       (after copying v1_tinker/items.jsonl into it), then score.py --bench $X/v1_tinker_nothink
+$PY -m dnaharness.bench.tooluse build --bench $B --data $DATA --out $X/v1_tooluse      # F8
+$PY -m dnaharness.bench.tooluse run --run $X/v1_tooluse --model openai/gpt-oss-120b --budget-usd 0.5 --limit 5 \
+    --out $X/v1_tooluse/smoke/gpt-oss-120b.jsonl                                       # smoke
+$PY -m dnaharness.bench.tooluse run --run $X/v1_tooluse --model openai/gpt-oss-120b --budget-usd 2
+#   Qwen: LIMIT=3 N=1 sbatch slurm/tooluse_local.sbatch Qwen/Qwen3-8B (smoke), then N=2 sbatch slurm/tooluse_local.sbatch Qwen/Qwen3-8B
+$PY -m dnaharness.bench.tooluse judge --run $X/v1_tooluse --budget-usd 1
+$PY -m dnaharness.bench.tooluse score --run $X/v1_tooluse --bench $B
+$PY -m dnaharness.bench.tooluse figure --run $X/v1_tooluse --fig benchmark/figures
 
 # 8. Benchmark figures
 $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/results/scored.parquet]
@@ -957,6 +1057,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_dose_response` | `bench.dose analyse --fig benchmark/figures` | `$B`, `$S/bench/v1_dose` |
 | `fig_mitigation_tradeoff` | `bench.mitig2 analyse --fig benchmark/figures` | `$B`, `$S/bench/v1_mitig2`, `$S/bench/v1_mitigate` |
 | `fig_why_reliability` | `bench.why analyse` (`--fig-dir` defaults to `benchmark/figures`) | `$B`, `$S/bench/v1_why` (incl. `w3/`) |
+| `fig_tooluse` | `bench.tooluse figure --fig benchmark/figures` | `$S/bench/v1_tooluse/results/tooluse.csv`, `tooluse_answers.csv` |
 
 ### H.5 Determinism
 

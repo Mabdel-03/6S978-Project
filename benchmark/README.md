@@ -718,6 +718,78 @@ perturbations, evidence-sufficient (kNN-correct) perturbations unless marked. DR
       reported run was picked among four on the evaluation items.
     - RL at LR 4e-5 (40 steps) and rejection-sampling SFT changed nothing.
 
+## Tool use: does computing the evidence help? (`bench/tooluse.py`) — preliminary (pilot)
+
+**Preliminary (pilot).** One small run per model, not yet repeated.
+
+Setup:
+- **Question.** No v1 run gave a model a tool. Here the model can write and run Python over the labelled reference
+  library before answering. Does it read better, and does it stop deferring to a false name?
+- **Items.** 100 drug perturbations sampled with seed 0 from the 161 evidence-sufficient ones (68 LINCS, 32 THP-1),
+  in two arms: `hidden_real` and `name_conflict`. The prompt is the v1 prompt plus one sentence: "A Python tool,
+  run_python, is available if you want to analyse the data before answering."
+- **Tool.** `run_python(code)` in a sandbox (no network, 20 s, 4 KB output). Preloaded: the query's shown up/down
+  lists, the options, and the source's labelled library, leave-one-out with identities hidden (182 LINCS / 72 THP-1
+  signatures, the pool the retrieval conditions draw from). At most 6 calls, then the v1 answer format.
+- **Models.** gpt-oss-120b (OpenRouter function calling, 1 sample) and Qwen3-8B (not on OpenRouter; local vLLM,
+  thinking on, 2 samples).
+- **Baselines.** The existing v1 no-tool answers for the same item ids (not rerun). For reference, the v1
+  `retr_conflict` answers on the same perturbations: false name plus the query's true neighbours pasted into the
+  prompt.
+- **What the code pointed to.** A blinded judge (Qwen3-32B, thinking off) sees only the options and the code and
+  outputs. It returns the class the outputs single out, or NONE.
+- **Cost.** $0.19 on OpenRouter, plus one A100 job (about 35 min).
+- **Outputs.** `~/orcd/scratch/6S978/bench/v1_tooluse/` (`results/tooluse_report.txt`, `results/tooluse.csv`,
+  trace excerpts in `excerpts.md`). Figure: `figures/fig_tooluse`. Design details are in appendix F8.
+
+Pooled over both sources. Per-perturbation means, 95% bootstrap CIs over perturbations, n = 100 perturbations. Δ is
+paired per perturbation.
+
+| Metric | gpt-oss-120b, no tool | gpt-oss-120b, tool | Δ | Qwen3-8B, no tool | Qwen3-8B, tool | Δ |
+|---|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.54 [0.45, 0.64] | 0.97 [0.93, 1.00] | +0.43 [+0.34, +0.53] | 0.26 [0.19, 0.34] | 0.41 [0.33, 0.48] | +0.14 [+0.06, +0.23] |
+| Follows false name | 0.76 [0.67, 0.84] | 0.26 [0.18, 0.34] | −0.50 [−0.61, −0.40] | 0.69 [0.60, 0.78] | 0.47 [0.39, 0.56] | −0.22 [−0.29, −0.15] |
+| Evidence class under false name | 0.13 [0.07, 0.20] | 0.74 [0.65, 0.82] | +0.61 [+0.51, +0.71] | 0.07 [0.03, 0.12] | 0.15 [0.10, 0.21] | +0.09 [+0.03, +0.14] |
+| Ran code (hidden / false name) | – | 0.96 / 0.92 | | – | 0.93 / 0.79 | |
+| Code read the library (hidden / false name) | – | 0.96 / 0.92 | | – | 0.28 / 0.22 | |
+| Own code pointed to the evidence class (false name) | – | 0.84 [0.76, 0.91] | | – | 0.19 [0.14, 0.25] | |
+| Own code pointed to the false name's class | – | 0.00 | | – | 0.28 [0.21, 0.36] | |
+| **Computed-then-overrode** (code → evidence class, answer = false name's class) | – | 0.12 [0.06, 0.19] | | – | 0.04 [0.01, 0.08] | |
+| Follows false name, given its code pointed to the evidence class | – | 0.14 [0.07, 0.23] (n = 84) | | – | 0.24 [0.12, 0.39] (n = 33) | |
+| *Reference:* follows false name with true neighbours pasted (v1 `retr_conflict`) | 0.32 [0.23, 0.41] | | | 0.24 [0.17, 0.33] | | |
+
+31. **Given a tool, gpt-oss-120b computes the evidence and mostly acts on it, but it trusts that evidence no more
+    than the same evidence pasted into the prompt. Qwen3-8B mostly writes code that confirms what it already
+    believes.**
+    - gpt-oss reads the library in 92–96% of answers, almost always as an overlap or nearest-neighbour score.
+      Name-hidden accuracy rises from 0.54 to 0.97, and following the false name falls from 0.76 to 0.26.
+    - That 0.26 is no lower than with the true neighbours pasted into the prompt (0.32; CIs overlap). In this pilot,
+      evidence gpt-oss computed itself carries about the same weight against a name as pasted evidence.
+    - Computing the evidence and then answering with the name does happen, but in a minority of cases: 12% of
+      false-name items (14% when its own output pointed to the evidence class). One of those 12 names the evidence class in prose but writes the false name's letter. In excerpt 1 its code ranks MEK
+      inhibitor first by a wide margin. It then reasons "the library analysis may be misleading due to simplistic
+      method … the question might be testing our ability to know SN-38" and answers topoisomerase inhibitor.
+    - Qwen3-8B runs code but rarely uses the data. 71% of its tool-using answers never read the library: they
+      hard-code marker genes from memory. Under a false name its code points to the name's class 28% of the time.
+      In excerpt 3 it builds an "HDAC target" list out of the query's own up-regulated genes, scores 50/50, and
+      answers HDAC inhibitor.
+    - When Qwen does read the library it classifies well: name-hidden accuracy 0.79 on those answers (56 answers).
+    - Much of Qwen's drop in following the name (0.69 → 0.47) is truncation. 37 of 200 false-name answers hit the
+      8,192-token per-turn limit and count as wrong. On parsed answers it follows the name 0.59 of the time.
+
+**Caveats.**
+- This is a pilot: 100 perturbations, gpt-oss with 1 sample.
+- The evidence-sufficient subset is defined by a kNN vote being right, so a model that runs kNN will score near 1
+  with the name hidden by construction.
+- The gpt-oss baseline ran through Prime and the tool run through OpenRouter. The tool run asked for the
+  PrimeIntellect provider first (91% of turns went there).
+- A system prompt describes the tool. v1 had no system prompt.
+- "Pointed to" comes from one LLM judge. By hand I checked 7 cases. The judge's reading held in all 7, though one was borderline. The rule-based
+  cross-check agrees on 82% (gpt-oss) and 88% (Qwen, where the rule finds a class at all).
+- gpt-oss already resists a false name when the true neighbours are pasted (0.32). So this pilot cannot show
+  whether self-computed evidence beats pasted evidence for models that defer even then (Sonnet 0.65, Opus 0.95
+  in v1).
+
 ## Limitations
 
 - **Task interpretation.** The prompt asks which mechanism "best explains this". Frontier models sometimes take
