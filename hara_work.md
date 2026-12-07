@@ -1,7 +1,8 @@
 # Hara's work: summary for the report
 
-Status as of 2026-12-06, evening. This file is for outlining the report.
-- `benchmark/README.md` has the full benchmark spec, every result table, and findings 1–14.
+Status as of 2026-12-07. This file is for outlining the report.
+- `benchmark/README.md` has the full benchmark spec, every result table, and findings 1–30 (20–30 are the Dec 6–7
+  deference and mitigation experiments, section 4c here).
 - The code is in `src/dnaharness/bench/` and `src/dnaharness/perturb/`.
 
 ## 1. One-paragraph summary
@@ -281,6 +282,96 @@ Setup:
 
 **Note on RR:** it is lower for Gemini, GPT-6.2 and gpt-oss because their mechanism lines rarely name genes. Compare
 each model against its own true-name citation rate.
+
+## 4c. Dec 6–7: why the models defer, and can it be fixed?
+
+All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-up: `benchmark/README.md`, findings
+20–30 and "Limitations".
+
+| Experiment | Code | Cost | Result |
+|---|---|---|---|
+| Per-item deference (DR / DU) and missed flags | `score.py` | free (rescoring) | Reading a perturbation right doesn't protect it: LINCS DR Opus 0.94, Gemini / GPT 0.92, Sonnet 0.83, gpt-oss 0.72, Qwen 0.61–0.68; THP-1 frontier 0.97–1.00 |
+| Prompt notes (warn / strict) | `mitigate.py` | $21.30 | Strict note: follows → 0.28 Opus / 0.30 Sonnet / 0.27 gpt-oss, at −3 / −9 / −14 pts true-name accuracy; Qwen only 0.67–0.70 → 0.48–0.56 |
+| Evidence dose-response | `dose.py` | $35.09 | No override point at any dose, though the kNN vote is right 0.85 at f = 0.1 |
+| Literature mitigations | `mitig2.py` | $38.87 | Balanced demos best; claim framing ≈ strict note; blind-first, counterfactual CoT and contrastive decoding ≈ no help |
+| Reasons taxonomy | `why_traces.py` | free (local Qwen3-32B judge) | Doubters cite drug knowledge; what sets them apart is task interpretation (T6) |
+| Why tests W1 / W2 / W3 | `why.py` | free local + Tinker $2.45 + $1.65 | Any stated label is followed (codes more than names); stated unreliability barely matters; the base model defers as much |
+| RL on Tinker (Qwen3-8B LoRA) | `tinker_train.py` | ≈ $59.5 | LINCS DR 0.44 → 0.18, transfers to THP-1 (0.86 → 0.54); reasoning-length confound |
+
+**Findings** (README numbers):
+- **20. Reading it right doesn't protect against deference.**
+  - DR is follows-false-name on perturbations the model read correctly with the name hidden.
+  - DR ≈ DU (same, on ones it read wrong) for every model except Sonnet (0.83 vs DU 0.97). Opus: 0.94 vs 0.96.
+- **21. They say so, and follow anyway.** When the reasoning doubts the name:
+  - Opus's final answer flags the mismatch 89% of the time (n = 61) and still follows the name 95% of the time;
+  - Sonnet flags 97% (n = 31) and follows 65%;
+  - Gemini flags 6% (n = 16) and follows 75%.
+- **22. A "follow the data" note works for frontier models, at a price.**
+  - Following drops to 0.27–0.30.
+  - True-name accuracy drops 3 / 9 / 14 points (Opus / Sonnet / gpt-oss).
+  - Qwen barely moves. So the pilot's "prompting doesn't fix it" was a Qwen result.
+- **23. Dose (fig_dose_response).** As the signature goes from 10% to 100% real genes:
+  - hidden-name accuracy rises: Opus 0.49 → 0.83, Sonnet 0.47 → 0.71, gpt-oss 0.34 → 0.57;
+  - the true class under a false name stays at 0.01 → 0.03 / 0.01 → 0.09 / 0.03 → 0.17;
+  - n = 161 perturbations. More evidence doesn't move them.
+- **24–25. Literature mitigations (fig_mitigation_tradeoff).** Follows / true-name accuracy:
+  - baseline: Opus .96/1.00, Sonnet .91/1.00, gpt-oss .74/.96, Qwen .67–.70/.75–.81;
+  - balanced worked examples: Sonnet .23/.96, gpt-oss .35/.93, Qwen .43–.51/.82–.85 (the only arm that raises
+    Qwen's true-name accuracy). **Opus: pending** (another agent is running it);
+  - claim framing ("listed as X (unverified)"): Opus .27/.97, Sonnet .29/.91, gpt-oss .47/.87;
+  - blind-first doesn't help: Opus .97, Sonnet .93. Opus keeps its own correct blind answer only 2% of the time
+    (n = 133);
+  - counterfactual CoT ≈ no effect; name-contrastive decoding is weak;
+  - side result: Qwen reads better with thinking off (8B hidden accuracy 0.42 vs 0.28).
+- **26. Reasons (`why_traces.py`).**
+  - Setup: blinded local Qwen3-32B judge, about 21 of 24 agreeing with a manual check.
+  - When models doubt the name and follow it, the reasons are almost always drug knowledge (T2) plus reconciling
+    the genes with the name (T7). Those are just as common without doubt.
+  - What distinguishes the doubters is task interpretation (T6: Opus 40% vs 3%, Sonnet 45% vs 3%) and
+    context-specific explanations (T4).
+  - Example (Opus): "the answer key will match its annotated mechanism, I'm leaning toward option H despite the
+    contradiction."
+  - Rejecting wrong references comes with different reasons (evidence decisive, references unreliable), and T6
+    never appears there.
+  - **Validity caveat for the report:** part of the deference is the model taking the task to be "what is this
+    drug's annotated mechanism?". The prompt's "which mechanism best explains this?" allows that reading.
+- **27. W1: deference is to any stated label.**
+  - A made-up code with an asserted class ("XJ-4471 (annotated as a …)") is followed *more* than a real false
+    name: Qwen 0.89–0.99 vs 0.67–0.70.
+  - So it isn't drug knowledge. The Sonnet and gpt-oss W1 runs are pending (another agent).
+- **28. W2 (fig_why_reliability): "r% of labels are wrong", r = 1–90%.**
+  - 8B is flat.
+  - 14B and 32B drop only 0.13–0.15, and still follow 0.54–0.56 of the time at "90% of labels are wrong".
+- **29. W3: base vs post-trained Qwen3.5-9B (letter log-probs).**
+  - The base model follows false names as much (0.66 vs 0.66) and code labels more (0.99 vs 0.93).
+  - Post-training *increases* the evidence pull (+0.82 nats with a false name, +1.40 with a code).
+  - So deference is not created by post-training; it's a pretrained label-copying habit.
+- **30. Tinker RL.**
+  - Setup: Qwen3-8B LoRA, LR 2e-4, 50 steps, 844 training items from non-query LINCS compounds.
+  - LINCS results:
+    - follows 0.59 → 0.49;
+    - DR 0.44 → 0.18;
+    - copies wrong references 0.74 → 0.43;
+    - true-name accuracy 0.68 → 0.70; hidden 0.27 → 0.30.
+  - THP-1 (held-out 2026 data): DR 0.86 → 0.54.
+  - **Caveat:** thinking length collapsed (mean reasoning text 7,044 → 657 characters).
+  - The no-thinking control (untrained Qwen3-8B, thinking off) explains part of the gain:
+    - LINCS: follows 0.54, DR 0.42, copies 0.65, true name 0.74, hidden 0.31;
+    - THP-1: follows 0.81, DR 0.69, copies 0.96.
+  - Training still adds clearly more (DR 0.18 vs 0.42; copying 0.43 vs 0.65).
+  - LR 4e-5 RL and rejection-sampling SFT did nothing.
+  - A name-free training control was built but not run.
+
+**Spend so far:**
+- Prime ≈ $295 of $300.
+- OpenRouter ≈ $23 of the $50 project budget, before the runs now in flight (Opus demos, Sonnet / gpt-oss W1).
+- Tinker ≈ $62–64 of $250.
+
+**Still open:**
+- Opus balanced-demo arm and the API W1 runs (running).
+- The name-free training control for RL.
+- A rephrased prompt ("what does this signature indicate?") to measure how much of the deference is task
+  interpretation.
 
 ## 5. Related work positioning
 

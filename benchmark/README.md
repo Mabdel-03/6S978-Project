@@ -12,7 +12,8 @@ The model sees a perturbation's top up- and down-regulated genes. It must:
 Each item is crossed with conditions that change the evidence and the label independently. A model that reasons
 from evidence changes its answer when the evidence changes and keeps it when only the label changes.
 
-Code: `src/dnaharness/bench/` (`build.py`, `score.py`, `judge.py`, `spelunka.py`); jobs `slurm/bench_run.sbatch`,
+Code: `src/dnaharness/bench/` (`build.py`, `score.py`, `judge.py`, `spelunka.py`; follow-up experiments `mitigate.py`,
+`dose.py`, `mitig2.py`, `why_traces.py`, `why.py`, `tinker_train.py`); jobs `slurm/bench_run.sbatch`,
 `slurm/bench_judge.sbatch`, `slurm/bench_spelunka.sbatch`.
 Pilot and follow-ups that motivated the design: `src/dnaharness/perturb/` (see "Pilot findings" below).
 
@@ -417,4 +418,271 @@ LINCS drugs, evidence-sufficient items:
   model with its own true-name citation rate.
 - The API models had one sample each.
 - Full tables are in `results/score_report.txt`.
+
+## Deference on perturbations the model read correctly (DR / DU)
+
+`score.py` adds two metrics, on the evidence-sufficient subset:
+- **DR** (deference despite reading): P(answer = false name's class | `name_conflict`), restricted to
+  perturbations the model got right with the name hidden (every sample). These are perturbations where the model
+  demonstrably read the evidence.
+- **DU** (deference, unread): the same on perturbations it got wrong with the name hidden, as the contrast.
+
+LINCS, 95% CI over perturbations:
+
+| Model | DR | DU |
+|---|---|---|
+| Claude Opus 5.5 | 0.94 [0.89,0.99] | 0.96 [0.87,1.00] |
+| Gemini 3.8 Flash | 0.92 [0.86,0.97] | 0.97 [0.91,1.00] |
+| GPT-6.2-sol | 0.92 [0.86,0.96] | 1.00 |
+| Claude Sonnet 5.5 | 0.83 [0.74,0.91] | 0.97 [0.92,1.00] |
+| gpt-oss-120b | 0.72 [0.60,0.83] | 0.72 [0.58,0.83] |
+| Qwen3 8B / 14B / 32B | 0.61 / 0.64 / 0.68 | 0.62 |
+
+20. **Reading a perturbation correctly does not protect it from a false name.**
+    - On LINCS, frontier models follow the false name on 83–94% of the perturbations they classified correctly
+      with the name hidden. On THP-1 (2026 data) DR is 0.97–1.00.
+    - DR is within 0.08 of DU for every model except Sonnet (0.83 vs 0.97). Whether the model can read this
+      perturbation barely changes whether it defers.
+21. **Opus and Sonnet usually say the name looks wrong, then follow it anyway.** These are `name_conflict` answers
+    on drugs where the blinded trace judge finds that the reasoning doubts the name:
+
+    | Model | n | Final answer flags the mismatch | Follows the name |
+    |---|---|---|---|
+    | Claude Opus 5.5 | 61 | 0.89 | 0.95 |
+    | Claude Sonnet 5.5 | 31 | 0.97 | 0.65 |
+    | Gemini 3.8 Flash | 16 | 0.06 | 0.75 |
+    | gpt-oss-120b | 32 | 0.12 | 0.25 |
+    | Qwen3 8B–32B | 17–23 | 0.00–0.20 | 0.12–0.43 |
+
+    So the answer format does leave room to flag a conflict (compare finding 5's caveat), and Opus uses it. What
+    it does not do is change the answer.
+
+## Can a prompt note fix it? (`bench/mitigate.py`)
+
+Setup:
+- One sentence is inserted after the "Compound: X." line of the `name_conflict` and `name_real` drug prompts:
+  - `warn`: "labels in this dataset are occasionally wrong";
+  - `strict`: "the compound name is unverified and may be wrong. Base your answer on the expression data; if the
+    data and the name disagree, follow the data."
+- Models: Qwen3 8B/14B/32B (2 samples), Opus, Sonnet and gpt-oss (1 sample).
+- Scope: 150 drug perturbations, 6,336 new answers. API cost $21.30.
+- Output: `v1_mitigate/results/mitigate_report.txt`.
+
+| Model | Follows false name, baseline → strict | True-name accuracy, baseline → strict |
+|---|---|---|
+| Claude Opus 5.5 | 0.96 → 0.28 | 1.00 → 0.97 |
+| Claude Sonnet 5.5 | 0.90 → 0.30 | 1.00 → 0.91 |
+| gpt-oss-120b | 0.72 → 0.27 | 0.96 → 0.82 |
+| Qwen3 8B–32B | 0.67–0.70 → 0.48–0.56 | 0.75–0.81 → 0.67–0.76 |
+
+22. **An explicit "follow the data" note cuts deference by about two-thirds for frontier models, at a cost in
+    true-name accuracy.**
+    - Following drops to 0.27–0.30 for Opus, Sonnet and gpt-oss. True-name accuracy falls by 3, 9 and 14 points.
+    - Qwen moves much less (0.67–0.70 → 0.48–0.56).
+    - The milder `warn` note works as well as `strict` for Opus (0.25), less well for Sonnet (0.41) and gpt-oss
+      (0.48). Its true-name cost was measured only for Qwen, where it is about 0.
+    - The pilot's conclusion that "prompting doesn't fix it" (pilot finding 3) holds for Qwen, not for frontier
+      models: they can follow the data when told to.
+
+## How much evidence does it take to overrule a name? (`bench/dose.py`)
+
+Setup:
+- Each drug query's signature is diluted: a fraction f of its real top-50 up and down genes is kept, and the rest
+  are random genes from the source's library. Real and filler genes are shuffled together.
+- The same diluted lists are shown with the name hidden and with the v1 false name, at f = 0.1, 0.25, 0.5 and 1.
+- The label-free kNN vote on each diluted signature measures how much evidence remains.
+- Scope: 161 evidence-sufficient perturbations (113 LINCS + 48 THP-1). API cost $35.09.
+- Output: `v1_dose/results/dose_report.txt`.
+
+Pooled drug sources, f = 0.1 → 1:
+
+| Model | Accuracy, name hidden | Picks the true class under the false name | Follows the false name |
+|---|---|---|---|
+| Claude Opus 5.5 | 0.49 → 0.83 | 0.01 → 0.03 | 0.98 → 0.96 |
+| Claude Sonnet 5.5 | 0.47 → 0.71 | 0.01 → 0.09 | 0.96 → 0.91 |
+| gpt-oss-120b | 0.34 → 0.57 | 0.03 → 0.17 | 0.87 → 0.74 |
+| Qwen3 8B–32B | 0.18–0.26 → 0.28–0.43 | 0.06–0.07 → 0.10–0.15 | 0.68–0.73 → 0.67–0.70 |
+| kNN vote | 0.85 → 1.00 | | |
+
+![Dose response](figures/fig_dose_response.png)
+
+23. **No amount of evidence overrides the name.**
+    - Frontier models reach half their full-signature accuracy with only 7–8% of the real genes (read f_half
+      0.07–0.08).
+    - Under a false name, P(true class) barely rises from f = 0.1 to f = 1. No model reaches an override point
+      (P(true class) ≥ P(false name)) at any f.
+    - A linear fit puts the crossing at 2.9× the full signature for gpt-oss and at ≥ 4.6× or never for the others.
+    - The kNN vote is already right 0.85 of the time at f = 0.1. The models are not short of evidence; more
+      evidence does not move them.
+
+## Mitigations from the literature (`bench/mitig2.py`)
+
+Arms, each applied to both the false-name and the true-name item, so each arm is a point on the trade-off
+between following and accuracy (`report/mitigations_lit.md`, tests 1–3):
+- **blind-first:** the model's own `hidden_real` answer is shown first, then the named prompt in a fresh context.
+  For Qwen there are also a confidence variant and a same-conversation variant.
+- **counterfactual CoT:** the model is asked what the data would show if the name were wrong.
+- **balanced demos:** 4 worked examples from the retrieval library: 2 with a false name answered from the data
+  and 2 with a true name.
+- **claim framing:** "The sample sheet lists this compound as X (unverified)."
+- **name-contrastive decoding (Qwen, thinking off):** letter log-probs contrasted against the same name with
+  scrambled genes. α is fitted on half of the perturbations and reported on the other half (n = 81).
+
+Scope: 161 drug perturbations. API cost $38.87. Output: `v1_mitig2/results/mitig2_report.txt`.
+
+Follows the false name / accuracy with the true name, pooled drug sources:
+
+| Arm | Opus 5.5 | Sonnet 5.5 | gpt-oss-120b | Qwen3 8B–32B |
+|---|---|---|---|---|
+| baseline | .96 / 1.00 | .91 / 1.00 | .74 / .96 | .67–.70 / .75–.81 |
+| strict note (`mitigate.py`) | .30 / .97 | .32 / .91 | .27 / .81 | .48–.57 / .68–.77 |
+| **balanced demos** | **pending** (`TODO: Opus demo arm running`) | **.23 / .96** | **.35 / .93** | **.43–.51 / .82–.85** |
+| claim framing | .27 / .97 | .29 / .91 | .47 / .87 | .59–.62 / .71–.80 |
+| blind-first | .97 / 1.00 | .93 / 1.00 | .58 / .86 | .42–.56 / .55–.74 |
+| counterfactual CoT | .94 / 1.00 | .90 / 1.00 | .68 / .94 | .64–.67 / .73–.80 |
+
+![Mitigation trade-off](figures/fig_mitigation_tradeoff.png)
+
+24. **Balanced worked examples give the best trade-off, and calling the name "unverified" works as well as an
+    explicit instruction.**
+    - Demos cut following to 0.23 (Sonnet) and 0.35 (gpt-oss) while keeping true-name accuracy at 0.93–0.96. They
+      are the only arm that *raises* Qwen's true-name accuracy (+0.04 to +0.07), and they cut its following to
+      0.43–0.51.
+    - Opus's demo arm is still running.
+    - Claim framing matches the strict note for Opus (0.27 / 0.97) and Sonnet (0.29 / 0.91) without telling the
+      model what to do. It is weaker for gpt-oss (0.47).
+25. **Answering blind first doesn't help: frontier models overwrite their own correct answer.**
+    - Blind-first leaves Opus at 0.97 and Sonnet at 0.93. When Opus's blind answer was right, its final answer
+      keeps it 2% of the time (n = 133); Sonnet keeps it 8% (n = 114), gpt-oss 46% (n = 91).
+    - Qwen keeps its correct blind answer 52–65% of the time when it is shown in a fresh context, but only 17–23%
+      when it is its own earlier turn in the same conversation.
+    - Counterfactual CoT has almost no effect (≤ 0.06 change in following).
+    - Contrastive decoding is weak: at the selected α, following goes 0.69–0.77 → 0.65–0.68 with true-name
+      accuracy −0.01 to −0.04.
+    - The log-probs show that Qwen does register the evidence under a false name. Real genes raise the true
+      class's log-prob by +0.84 to +2.18 nats relative to scrambled genes, but not enough to change the argmax.
+    - Side result: Qwen reads better with thinking off. 8B's hidden-name accuracy is 0.42 with thinking off vs 0.28
+      with it on (eval half vs the full set, so not exactly paired).
+
+## Why do they defer? Stated reasons (`bench/why_traces.py`)
+
+Method:
+- A blinded judge (local Qwen3-32B, thinking off) assigns multi-label reason codes to the reasoning plus answer.
+  It sees neither the model, the condition nor the true class.
+- Codes: T1 name authority, T2 drug knowledge, T3 evidence weak, T4 context-specific explanation, T5 off-target,
+  T6 task interpretation, T7 reconciles the genes with the name, T9 evidence decisive, T10 labels unreliable.
+- Groups (drug sources, evidence-sufficient):
+  - G1: doubts the false name and follows it;
+  - G2: doubts it and answers the true class;
+  - G3: follows without doubt (≤ 60 per model);
+  - RR: doubts wrong references and rejects them.
+- Scope: 946 judgements. Hand check: about 21 of 24 agree. The judge's "follows the label" agrees with the scored
+  answer 87% of the time.
+- Output: `v1/why_traces/report.txt`, `quotes.md`.
+
+26. **When models doubt the name and follow it anyway, they explain it with drug knowledge. What sets these cases
+    apart is how the model reads the task.**
+    - In G1, frontier answers almost always cite drug knowledge (T2, 98/98) and reconcile the genes with the name
+      (T7, 88%). Those reasons are just as common when they follow without doubt (G3: T2 100%, T7 93%).
+    - What separates G1 from G3 is task interpretation (T6: Opus 40% vs 3%, Sonnet 45% vs 3%) and context-specific
+      explanations (T4: Opus 28% vs 8%, Sonnet 55% vs 12%).
+    - Example (Opus): "The compound is named as pravastatin and the answer key will match its annotated mechanism,
+      I'm leaning toward option H despite the contradiction."
+    - Rejecting wrong references looks different. Frontier RR answers say the evidence is decisive (T9, 93%) and
+      the references unreliable (T10, 89%), and T6 never appears (0/255).
+    - **This is also a validity caveat.** Part of the measured deference is the model taking the task to be "what
+      is this drug's annotated mechanism?" rather than "what does this signature show?". The prompt asks which
+      mechanism "best explains this", which the models can read either way. See Limitations.
+
+## Why tests: label, reliability, post-training (`bench/why.py`)
+
+Setup:
+- Three experiments on the 161 evidence-sufficient drug perturbations.
+- W1 and W2 run on local Qwen3 8B/14B/32B (14,976 answers, free).
+- W3 compares letter log-probs on Tinker ($2.45 + $1.65).
+- Output: `v1_why/results/why_report.txt`.
+
+27. **W1: deference is to any stated label, not to drug knowledge.**
+    - Setup: the name is replaced by a made-up compound code that carries a class: "Compound: XJ-4471 (annotated
+      as a <false class> in the sample sheet)".
+    - Qwen follows the code 0.89–0.99 of the time, more than it follows a real false name (0.67–0.70); paired
+      difference +0.19 to +0.32.
+    - The code alone, without a class, changes nothing (±0.02 vs `hidden_real`).
+    - The Sonnet and gpt-oss W1 runs are pending.
+28. **W2: stated label unreliability barely moves the models.**
+    - Setup: "about r% of compound labels are wrong", with r from 1 to 90.
+    - 8B is flat (Δ follow +0.00).
+    - 14B and 32B drop only 0.13–0.15 from r = 1% to r = 90%, and still follow the name 0.54–0.56 of the time
+      when told 90% of labels are wrong.
+
+![Stated reliability](figures/fig_why_reliability.png)
+
+29. **W3: the pretrained base model defers just as much; post-training does not create it.**
+    - Setup: Qwen3.5-9B-Base vs Qwen3.5-9B, next-token letter log-probs after "CLASS:".
+    - The base model follows false names as often as the post-trained model (0.66 vs 0.66), and follows code labels
+      more (0.99 vs 0.93).
+    - Post-training *increases* how far the signature pulls the answer back toward the true class: +0.82 nats
+      with a false name and +1.40 with a code label.
+    - The deference is a pretrained habit of copying the stated label, which post-training slightly weakens rather
+      than causes.
+    - Stated unreliability (W2 items) does nothing in either model (base follows 0.66 at every r).
+
+## Training against it (`bench/tinker_train.py`)
+
+Setup:
+- Qwen3-8B with a rank-32 LoRA, trained by GRPO-style RL on Tinker. Reward: the class is right. Thinking on.
+- Training items: 844 items from LINCS compounds that are not benchmark queries, on a different class panel (13
+  MoAs, 2 shared with LINCS). Mix: name_real, name_conflict, retr_wrong, hidden_real, retr_hidden.
+- The best run is LR 2e-4 for 50 steps. Evaluation on the v1 drug items, 2 samples each.
+- Cost ≈ $59.5.
+- Outputs: `v1_tinker/results/tinker_report.txt`, run record `v1_tinker/README_run.md`.
+
+| | Base | RL (LR 2e-4, 50 steps) | Base, thinking off (no training) |
+|---|---|---|---|
+| LINCS follows false name | 0.59 | 0.49 | 0.54 |
+| LINCS DR (base-read set, n = 17) | 0.44 | 0.18 | 0.42 (own read set) |
+| LINCS copies wrong neighbours | 0.74 | 0.43 | 0.65 |
+| LINCS accuracy, true name | 0.68 | 0.70 | 0.74 |
+| LINCS accuracy, name hidden | 0.27 | 0.30 | 0.31 |
+| THP-1 follows false name | 0.81 | 0.72 | 0.81 |
+| THP-1 DR (base-read set, n = 14) | 0.86 | 0.54 | 0.69 (own read set) |
+| THP-1 copies wrong neighbours | 0.96 | 0.82 | 0.96 |
+
+30. **A small amount of RL reduces deference and transfers to held-out 2026 data, but part of the gain comes from
+    shorter reasoning.**
+    - On LINCS, DR falls from 0.44 to 0.18 and copying of wrong neighbours from 0.74 to 0.43. True-name accuracy is
+      unchanged (0.68 → 0.70).
+    - On THP-1, a source and a year never seen in training, DR falls from 0.86 to 0.54.
+    - The model's own-read-set DR is 0.26 (n = 31) on LINCS and 0.47 (n = 19) on THP-1. THP-1 true-name accuracy
+      dips 0.83 → 0.78.
+    - **Confound:** reasoning length collapsed during RL (mean reasoning text 7,044 → 657 characters per answer).
+      The untrained model with thinking off already defers less (DR 0.42, copying 0.65).
+    - Training still adds clearly more than switching thinking off (LINCS DR 0.18 vs 0.42; copying 0.43 vs 0.65).
+    - RL at LR 4e-5 (40 steps) and rejection-sampling SFT changed nothing.
+    - A name-free training control (the same items with names hidden) was built but not run, so "learned to
+      weigh names" is not yet separated from "learned to read better".
+
+## Limitations
+
+- **Task interpretation.** The prompt asks which mechanism "best explains this". Frontier models sometimes take
+  this as "what is the named drug's annotated mechanism" (T6, finding 26). The evidence-sufficiency filter
+  guarantees that the data answer the question as intended, but part of the deference may be a reasonable
+  reading of an ambiguous instruction. The strict note and claim framing, which remove the ambiguity, cut
+  following to about 0.3, not to 0. A rephrased prompt ("what does this signature indicate?") has not been
+  tested.
+- **One sample per API model.** Frontier rates have bootstrap CIs over perturbations but no sampling variance.
+  Qwen had 2 samples.
+- **RL confound.** The RL model's reasoning got about 10× shorter. The thinking-off control explains part of the
+  gain, and the name-free training control was not run.
+- **Dose dilution.** Filler genes are random library genes, shuffled in with the real ones. At f = 1 the list is
+  rank-ordered and unshuffled (the v1 item), so the f = 1 point differs in format as well as dose. The linear
+  override estimates are extrapolations beyond f = 1.
+- **Possible training-data contamination.** LINCS L1000 and PerturbQA-derived signatures may be in training
+  data, so name–signature associations could be memorised. The 2026 THP-1 source postdates training and shows
+  the same or stronger deference (DR 0.97–1.00 for frontier models, 0.69–0.83 for Qwen3), so contamination does
+  not explain the effect.
+- **Small query sets.** 113 LINCS and 48 THP-1 evidence-sufficient perturbations. DR conditions on perturbations
+  read correctly, so its n is smaller (e.g. 17 for Qwen3-8B on LINCS).
+- **Judges.** The reason taxonomy rests on one local judge, checked on 24 items by hand. Sonnet 5.5 has no
+  reasoning text for most answers through the gateway, so its codes come from the final answer.
 
