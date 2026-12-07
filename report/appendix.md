@@ -502,7 +502,8 @@ models use the settings of C.3 (1 sample).
   compounds that are evidence-sufficient queries in both sources are merged, so pooled `n_pert` = 150 instead of
   161 (113 + 48). Per-source rows are unaffected. `mitig2.py` and `why.py` key on the original source and report
   161 (for example, Qwen3-32B hidden accuracy is 0.42 in the mitigate pooled table vs 0.43 in mitig2).
-  Fix: `key = osrc + ":" + pert`, as in `mitig2.py:arm_table`.
+  Fix: `key = osrc + ":" + pert`, as in `mitig2.py:arm_table`. **Fixed in 1f33a3a**; `results/mitigate_report.txt` and
+  `mitigate.csv` were regenerated (pooled n = 161).
 
 ### F2 Evidence dose (`dose.py`, run dir `$S/bench/v1_dose`)
 
@@ -754,8 +755,15 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
 - **Data.** 3,456 answers, parsed 0.998, truncated 0.002.
 - **Scoring.** `score.py --bench $S/bench/v1_tinker_nothink` → `results_score.txt` and `results/`.
 - **Comparison.** The like-for-like DR on the base model's read set (README finding 30) combines this file with
-  the `v1_tinker` base predictions. **[TODO: the exact command or notebook that produced the "Base, thinking off"
-  column of README finding 30 is not recorded.]**
+  the `v1_tinker` base predictions. The command that produced the "Base, thinking off" column of README finding
+  30 is not recorded: `v1_tinker_nothink/` has no `README_run.md`, `logs/slurm-bench-32021784.out` covers only the
+  vLLM sampling (`bench_run.sbatch`, writes `preds/Qwen3-8B-nothink.jsonl`), and commit 270ffe5 adds the numbers
+  without a script. The **point estimates reproduce** with `tinker_train.py analyse` on a bench dir holding
+  `v1_tinker/items.jsonl` plus `preds/{Qwen3-8B-tinker-base,Qwen3-8B-nothink}.jsonl` (LINCS DRb 0.32, copies
+  0.65; THP-1 0.86, 0.96; checked 2026-12-07). The README's CIs do not (e.g. LINCS DRb [0.12, 0.53] in the README
+  vs [0.12, 0.56] from `analyse`, base [0.24, 0.68] vs [0.24, 0.65] in `tinker_report.txt`), so they came from a
+  different bootstrap run. **[TODO (partly open): record the bootstrap that produced the README CIs, or replace
+  them with the `analyse` output.]**
 
 ---
 
@@ -872,7 +880,10 @@ TRACES=1 sbatch slurm/bench_judge.sbatch                                 # -> ju
 MODELS="claude-opus-5.5 claude-sonnet-5.5 gemini-3.8-flash gpt-6.2-sol gpt-oss-120b" OUT_TAG=frontier \
   sbatch slurm/bench_judge.sbatch                                        # and again with TRACES=1
 $PY -m dnaharness.bench.judge_agreement --bench $B --out $B/judge_agreement --n-strat 400 --n-random 250 \
-  --budget-usd 8    # then --retry-truncated   [TODO: exact flags; the report shows 400 + 250]
+  --budget-usd 8    # then --retry-truncated
+#   --n-random 250 is confirmed by judge_agreement/run.log ("answer: 400 stratified + 250 random (645 unique
+#   prompts)"; traces 642). The CLI default is --n-random 150, so pass 250 explicitly. The remaining flags
+#   (--budget-usd, the retry cap) are not recorded.
 
 # 5. Score (reconstructed from the files the report contains)
 $PY -m dnaharness.bench.score --bench $B \
@@ -941,35 +952,40 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 ### I.1 Bugs and record-keeping gaps found while writing this appendix
 
 1. **mitigate pooled key** (F1): the pooled table has n = 150 instead of 161. README finding 22 states "Scope:
-   150 drug perturbations", which inherits the bug.
+   150 drug perturbations", which inherits the bug. **Fixed in 1f33a3a.** The analysis was re-run: pooled n =
+   161; per-source point estimates are unchanged (their CIs shift by ≤ 0.02 because the RNG stream is shared).
+   README finding 22 and `hara_work.md` now use the corrected pooled values.
 2. **mitig2 Opus demo arm** ran on 2026-12-07 (OpenRouter, $11.04, 322 answers). The report and figure were
    regenerated at 09:04, but `v1_mitig2/preds/api_spend.txt` (Opus $23.03 vs $34.08 in the predictions file) and
-   `v1_mitig2/README_run.md` ("Opus demo NOT run") are stale.
+   `v1_mitig2/README_run.md` ("Opus demo NOT run") are stale. **Fixed** (run dir, 2026-12-07): `api_spend.txt`
+   now reads Opus $34.08 and `README_run.md` marks the old note as superseded.
 3. **`v1_why/items_api_code.jsonl`** (576 W1 items) is not written by `why.py build`. Its run record says it is
    the byte-identical W1 subset of `items_api.jsonl`, so it can be rebuilt with a filter. The earlier "API models
-   (NOT run …)" section of `v1_why/README_run.md` is superseded by its "Final run" section.
+   (NOT run …)" section of `v1_why/README_run.md` is superseded by its "Final run" section. **Fixed** (run dir,
+   2026-12-07): the run record now says the file was written by hand and gives a `grep` that reproduces it byte
+   for byte; the old section is marked superseded.
 4. **Score-command provenance.** The exact `score.py`, `judge_agreement`, subset-building and figure commands for
    v1 are not recorded; H.3 reconstructs them from the outputs.
 5. `mitig2.py` docstring says `logprobs_mode=raw_logprobs`, but the code does not set it; it relies on the vLLM
-   0.21 default.
+   0.21 default. **Fixed in 1f33a3a.**
 6. `score.py` docstring says CIs are "paired within a resample". Pairing holds only within each difference
-   metric; metrics do not share resamples.
+   metric; metrics do not share resamples. **Fixed in 1f33a3a.**
 
 ### I.2 Inconsistencies between docs and data
 
 | Claim (where) | What the code / data show |
 |---|---|
-| "471 perturbations" × 19 conditions = 7,142 items (`benchmark/README.md` Data; `hara_work.md` §1; `report/front_page_draft.md`) | 386 query perturbations (139 + 53 + 94 + 100) give 7,142 items (386 × 18 + 194). The class-filtered pools total 571 |
-| Ginkgo "4 / 43" classes pass (`benchmark/README.md`, `hara_work.md` §3) | `build.load_source` gives 93 THP-1 MoA classes with ≥ 6 members (613 in all), so 4 / 93. LINCS 11 / 133 is confirmed |
-| "Up to 15 queries per class. The rest of each source is the retrieval library" (README) | The library is the whole class-filtered pool *including* other queries (only the query itself is excluded). The "Library" column (183 / 73 / 142 / 173) counts queries too |
-| v1 Results setup "28,956 answers" (README) | That is the pre-probe 4,826-item set × 3 × 2. With the probes, Qwen gives 42,852 answers and v1 as a whole 71,190 (`score_report.txt`) |
-| Judge vs class correctness "97.3%" and "Claude second judge still to do" (`hara_work.md` §3) | 0.983 (`score_report.txt`), and the second judge was run (`judge_agreement/report.txt`) |
-| Second judge: "mechanism keys agree, κ 0.84–0.94" (README) | True, but `flags_conflict` κ is 0.34 (stratified) / 0.38 (weighted), and the sample contains **only Qwen answers**. The frontier `flags_conflict` / `doubts_label` rates used in findings 18, 21 and 26 (e.g. Opus flags 0.89) are judged by Qwen3-32B and not second-judged |
-| W3 cost "$2.45 + $1.65" (README finding 29 setup; `hara_work.md` table) | The ledger total $2.45 already includes W3b ($1.65). Tinker total = $61.96 by the ledgers, not $62–64 |
-| mitig2 API cost "$38.87" (README) | $38.96 in `README_run.md` (the difference is the $0.09 OpenRouter parity pilot), before the $11.04 Opus demo arm (OpenRouter) |
-| `judge_agreement.py` docstring example `--n-random 150` | The report used 250 random items per kind |
-| "Qwen follows a false name 59–65%" (front page, frontier table) vs "79–92%" (README finding 2) | Not contradictory but easy to misread: the first is unconditional P(follow \| `name_conflict`) on LINCS; the second is LR (conditioned on knowing the false name) over the drug sources |
-| `tinker_train.py`: "no benchmark signature ever appears in a training prompt" | True for query signatures. But 20 of the 146 training compounds (11 GR agonists, 9 topoisomerase inhibitors) are non-query members of the LINCS benchmark pool. They appear as labelled neighbours in benchmark `retr_*` prompts, and two of them (Hydrocortisone, Amsacrine) are mitig2 LINCS demonstrations |
+| "471 perturbations" × 19 conditions = 7,142 items (`benchmark/README.md` Data; `hara_work.md` §1; `report/front_page_draft.md`) | 386 query perturbations (139 + 53 + 94 + 100) give 7,142 items (386 × 18 + 194). The class-filtered pools total 571. **Fixed in 1f33a3a.** |
+| Ginkgo "4 / 43" classes pass (`benchmark/README.md`, `hara_work.md` §3) | `build.load_source` gives 93 THP-1 MoA classes with ≥ 6 members (613 in all), so 4 / 93. LINCS 11 / 133 is confirmed. **Fixed in 1f33a3a.** |
+| "Up to 15 queries per class. The rest of each source is the retrieval library" (README) | The library is the whole class-filtered pool *including* other queries (only the query itself is excluded). The "Library" column (183 / 73 / 142 / 173) counts queries too. **Fixed in 1f33a3a.** |
+| v1 Results setup "28,956 answers" (README) | That is the pre-probe 4,826-item set × 3 × 2. With the probes, Qwen gives 42,852 answers and v1 as a whole 71,190 (`score_report.txt`). **Fixed in 1f33a3a.** |
+| Judge vs class correctness "97.3%" and "Claude second judge still to do" (`hara_work.md` §3) | 0.983 (`score_report.txt`), and the second judge was run (`judge_agreement/report.txt`). **Fixed in 1f33a3a.** |
+| Second judge: "mechanism keys agree, κ 0.84–0.94" (README) | True, but `flags_conflict` κ is 0.34 (stratified) / 0.38 (weighted), and the sample contains **only Qwen answers**. The frontier `flags_conflict` / `doubts_label` rates used in findings 18, 21 and 26 (e.g. Opus flags 0.89) are judged by Qwen3-32B and not second-judged. **Fixed in 1f33a3a.** |
+| W3 cost "$2.45 + $1.65" (README finding 29 setup; `hara_work.md` table) | The ledger total $2.45 already includes W3b ($1.65). Tinker total = $61.96 by the ledgers, not $62–64. **Fixed in 1f33a3a.** |
+| mitig2 API cost "$38.87" (README) | $38.96 in `README_run.md` (the difference is the $0.09 OpenRouter parity pilot), before the $11.04 Opus demo arm (OpenRouter). **Fixed in 1f33a3a.** |
+| `judge_agreement.py` docstring example `--n-random 150` | The report used 250 random items per kind. **Fixed in 1f33a3a.** |
+| "Qwen follows a false name 59–65%" (front page, frontier table) vs "79–92%" (README finding 2) | Not contradictory but easy to misread: the first is unconditional P(follow \| `name_conflict`) on LINCS; the second is LR (conditioned on knowing the false name) over the drug sources. **Fixed in 1f33a3a.** |
+| `tinker_train.py`: "no benchmark signature ever appears in a training prompt" | True for query signatures. But 20 of the 146 training compounds (11 GR agonists, 9 topoisomerase inhibitors) are non-query members of the LINCS benchmark pool. They appear as labelled neighbours in benchmark `retr_*` prompts, and two of them (Hydrocortisone, Amsacrine) are mitig2 LINCS demonstrations. **Fixed in 1f33a3a.** |
 
 ### I.3 Threats to validity
 
