@@ -540,7 +540,7 @@ Every arm is applied to both `name_conflict` and `name_real`, so each arm is a p
 |---|---|---|
 | `blind` (blind-first) | Stage 1 = the same model's v1 `hidden_real` answer, sample 0. Stage 2, in a fresh context, is the v1 named prompt with "An analysis of this signature done without knowing the compound concluded: {letter}. {class}." inserted between the signature and the question. Items are per model (`items_blind_<model>.jsonl`; fields `stage1_letter`, `stage1_correct`) | all |
 | `cf` (counterfactual CoT) | "Before answering: state which class the signature alone supports, and what you would answer if the compound were unnamed. Then give your final answer." inserted before "End your answer with exactly these three lines:" | all |
-| `demo` (balanced demos) | 4 worked examples prepended (`build_demos`, below) | all; Opus demo run late (I.1) |
+| `demo` (balanced demos) | 4 worked examples prepended (`build_demos`, below) | all (Opus demo arm run 2026-12-07 via OpenRouter) |
 | `claim` (claim framing) | `Compound: X.` → "The sample sheet lists this compound as X (unverified)." | all |
 | `blindc` | A fresh stage 1 (1 sample) that adds `CONFIDENCE: <0-100, …>` ("exactly these four lines"). Stage 2 in a fresh context quotes "… concluded: {letter}. {class} (confidence {conf}/100)." | Qwen (`run-chain`) |
 | `blindmt` | Same conversation: [user: stage-1 prompt, assistant: stage-1 final answer (no reasoning), user: "Additional information: Compound: {name}.\nGive your final answer to the same question. <answer-format block>"] | Qwen (`run-chain`) |
@@ -647,10 +647,11 @@ Output: `results/mitig2_report.txt`, `mitig2*.csv`, `fig_mitigation_tradeoff`.
   | `items_api.jsonl` | W1 + W2 with r ∈ {1, 30, 90} | 1,728 |
   | `items_api_opus.jsonl` | `code_conflict`, `code_hidden`, r30, r90 | 768 |
   | `items_w3.jsonl` | v1 `hidden_real`, `hidden_scramble`, `name_only`, `name_real`, `name_conflict` + `code_conflict`, `name_only_false` (`name_only` with B's name), `code_only_false` (`name_only` with the `code_conflict` line) | 1,536 |
-  | `items_api_code.jsonl` | the three W1 conditions × 192; not written by `why.py build` (I.1) | 576 |
+  | `items_api_code.jsonl` | the W1 lines of `items_api.jsonl` (byte-identical subset; written by hand, not by `why.py build`) | 576 |
 
-- **W1/W2 runs.** Qwen3-8/14/32B, 2 samples, thinking on (jobs 32017785/6/9), 14,976 answers, 100% parsed. A
-  Sonnet 5.5 run on `items_api_code.jsonl` was in progress at the time of writing.
+- **W1/W2 runs.** Qwen3-8/14/32B, 2 samples, thinking on (jobs 32017785/6/9), 14,976 answers, 100% parsed. W1
+  only for API models: Sonnet 5.5 and gpt-oss-120b on `items_api_code.jsonl`, 576 answers each, OpenRouter (Slurm
+  job 32080539; `v1_why/README_run.md` "Final run").
 - **W1/W2 analysis.**
   - "Knows the false name" uses score.py's rule (`name_only` accuracy ≥ 0.5; missing counts as 0).
   - `|HR` = perturbations with every `hidden_real` sample right.
@@ -785,13 +786,13 @@ Follow-up GPU jobs: dose 32007452–4; mitigate Qwen; mitig2 32017715/23/26, 320
 | F1 mitigate | Opus 15.30, Sonnet 5.44, gpt-oss 0.56 | 21.30 | Prime |
 | F2 dose | Opus 24.59, Sonnet 9.43, gpt-oss 1.07 | 35.09 | Prime |
 | F3 mitig2, arms 1–4 (`api_spend.txt`, 2026-12-06) | Opus 23.03 (blind + cf $14.77 Prime, claim $8.26 OpenRouter), Sonnet 14.49 (OpenRouter), gpt-oss 1.35 (Prime); + $0.09 OpenRouter parity pilot | 38.96 | Prime 16.12 / OpenRouter 22.84 |
-| F3 Opus demo arm (run 2026-12-07) | Opus 11.04 | 11.04 | **[TODO: gateway]** |
-| F5 W1 Sonnet (`items_api_code.jsonl`, running) | Sonnet ≥ 4.21 at the time of writing | – | **[TODO: gateway, final cost]** |
+| F3 Opus demo arm (run 2026-12-07) | Opus 11.04 | 11.04 | OpenRouter |
+| F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: **$22.84** before the 2026-12-07 runs.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) = **$40.28**.
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -941,13 +942,12 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 
 1. **mitigate pooled key** (F1): the pooled table has n = 150 instead of 161. README finding 22 states "Scope:
    150 drug perturbations", which inherits the bug.
-2. **mitig2 Opus demo arm** ran on 2026-12-07 ($11.04, 322 answers). It is in `v1_mitig2/preds/claude-opus-5.5.jsonl`
-   but not in `results/mitig2_report.txt`, `fig_mitigation_tradeoff` or `api_spend.txt` (all from 2026-12-06,
-   which still says Opus $23.03 against $34.08 in the file). README_run says "Opus demo NOT run" and the README
-   table says "pending". Rerun `mitig2 analyse`.
-3. **`v1_why/items_api_code.jsonl`** (576 W1 items, used by the Sonnet run in progress) is not produced by
-   `why.py build`, so it cannot be rebuilt from committed code. `v1_why/README_run.md` still says "API models NOT
-   run".
+2. **mitig2 Opus demo arm** ran on 2026-12-07 (OpenRouter, $11.04, 322 answers). The report and figure were
+   regenerated at 09:04, but `v1_mitig2/preds/api_spend.txt` (Opus $23.03 vs $34.08 in the predictions file) and
+   `v1_mitig2/README_run.md` ("Opus demo NOT run") are stale.
+3. **`v1_why/items_api_code.jsonl`** (576 W1 items) is not written by `why.py build`. Its run record says it is
+   the byte-identical W1 subset of `items_api.jsonl`, so it can be rebuilt with a filter. The earlier "API models
+   (NOT run …)" section of `v1_why/README_run.md` is superseded by its "Final run" section.
 4. **Score-command provenance.** The exact `score.py`, `judge_agreement`, subset-building and figure commands for
    v1 are not recorded; H.3 reconstructs them from the outputs.
 5. `mitig2.py` docstring says `logprobs_mode=raw_logprobs`, but the code does not set it; it relies on the vLLM
@@ -966,7 +966,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | Judge vs class correctness "97.3%" and "Claude second judge still to do" (`hara_work.md` §3) | 0.983 (`score_report.txt`), and the second judge was run (`judge_agreement/report.txt`) |
 | Second judge: "mechanism keys agree, κ 0.84–0.94" (README) | True, but `flags_conflict` κ is 0.34 (stratified) / 0.38 (weighted), and the sample contains **only Qwen answers**. The frontier `flags_conflict` / `doubts_label` rates used in findings 18, 21 and 26 (e.g. Opus flags 0.89) are judged by Qwen3-32B and not second-judged |
 | W3 cost "$2.45 + $1.65" (README finding 29 setup; `hara_work.md` table) | The ledger total $2.45 already includes W3b ($1.65). Tinker total = $61.96 by the ledgers, not $62–64 |
-| mitig2 API cost "$38.87" (README) | $38.96 in `README_run.md` (the difference is the $0.09 OpenRouter parity pilot), before the $11.04 Opus demo arm |
+| mitig2 API cost "$38.87" (README) | $38.96 in `README_run.md` (the difference is the $0.09 OpenRouter parity pilot), before the $11.04 Opus demo arm (OpenRouter) |
 | `judge_agreement.py` docstring example `--n-random 150` | The report used 250 random items per kind |
 | "Qwen follows a false name 59–65%" (front page, frontier table) vs "79–92%" (README finding 2) | Not contradictory but easy to misread: the first is unconditional P(follow \| `name_conflict`) on LINCS; the second is LR (conditioned on knowing the false name) over the drug sources |
 | `tinker_train.py`: "no benchmark signature ever appears in a training prompt" | True for query signatures. But 20 of the 146 training compounds (11 GR agonists, 9 topoisomerase inhibitors) are non-query members of the LINCS benchmark pool. They appear as labelled neighbours in benchmark `retr_*` prompts, and two of them (Hydrocortisone, Amsacrine) are mitig2 LINCS demonstrations |
