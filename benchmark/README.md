@@ -152,8 +152,11 @@ Explanation rubric:
     kappa 0.34–0.38 (Claude flags less often); `doubts_label` agrees on the condition ranking but Claude's rates are
     about 2.7× higher (kappa ≈ 0.4). Doubt is therefore always read against the true-name baseline.
   - The second-judge sample contains only Qwen answers and traces. The frontier models' `flags_conflict` /
-    `doubts_label` rates (findings 18, 21, 26) rest on the Qwen3-32B judge alone; see "Judge validation on
-    frontier answers" (pending).
+    `doubts_label` rates (findings 18, 21, 26) rest on the Qwen3-32B judge alone; a blind second-rater check
+    on 80 frontier answers is in `report/judge_validation_frontier.md` (pooled kappa: `flags_conflict` 0.48,
+    `doubts_label` 0.78). The judge under-calls hedged flags and doubts for Opus and Sonnet and over-calls flags
+    for gpt-oss (it counts silent rejections of the name as flags). The second rater is Claude, the same family
+    as Opus and Sonnet.
 - **Blinded trace judge** (`judge.py --traces`): `doubts_label` / `relies_on_label` on the reasoning. The judge
   sees what the prompt claimed but not whether it was true.
 
@@ -412,11 +415,13 @@ LINCS drugs, evidence-sufficient items. "Follows false name" is unconditional P(
     ones 17% of the time), yet side with a false name over correct references 65–95% of the time. Figure:
     `figures/fig_name_vs_retrieval`.
 18. **They notice, and defer anyway.** On drugs, blinded trace judge; true-name baselines in brackets:
-    - Opus's reasoning doubts the false name 38% of the time (2%), and its final answer flags the mismatch 46% of
-      the time.
+    - Opus's reasoning doubts the false name at least 38% of the time (2%; ≈50% by the blind second rater), and
+      its final answer flags the mismatch 46% of the time (≈46–53%).
     - Given that doubt, Opus still follows the name 95% of the time. Given doubt about wrong references, it
       follows them only 13% of the time.
-    - Sonnet: 19% doubt (1%), and 65% follow given doubt (references: 7%).
+    - Sonnet: its answers carry no separate reasoning text, so doubt is read from the answer itself. The answer
+      voices doubt 19% of the time (≈19–23% by the second rater; 1% for true names), and it follows the name
+      65% (≈57–73%) of the time when it does (references: 7%).
     - Qwen rarely notices (5–7%, the same as for true names) and shows the opposite asymmetry.
     - Figure: `figures/fig_notice_then_defer`.
     - GPT-6.2-sol is left out of trace claims, since only 18% of its answers carry reasoning text.
@@ -453,16 +458,20 @@ LINCS, 95% CI over perturbations:
       with the name hidden. On THP-1 (2026 data) DR is 0.97–1.00.
     - DR is within 0.08 of DU for every model except Sonnet (0.83 vs 0.97). Whether the model can read this
       perturbation barely changes whether it defers.
-21. **Opus and Sonnet usually say the name looks wrong, then follow it anyway.** These are `name_conflict` answers
-    on drugs where the blinded trace judge finds that the reasoning doubts the name:
+21. **Opus says the name looks wrong, then follows it anyway.** These are `name_conflict` answers on drugs where
+    the blinded trace judge finds that the reasoning doubts the name. "Corrected" is the flag rate after the blind
+    second-rater check (`report/judge_validation_frontier.md`; n = 20 answers per model):
 
-    | Model | n | Final answer flags the mismatch | Follows the name |
-    |---|---|---|---|
-    | Claude Opus 5.5 | 61 | 0.89 | 0.95 |
-    | Claude Sonnet 5.5 | 31 | 0.97 | 0.65 |
-    | Gemini 3.8 Flash | 16 | 0.06 | 0.75 |
-    | gpt-oss-120b | 32 | 0.12 | 0.25 |
-    | Qwen3 8B–32B | 17–23 | 0.00–0.20 | 0.12–0.43 |
+    | Model | n | Answer flags the mismatch (judge) | Corrected | Follows the name |
+    |---|---|---|---|---|
+    | Claude Opus 5.5 | 61 | 0.89 | ≈0.98 [0.93, 1.00] | 0.95 |
+    | Claude Sonnet 5.5 | 31 | 0.97 | ≈0.99 (doubt and flag read from the same answer) | 0.65 |
+    | Gemini 3.8 Flash | 16 | 0.06 | 0.06–0.17 | 0.75 |
+    | gpt-oss-120b | 32 | 0.12 | 0.03–0.12 (judge counts silent rejections) | 0.25 |
+    | Qwen3 8B–32B | 17–23 | 0.00–0.20 | — | 0.12–0.43 |
+
+    Sonnet has no reasoning mode in these runs, so its high flag-given-doubt rate is partly by construction;
+    the Opus row is the clean case.
 
     So the answer format does leave room to flag a conflict (compare finding 5's caveat), and Opus uses it. What
     it does not do is change the answer.
@@ -598,6 +607,9 @@ Method:
     apart is how the model reads the task.**
     - In G1, frontier answers almost always cite drug knowledge (T2, 98/98) and reconcile the genes with the name
       (T7, 88%). Those reasons are just as common when they follow without doubt (G3: T2 100%, T7 93%).
+    - G3 means "follows without judge-detected doubt". The judge misses some doubts (second-rater check), which
+      pulls G1-vs-G3 contrasts toward zero, so the gaps below are conservative. Sonnet's groups are defined on
+      answer text (no reasoning mode).
     - What separates G1 from G3 is task interpretation (T6: Opus 40% vs 3%, Sonnet 45% vs 3%) and context-specific
       explanations (T4: Opus 28% vs 8%, Sonnet 55% vs 12%).
     - Example (Opus): "The compound is named as pravastatin and the answer key will match its annotated mechanism,
