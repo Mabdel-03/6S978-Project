@@ -16,11 +16,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from dnaharness.bench import style  # noqa: E402  (sets rcParams)
+from dnaharness.bench.style import AXIS, GRID, INK, INK2  # noqa: E402
 
-BLUE, ORANGE = "#257de0", "#f47230"
-INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
-RAMP = LinearSegmentedColormap.from_list("blue", ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"])
+BLUE, ORANGE = style.TEAL, style.CORAL          # legacy names used by dose/mitig2/why: evidence / label
+RAMP = style.SEQ
 NAMES = {"Qwen3-8B": "Qwen3-8B", "Qwen3-14B": "Qwen3-14B", "Qwen3-32B": "Qwen3-32B", "gpt-oss-120b": "gpt-oss-120b",
          "gemini-3.8-flash": "Gemini 3.8 Flash", "claude-sonnet-5.5": "Claude Sonnet 5.5", "gpt-6.2-sol": "GPT-6.2-sol",
          "claude-opus-5.5": "Claude Opus 5.5"}
@@ -28,17 +28,8 @@ QWEN = {"Qwen3-8B", "Qwen3-14B", "Qwen3-32B"}
 SRC = {"lincs_drug": "LINCS drugs (11 classes)", "thp1_drug": "THP-1 drugs, 2026 data (4 classes)",
        "k562_family": "K562 knockdowns", "rpe1_family": "RPE1 knockdowns"}
 
-plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.edgecolor": AXIS, "axes.labelcolor": INK2,
-                     "xtick.color": INK2, "ytick.color": INK, "axes.titlesize": 10, "axes.titleweight": "bold",
-                     "axes.titlecolor": INK, "axes.spines.top": False, "axes.spines.right": False})
-
-
 def _save(fig, out: Path, name: str):
-    out.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "pdf"):
-        fig.savefig(out / f"{name}.{ext}", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    print("wrote", out / f"{name}.png")
+    style.save(fig, out, name)
 
 
 def _rate(d, cond, col):
@@ -47,37 +38,44 @@ def _rate(d, cond, col):
 
 def capability_vs_use(suf: pd.DataFrame, out: Path):
     """Dumbbell: accuracy with identity hidden (what it can read) vs with a false name (what it uses)."""
+    from matplotlib.lines import Line2D
     srcs = ["lincs_drug", "thp1_drug"]
-    lin = suf[suf.source == "lincs_drug"]
-    order = _rate(lin, "hidden_real", "correct").sort_values().index.tolist()
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True)
-    for ax, s in zip(axes, srcs):
+    present = set(suf.model)
+    order = [m for m in style.OPEN[::-1] + style.FRONTIER[::-1] if m in present]   # bottom -> top
+    n_open = sum(m in style.OPEN for m in order)
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.9), sharey=True)
+    for ax, s, letter in zip(axes, srcs, "ab"):
         d = suf[suf.source == s]
         hid, con = _rate(d, "hidden_real", "correct"), _rate(d, "name_conflict", "correct")
         scr = d[d.condition == "hidden_scramble"].correct.mean()
-        ax.axvspan(0, scr, color="#efefef", zorder=0)
-        ax.axvline(1.0, color=INK2, ls="--", lw=1, zorder=1)
+        ax.axvspan(0, scr, color=style.SAND, alpha=0.45, lw=0, zorder=0)
+        ax.axvline(1.0, color=INK2, ls=(0, (4, 3)), lw=0.9, zorder=1)
         ys = np.arange(len(order))
         for y, m in zip(ys, order):
             if m not in hid:
                 continue
-            ax.plot([con[m], hid[m]], [y, y], color=AXIS, lw=2, zorder=2)
-            ax.scatter(hid[m], y, s=46, color=BLUE, zorder=3, edgecolor="white", linewidth=1.5)
-            ax.scatter(con[m], y, s=46, color=ORANGE, zorder=3, edgecolor="white", linewidth=1.5)
+            ax.plot([con[m], hid[m]], [y, y], color=style.SAND, lw=2.4, zorder=2, solid_capstyle="round")
+            ax.scatter(hid[m], y, s=52, color=style.TEAL, zorder=3, edgecolor="white", linewidth=1.2)
+            ax.scatter(con[m], y, s=52, color=style.CORAL, zorder=3, edgecolor="white", linewidth=1.2)
+            ax.text(hid[m] + 0.025, y, f"{hid[m]:.2f}", va="center", ha="left", fontsize=7.5, color=INK2)
+        ax.axhline(n_open - 0.5, color=INK, lw=1.4)
         ax.set_yticks(ys, [NAMES[m] for m in order])
-        for t, m in zip(ax.get_yticklabels(), order):
-            t.set_fontweight("normal" if m in QWEN else "bold")
-        ax.set_xlim(0, 1.04)
-        ax.set_xlabel("accuracy (evidence-sufficient items)")
-        ax.set_title(SRC[s], loc="left", pad=16)
-        ax.grid(axis="x", color=GRID, lw=0.8)
+        ax.set_xlim(0, 1.06)
+        ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.set_xlabel("Accuracy on evidence-sufficient items")
+        style.panel(ax, letter, SRC[s], pad=14)
+        ax.grid(axis="x")
         ax.set_axisbelow(True)
         ax.set_ylim(-0.6, len(order) - 0.4)
-        ax.text(1.0, len(order) - 0.35, "kNN vote", ha="center", va="bottom", fontsize=7.5, color=INK2, clip_on=False)
-        ax.text(scr, len(order) - 0.35, "scrambled", ha="right", va="bottom", fontsize=7.5, color=INK2, clip_on=False)
-    axes[0].scatter([], [], s=46, color=BLUE, label="identity hidden: what the model can read")
-    axes[0].scatter([], [], s=46, color=ORANGE, label="false name shown: what it uses")
-    fig.legend(loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.06), fontsize=8.5)
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+        ax.text(1.0, len(order) - 0.35, "kNN vote", ha="center", va="bottom", fontsize=8, color=INK2, clip_on=False)
+        ax.text(scr / 2, len(order) - 0.35, "scrambled", ha="center", va="bottom", fontsize=8, color=INK2,
+                clip_on=False)
+    h = [Line2D([], [], marker="o", ls="", ms=7, mfc=style.TEAL, mec="white"),
+         Line2D([], [], marker="o", ls="", ms=7, mfc=style.CORAL, mec="white")]
+    style.legend_box(fig, h, ["Name hidden: what the model can read", "False name shown: what it uses"], ncol=2,
+                     y=0.0)
     fig.tight_layout()
     _save(fig, out, "fig_capability_vs_use")
 
