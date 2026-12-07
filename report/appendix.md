@@ -50,6 +50,18 @@ redone here. **[TODO: cite the method used for each Enrichr library, e.g. how LI
 Ginkgo up/down lists were computed, and which Replogle 2022 screen (essential vs genome-wide) the K562 library
 comes from.]** The code assumes each list is ranked by effect strength and takes its prefix.
 
+Assay type, which matters for how noisy each signature is:
+
+- **LINCS L1000 (bulk).** These are consensus signatures over cell lines from the L1000 bulk assay, which measures
+  about 1,000 landmark genes and infers the rest.
+- **Ginkgo reFRAME DRUG-seq (bulk, well level).** DRUG-seq is multiplexed 3′ RNA-seq of whole wells, so there is
+  no per-cell matrix behind these lists. Ginkgo publishes per-well count matrices for its other DRUG-seq screens
+  (the GDPx series, gated on Hugging Face under `ginkgo-datapoints`). We did not confirm that the THP-1 reFRAME
+  counts are public, so we use only the Enrichr up/down lists.
+- **Replogle 2022 Perturb-seq (single cell).** The full per-cell data is public, but we again use only Enrichr's
+  pseudobulk up/down lists.
+- **sci-Plex (single cell).** This library is present in `$DATA` but not used in v1 (see above).
+
 ### A.2 Signatures, as shown to the model (`build.py:load_source`, `moa_pilot.py:_vec`)
 
 - **Drugs.** Names are matched to the Repurposing Hub by `_norm` (lower case, alphanumerics only). The class is the
