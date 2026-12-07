@@ -27,8 +27,8 @@ name; scramble, flip or dilute the genes; give correct or wrong references. 386 
 
 **What helps.** Stating labels are unreliable, answering blind first or counterfactual reasoning barely help.
 Worked examples with mislabelled drugs cut following to 0.19–0.35 for frontier models while keeping
-true-name accuracy at 0.93–0.99; calling the name "unverified" nearly matches. Fifty RL steps on Qwen3-8B halve
-deference and transfer to unseen 2026 data [name-free control: pending].
+true-name accuracy at 0.93–0.99; calling the name "unverified" nearly matches. Fifty RL steps halve Qwen3-8B's
+deference, transferring to unseen 2026 data; name-free training ignores names instead.
 
 **Why it matters as models improve.** Stronger models recognise more names, so accuracy-only evaluation
 increasingly overstates evidence use. Our controls (sufficiency filter, name × evidence

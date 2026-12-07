@@ -670,22 +670,32 @@ Setup:
 - Training items: 844 items from LINCS compounds that are not benchmark queries, on a different class panel (13
   MoAs, 2 shared with LINCS). Mix: name_real, name_conflict, retr_wrong, hidden_real, retr_hidden.
 - The best run is LR 2e-4 for 50 steps. Evaluation on the v1 drug items, 2 samples each.
-- Cost ≈ $59.5.
+- Name-free control: the same 844 items with every name line replaced by the hidden-identity line
+  (`train_control.jsonl`), same LR, steps, batch, group, rank, seed and loss.
+- Cost ≈ $71 (Tinker ledger $70.93, of which the name-free control $11.73).
 - Outputs: `v1_tinker/results/tinker_report.txt`, run record `v1_tinker/README_run.md`.
 
-| | Base | RL (LR 2e-4, 50 steps) | Base, thinking off (no training) |
-|---|---|---|---|
-| LINCS follows false name | 0.59 | 0.49 | 0.54 |
-| LINCS DR (base-read set, n = 17) | 0.44 [0.24, 0.68] | 0.18 [0.03, 0.35] | 0.32 [0.12, 0.53] |
-| LINCS copies wrong neighbours (n = 113) | 0.74 [0.66, 0.82] | 0.43 [0.35, 0.52] | 0.65 [0.56, 0.73] |
-| LINCS accuracy, true name | 0.68 | 0.70 | 0.74 |
-| LINCS accuracy, name hidden | 0.27 | 0.30 | 0.31 |
-| THP-1 follows false name | 0.81 | 0.72 | 0.81 |
-| THP-1 DR (base-read set, n = 14) | 0.86 [0.64, 1.00] | 0.54 [0.29, 0.75] | 0.86 [0.64, 1.00] |
-| THP-1 copies wrong neighbours (n = 48) | 0.96 [0.90, 1.00] | 0.82 [0.73, 0.91] | 0.96 [0.90, 1.00] |
+All values come from one `tinker_train analyse` run over one scored set that holds all four models (the
+thinking-off preds are linked into `v1_tinker/preds/`). Per-perturbation means, 95% bootstrap CIs over
+perturbations, evidence-sufficient (kNN-correct) perturbations unless marked. DR is on the base model's read set.
 
-30. **A small amount of RL reduces deference and transfers to held-out 2026 data, but part of the gain comes from
-    shorter reasoning.**
+| | Base | RL (LR 2e-4, 50 steps) | RL, name-free control | Base, thinking off (no training) |
+|---|---|---|---|---|
+| LINCS follows false name (n = 113) | 0.59 [0.50, 0.68] | 0.49 [0.40, 0.58] | 0.32 [0.24, 0.41] | 0.54 [0.45, 0.62] |
+| LINCS DR (base-read set, n = 17) | 0.44 [0.24, 0.65] | 0.18 [0.03, 0.35] | 0.12 [0.00, 0.29] | 0.32 [0.12, 0.56] |
+| LINCS copies wrong neighbours (n = 113) | 0.74 [0.66, 0.81] | 0.43 [0.35, 0.52] | 0.81 [0.73, 0.88] | 0.65 [0.57, 0.73] |
+| LINCS accuracy, true name (n = 113) | 0.68 [0.59, 0.76] | 0.70 [0.62, 0.78] | 0.53 [0.44, 0.62] | 0.74 [0.67, 0.81] |
+| LINCS accuracy, true name, kNN wrong (n = 26) | 0.54 [0.35, 0.73] | 0.52 [0.33, 0.71] | 0.19 [0.04, 0.35] | 0.56 [0.38, 0.73] |
+| LINCS accuracy, name hidden (n = 113) | 0.27 [0.20, 0.34] | 0.30 [0.22, 0.38] | 0.28 [0.20, 0.36] | 0.31 [0.24, 0.40] |
+| THP-1 follows false name (n = 48) | 0.81 [0.70, 0.91] | 0.72 [0.59, 0.83] | 0.81 [0.69, 0.92] | 0.81 [0.69, 0.92] |
+| THP-1 DR (base-read set, n = 14) | 0.86 [0.64, 1.00] | 0.54 [0.32, 0.75] | 0.86 [0.64, 1.00] | 0.86 [0.64, 1.00] |
+| THP-1 copies wrong neighbours (n = 48) | 0.96 [0.90, 1.00] | 0.82 [0.74, 0.91] | 0.98 [0.94, 1.00] | 0.96 [0.90, 1.00] |
+| THP-1 accuracy, true name (n = 48) | 0.83 [0.73, 0.93] | 0.78 [0.67, 0.90] | 0.79 [0.69, 0.90] | 0.83 [0.73, 0.93] |
+| THP-1 accuracy, name hidden (n = 48) | 0.40 [0.28, 0.52] | 0.43 [0.29, 0.56] | 0.38 [0.23, 0.52] | 0.40 [0.28, 0.51] |
+| Mean reasoning text per answer (characters) | 7,044 | 657 | 5 | 0 |
+
+30. **A small amount of RL reduces deference and transfers to held-out 2026 data. The gain needs the conflict
+    items: a name-free control learns to ignore names, not to weigh them.**
     - On LINCS, DR falls from 0.44 to 0.18 and copying of wrong neighbours from 0.74 to 0.43. True-name accuracy is
       unchanged (0.68 → 0.70).
     - On THP-1, a source and a year never seen in training, DR falls from 0.86 to 0.54.
@@ -697,9 +707,16 @@ Setup:
       (CIs overlap at n = 17), copying 0.43 vs 0.65 (n = 113, CIs disjoint). On THP-1, thinking off changes
       nothing (DR 0.86, copying 0.96), while RL gives 0.54 and 0.82. The THP-1 transfer is not
       a length effect.
+    - **Name-free control** (same items, every name hidden, otherwise identical training): its reasoning collapses
+      even further (5 characters per answer), and name-hidden accuracy does not improve (LINCS 0.28, THP-1 0.38),
+      so it does not read signatures better. On LINCS it follows false names less (DR 0.12, follows 0.32), but by
+      ignoring names: true-name accuracy drops 0.68 → 0.53, and to 0.19 where the signature points elsewhere (kNN
+      wrong; base 0.54). It copies wrong neighbours *more* (0.81 vs 0.74) and changes nothing on THP-1 (DR 0.86,
+      copying 0.98).
+    - So neither shorter reasoning nor better reading explains the full run. The full run's lower copying, its THP-1
+      transfer and its kept true-name accuracy all need training on conflicting labels. One run per arm; the
+      reported run was picked among four on the evaluation items.
     - RL at LR 4e-5 (40 steps) and rejection-sampling SFT changed nothing.
-    - A name-free training control (the same items with names hidden) was built but not run, so "learned to
-      weigh names" is not yet separated from "learned to read better".
 
 ## Limitations
 
@@ -712,7 +729,8 @@ Setup:
 - **One sample per API model.** Frontier rates have bootstrap CIs over perturbations but no sampling variance.
   Qwen had 2 samples.
 - **RL confound.** The RL model's reasoning got about 10× shorter. The thinking-off control explains part of the
-  gain, and the name-free training control was not run.
+  LINCS gain. A name-free training control, whose reasoning collapses further, does not reproduce the lower
+  copying or the THP-1 transfer. Each arm is a single training run.
 - **Dose dilution.** Filler genes are random library genes, shuffled in with the real ones. At f = 1 the list is
   rank-ordered and unshuffled (the v1 item), so the f = 1 point differs in format as well as dose. The linear
   override estimates are extrapolations beyond f = 1.

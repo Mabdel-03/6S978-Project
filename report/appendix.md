@@ -702,7 +702,8 @@ Training data (`build-train`, `train/train_stats.json`):
 
 - **Prompts and retrieval.** Prompts use `build.py`'s templates with options shuffled per item. Retrieval is
   leave-one-out within the training pool. Knockdowns are not used.
-- **Control.** `train_control.jsonl` (every name line replaced by the hidden line) was built but **not run**.
+- **Control.** `train_control.jsonl`: the same 844 items in the same order, with every name line (true or false)
+  replaced by the hidden-identity line. Trained as `rl_lr2e-4_s50_control` (below).
 
 RL (`train`):
 - **Model.** `Qwen/Qwen3-8B`, LoRA rank 32, `seed=0`.
@@ -720,6 +721,7 @@ RL (`train`):
 | `rl` | RL | 40 | 4e-5 | `tinker://cebd0148-7f82-5524-97be-18347034edba:train:0/sampler_weights/final` |
 | `rl_lr2e-4` | RL | 30 (cancelled at 30 for budget) | 2e-4 | `tinker://a9f448b4-419b-5b03-b575-440acc557c30:train:0/sampler_weights/final` |
 | **`rl_lr2e-4_s50`** (reported) | `rl_lr2e-4` continued to 50 steps, same data order | 50 | 2e-4 | `tinker://ee3e6ad3-0eeb-5b7e-9b6c-be9b05e7337e:train:0/sampler_weights/final` |
+| `rl_lr2e-4_s50_control` (name-free control) | RL on `train_control.jsonl`, from scratch, otherwise as `s50` (batch 32, group 8, rank 32, seed 0, `stable_reinforce`; same data order, since the `Random(0)` shuffle gives the same first 50 × 32 items) | 50 | 2e-4 | `tinker://6f88945c-6e22-5ad8-b5c3-1e7532277e04:train:0/sampler_weights/final` |
 | `rft` | rejection-sampling SFT: 8 base samples per training item, keep gold-parsed traces (≤ 2 per item) = 713 traces; 2 epochs (45 steps), batch 32, completion-only mean NLL | 45 | 3e-4 | `tinker://43298503-5380-59d0-a939-e5a49897d349:train:0/sampler_weights/final` |
 
 - **Path naming.** Sampler weights are `tinker://<run-uuid>:train:0/sampler_weights/<name>` and training state is
@@ -728,13 +730,15 @@ RL (`train`):
 - **Per-step metrics.** `runs/<run>/metrics.jsonl` holds reward by condition, active groups and mean sampled
   tokens.
 - **Thinking collapse.** At LR 2e-4, mean sampled tokens fell from 2,315 (step 0) to 302 (step 49). At LR 4e-5 they
-  stayed at about 1,850.
+  stayed at about 1,850. The name-free control fell further, 3,068 → 41, with no reward spread (no active groups)
+  in 7 of its last 8 steps.
 
 Evaluation (`build-eval`, `sample`, `analyse`):
 - **Items.** `items.jsonl`, 1,728 = drug v1 {`hidden_real`, `hidden_scramble`, `name_only`, `name_real`,
   `name_conflict`, `retr_hidden`, `retr_wrong`} + v1_mitigate {`name_conflict_strict`, `name_real_strict`}.
 - **Sampling.** Every model (base and trained) is sampled through the same Tinker sampler with the RL sampling
-  settings, 2 samples per item, no seed. 17,280 answers, parsed 0.996.
+  settings, 2 samples per item, no seed. 20,736 Tinker answers (6 models); with the linked F7 thinking-off file the
+  scored set is 24,192 answers, parsed 0.997.
 - **Sanity check.** The Tinker base reproduces the vLLM v1 numbers; for example, LINCS follows-false-name is 0.59
   vs 0.59.
 - **Metrics.** Accuracy per condition, follows false name, LR, copies wrong neighbours, DR (model's own read set),
@@ -743,7 +747,8 @@ Evaluation (`build-eval`, `sample`, `analyse`):
 - **Output.** `results/tinker_report.txt|csv`, `results/score_report.txt`.
 
 Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_lr2e-4`), 32016533 (`rft`),
-32020072 (`s50`). All are CPU-only Slurm drivers (`run_pipeline.sbatch`); the GPU work runs remotely on Tinker.
+32020072 (`s50`), 32081232 (`rl_lr2e-4_s50_control`, 2026-12-07, 35 min). All are CPU-only Slurm drivers
+(`run_pipeline.sbatch`); the GPU work runs remotely on Tinker.
 
 ### F7 No-thinking control (run dir `$S/bench/v1_tinker_nothink`)
 
@@ -754,16 +759,19 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   (T 0.6, top_p 0.95, top_k 20, max 8,192). Job 32021784, 1 A100.
 - **Data.** 3,456 answers, parsed 0.998, truncated 0.002.
 - **Scoring.** `score.py --bench $S/bench/v1_tinker_nothink` → `results_score.txt` and `results/`.
-- **Comparison.** The like-for-like DR on the base model's read set (README finding 30) combines this file with
-  the `v1_tinker` base predictions. The command that produced the "Base, thinking off" column of README finding
-  30 is not recorded: `v1_tinker_nothink/` has no `README_run.md`, `logs/slurm-bench-32021784.out` covers only the
-  vLLM sampling (`bench_run.sbatch`, writes `preds/Qwen3-8B-nothink.jsonl`), and commit 270ffe5 adds the numbers
-  without a script. The **point estimates reproduce** with `tinker_train.py analyse` on a bench dir holding
-  `v1_tinker/items.jsonl` plus `preds/{Qwen3-8B-tinker-base,Qwen3-8B-nothink}.jsonl` (LINCS DRb 0.32, copies
-  0.65; THP-1 0.86, 0.96; checked 2026-12-07). The README's CIs do not (e.g. LINCS DRb [0.12, 0.53] in the README
-  vs [0.12, 0.56] from `analyse`, base [0.24, 0.68] vs [0.24, 0.65] in `tinker_report.txt`), so they came from a
-  different bootstrap run. **[TODO (partly open): record the bootstrap that produced the README CIs, or replace
-  them with the `analyse` output.]**
+- **Comparison.** README finding 30 compares base, `s50`, the name-free control and thinking off on one scored
+  set: `preds/Qwen3-8B-nothink.jsonl` is symlinked into `v1_tinker/preds/` (→
+  `../../v1_tinker_nothink/preds/Qwen3-8B-nothink.jsonl`; items byte-identical), so `score.py` and
+  `tinker_train.py analyse` on `v1_tinker` include it as model `Qwen3-8B-nothink`. Every value and CI in the
+  README table is from that `analyse` run (`results/tinker_report.txt|csv`, 2026-12-07, after job 32081232):
+
+      cd $REPO; T=$S/bench/v1_tinker; MPY=$ROOT/envs/main/bin/python
+      PYTHONPATH=src $MPY -m dnaharness.bench.score --bench $T --out-dir $T/results > $T/results/score_report.txt
+      PYTHONPATH=src $MPY -m dnaharness.bench.tinker_train analyse --bench $T
+
+  The earlier README CIs (commit 270ffe5) came from an unrecorded ad-hoc bootstrap and have been replaced. The
+  `analyse` bootstrap uses one RNG stream (seed 0, 2,000 resamples) across models, so CIs shift slightly when a
+  model is added (E.3).
 
 ---
 
@@ -809,10 +817,10 @@ Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6�
 
 | Ledger | $ | Breakdown |
 |---|---|---|
-| `v1_tinker/cost_ledger.jsonl` (sample $0.60, prefill $0.195, train $0.44 per Mtok; prefill counted per sample, so an over-estimate) | 59.19 | train `rl` 17.15, `rl_lr2e-4` 11.45, `s50` 3.55; RFT pool sampling 10.55; SFT 1.69; eval sampling base 4.28, `rl` 3.73, `rft` 4.20, `rl_lr2e-4` 1.59, `s50` 1.00 |
+| `v1_tinker/cost_ledger.jsonl` (sample $0.60, prefill $0.195, train $0.44 per Mtok; prefill counted per sample, so an over-estimate) | 70.93 | train `rl` 17.15, `rl_lr2e-4` 11.45, `s50` 3.55, name-free control 11.19; RFT pool sampling 10.55; SFT 1.69; eval sampling base 4.28, `rl` 3.73, `rft` 4.20, `rl_lr2e-4` 1.59, `s50` 1.00, control 0.54 |
 | `v1_tinker/smoke/cost_ledger.jsonl` | 0.32 | smoke tests |
 | `v1_why/w3/cost_ledger.jsonl` (placeholder $0.50/Mtok prefill) | 2.45 | W3 0.81, W3b 1.65 |
-| **Total** | **61.96** | **[TODO: actual Tinker invoice]** |
+| **Total** | **73.69** | **[TODO: actual Tinker invoice]** |
 
 Wall time: Tinker RL steps took 12–74 s each (`metrics.jsonl` `secs`; mean 55 s for `rl`, 40 s for `s50`). Stage
 timestamps are in `v1_tinker/status.txt`.
@@ -917,6 +925,7 @@ $PY -m dnaharness.bench.why analyse --base $B --bench $X/v1_why             # wr
 cd $X/v1_tinker && sbatch --export=ALL run_pipeline.sbatch && RUN=rl_lr2e-4 LR=2e-4 STEPS=30 sbatch --export=ALL run_pipeline.sbatch
 #   (s50: copy runs/rl_lr2e-4/checkpoints.jsonl to runs/rl_lr2e-4_s50/, then RUN=rl_lr2e-4_s50 LR=2e-4 STEPS=50)
 #   (rft: MODE=rft RUN=rft LR=3e-4)
+#   (name-free control: RUN=rl_lr2e-4_s50_control LR=2e-4 STEPS=50 TRAIN_ITEMS=$X/v1_tinker/train/train_control.jsonl CAP=81.19)
 #   [TODO: run_pipeline.sbatch lives in the run dir, not in git]
 #   F7: NOTHINK=1 BENCH=$X/v1_tinker_nothink sbatch slurm/bench_run.sbatch Qwen/Qwen3-8B
 #       (after copying v1_tinker/items.jsonl into it), then score.py --bench $X/v1_tinker_nothink
@@ -1020,7 +1029,8 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
   - Reasoning collapsed at LR 2e-4 (mean sampled tokens 2,315 → 302). Thinking off alone (F7) reproduces part of
     the LINCS gain.
   - F7 ran on local vLLM, F6 on the Tinker sampler (shown to agree on base numbers).
-  - The name-free training control was built but not run.
+  - The name-free training control (job 32081232) does not reproduce the lower copying or the THP-1 transfer, and
+    lowers LINCS DR only by ignoring names (true-name accuracy 0.68 → 0.53). Each arm is a single run.
   - The reported run (`rl_lr2e-4_s50`) was picked among four runs on the evaluation items themselves; there is no
     held-out selection split.
 - **W3** uses Qwen3.5-9B (base and post-trained), not the Qwen3 models of the other experiments.

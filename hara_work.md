@@ -303,7 +303,7 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
 | Literature mitigations | `mitig2.py` | $38.87 (arms 1–4) + $11.04 (Opus demo arm) | Balanced demos best; claim framing ≈ strict note; blind-first, counterfactual CoT and contrastive decoding ≈ no help |
 | Reasons taxonomy | `why_traces.py` | free (local Qwen3-32B judge) | Doubters cite drug knowledge; what sets them apart is task interpretation (T6) |
 | Why tests W1 / W2 / W3 | `why.py` | free local + Tinker $2.45 (incl. W3b $1.65) | Any stated label is followed (codes more than names); stated unreliability barely matters; the base model defers as much |
-| RL on Tinker (Qwen3-8B LoRA) | `tinker_train.py` | ≈ $59.5 | LINCS DR 0.44 → 0.18, transfers to THP-1 (0.86 → 0.54); reasoning-length confound |
+| RL on Tinker (Qwen3-8B LoRA) | `tinker_train.py` | ≈ $71 | LINCS DR 0.44 → 0.18, transfers to THP-1 (0.86 → 0.54); a name-free control cuts LINCS DR only by ignoring names, with no copying drop or transfer |
 
 **Findings** (README numbers):
 - **20. Reading it right doesn't protect against deference.**
@@ -364,21 +364,27 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
     - true-name accuracy 0.68 → 0.70; hidden 0.27 → 0.30.
   - THP-1 (held-out 2026 data): DR 0.86 → 0.54.
   - **Caveat:** thinking length collapsed (mean reasoning text 7,044 → 657 characters).
-  - The no-thinking control (untrained Qwen3-8B, thinking off) explains part of the gain:
-    - LINCS: follows 0.54, DR 0.42, copies 0.65, true name 0.74, hidden 0.31;
-    - THP-1: follows 0.81, DR 0.69, copies 0.96.
-  - Training still adds clearly more (DR 0.18 vs 0.42; copying 0.43 vs 0.65).
+  - The no-thinking control (untrained Qwen3-8B, thinking off) explains part of the LINCS gain (DR on the base
+    model's read set):
+    - LINCS: follows 0.54, DR 0.32, copies 0.65, true name 0.74, hidden 0.31;
+    - THP-1: follows 0.81, DR 0.86, copies 0.96.
+  - Training still adds clearly more (DR 0.18 vs 0.32; copying 0.43 vs 0.65; THP-1 DR 0.54 vs 0.86).
+  - **Name-free training control** (same items, every name hidden, same settings; job 32081232, $11.73):
+    - reasoning collapses further (5 characters per answer); hidden accuracy unchanged (LINCS 0.28, THP-1 0.38);
+    - LINCS: follows 0.32, DR 0.12, but true-name accuracy 0.68 → 0.53 (0.54 → 0.19 when kNN is wrong), so it
+      ignores names rather than weighs them; copies wrong references *more* (0.81);
+    - THP-1: no change (DR 0.86, copies 0.98).
+    - So the lower copying, the THP-1 transfer and the kept true-name accuracy of the full run need training on
+      conflicting labels; shorter reasoning or better reading does not explain them.
   - LR 4e-5 RL and rejection-sampling SFT did nothing.
-  - A name-free training control was built but not run.
 
 **Spend so far:**
 - Prime ≈ $295 of $300.
 - OpenRouter ≈ $23 of the $50 project budget, before the runs now in flight (Opus demos, Sonnet / gpt-oss W1).
-- Tinker ≈ $61.96 of $250 by the cost ledgers (before the name-free control).
+- Tinker ≈ $73.69 of $250 by the cost ledgers ($61.96 + $11.73 for the name-free control).
 
 **Still open:**
 - Opus balanced-demo arm and the API W1 runs (running).
-- The name-free training control for RL.
 - A rephrased prompt ("what does this signature indicate?") to measure how much of the deference is task
   interpretation.
 
