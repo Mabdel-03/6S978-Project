@@ -143,6 +143,11 @@ class ChatEngine:
         import numpy as np
 
         out, stats = [], {"listed": 0, "mapped": 0, "unmapped": 0, "duplicate_after_mapping": 0}
+        # One artifact per kind (the submission schema rejects a second one). A P04 episode asks numeric_delta (q01,
+        # ``genes``) AND signed_rank (q02, ``ranked``): the ranked_genes artifact is then the model's own q02 list.
+        # The |delta|-ordered list derived from q01 is written only when no explicit ranked list was answered (the
+        # scorer reads ranked_genes only for an answered signed_rank query, so the derived list never scores).
+        explicit_ranked = any(sp["kind"] != "delta_profile" for sp in specs)
         for sp in specs:
             genes, vals = [], []
             for g, v in zip(sp["genes"], sp["values"]):
@@ -160,6 +165,8 @@ class ChatEngine:
             if sp["kind"] == "delta_profile":
                 out.append(EngineProfile("delta_profile", np.array(genes, dtype="U"), np.array(vals, np.float32),
                                          "mean_log1p_tp10k_delta", "matched_control", "delta_profile"))
+                if explicit_ranked:
+                    continue
                 order = sorted(range(len(genes)), key=lambda i: -abs(vals[i]))
                 out.append(EngineProfile("ranked_genes", np.array([genes[i] for i in order], dtype="U"),
                                          np.array([float(np.sign(vals[i])) for i in order], np.float32),

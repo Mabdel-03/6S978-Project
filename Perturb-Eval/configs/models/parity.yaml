@@ -107,6 +107,16 @@ c2s_scale_2b_outcome:
   decision: null
   primary_receipt: runs/g5-c2s-parity/c2s_scale_2b/parity.json   # sha256 4a3ac2d334d1ec41724e79a9e7509da560e34001c86b1fe82011752173b253de
   systems: [c2s_scale_2b]
+# C2S-Scale-27B HF<->vLLM greedy parity, recorded 2026-12-07 from runs/g5-c2s-parity (24 parity prompts + 3-cell card
+# example; HF reference job 32003197, vLLM job 32003198, both H100 80GB: the production GPU, DR-023 amendment).
+# PASSED every declared criterion: jaccard_top100 mean 0.877 [0.781, 0.950], residual_pearson 0.867 [0.818, 0.909],
+# n_genes_ratio 0.959; official cell-type example exact match 3/3. Two prompts diverge early (top-100 Jaccard 0.218 and
+# 0.239); the bootstrap lower bound still clears 0.7. Production c2s_scale_27b uses vLLM (its served config).
+c2s_scale_27b_outcome:
+  parity_status: passed
+  decision: null
+  primary_receipt: runs/g5-c2s-parity/c2s_scale_27b/parity.json   # sha256 0288502c9229d719d4ccb53972fcc67eed96785ea97f58c13f5b38acf6f6b793
+  systems: [c2s_scale_27b]
 # Endpoint-level sensitivity for a failed C2S parity, declared 2026-12-07 BEFORE any of its outputs exist. Report only:
 # it never changes a parity verdict. HF (reference engine) and vLLM regenerate the same dev parents; the scored
 # endpoints derived from each are compared.

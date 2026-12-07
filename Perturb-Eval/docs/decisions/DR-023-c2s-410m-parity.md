@@ -46,3 +46,17 @@ Status: accepted (2026-12-07) · Scope: `c2s_original_410m` (G5) · Criteria: `c
   them, such as P04 numeric profiles, are footnoted. Rank endpoints in the top 100 are the more stable read-out.
 - HF production would cost about 100 GPU-h per checkpoint for 410M alone and is out of budget for 27B, so the HF
   engine is used only for parity and the sensitivity subset.
+
+## Amendment (2026-12-07, G6): 27B parity on the production GPU type (H100), not H200
+
+Item 3 set the 27B verdict on H200. "Matched GPU type" means that HF and vLLM run on the same GPU type. Production
+should also be that type, so the verdict describes what is served.
+- The 27B is served on H100 80GB: G6 pilot jobs 32064095 and 32085426 on `ou_bcs_high`, bf16, `max_model_len` 8192.
+  It was never served on H200.
+- The parity jobs requested H200 and found no allocation in a day.
+- The HF reference runs at batch 1 over 24 prompts, so the 27B (about 54 GB of bf16 weights plus about 3 GB of KV
+  cache for one 8k sequence) fits on an 80 GB H100.
+
+The 27B parity jobs (HF 32003197, vLLM 32003198) therefore run on H100, with the criteria unchanged. Both jobs record
+the GPU in their logs and receipts. The C2S card's earlier "27B is not served on smaller GPUs" was wrong and is
+corrected.

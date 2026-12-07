@@ -76,6 +76,21 @@ def test_grid_counts_read_partition_or_membership(tmp_path):
     assert B.grid_counts(tmp_path, "v", ["P01", "P05", "P09"]) == {"P01": 1, "P05": 2}
 
 
+def test_grid_counts_scoped_to_a_split_profile(tmp_path):
+    """DR-024: an adapted system is projected onto its own profile's test rows only (legacy rows by their profile,
+    measured rows by membership); a family with no such row is absent, not zero."""
+    for fam, rows in {"P01": [{"profile": "G00", "partition": "test"}, {"profile": "G00", "partition": "dev"}],
+                      "P03": [{"membership": {"G02": "test", "G01": "train"}}, {"membership": {"G01": "test"}},
+                              {"membership": {"G02": "dev"}}, {"membership": {"G02": "test"}}],
+                      "P05": [{"membership": {"G01": "test"}}]}.items():
+        p = tmp_path / "derived" / "tasks" / "v" / fam / "index" / "meta.jsonl"
+        _w(p, rows)
+    fams = ["P01", "P03", "P05"]
+    assert B.grid_counts(tmp_path, "v", fams) == {"P01": 1, "P03": 3, "P05": 1}
+    assert B.grid_counts(tmp_path, "v", fams, profile="G02") == {"P03": 2}
+    assert B.grid_counts(tmp_path, "v", fams, profile="G00") == {"P01": 1}
+
+
 def test_pilot_report_gap_only_receipts_and_context_overflow_counts(tmp_path):
     from perturb_eval.analysis.pilot_report import declared_unsupported, receipts_for
 
@@ -91,3 +106,67 @@ def test_pilot_report_gap_only_receipts_and_context_overflow_counts(tmp_path):
     assert used == [] and unsup == [p] and excl == []
     assert declared_unsupported(unsup) == {"M04": 1}
     assert declared_unsupported(unsup, "context_overflow") == {"P05": 2}
+
+
+def test_costs_merge_writers_of_one_config(tmp_path):
+    """A pilot spread over a union job and a follow-up that replays it: requests are deduplicated (the generating row
+    wins), wall time and generated counts are summed, and writers of another config are not picked or merged."""
+    import os
+
+    run, sysn = "r1", "sysA"
+    pd = tmp_path / "runs" / run / "predict"
+    pd.mkdir(parents=True)
+    for w, wall in (("11", 30.0), ("12", 10.0)):
+        (pd / f"{sysn}.{w}.json").write_text(json.dumps({"system_config_sha256": "abc", "generation_wall_s": wall,
+                                                         "tokens": {"generated_tokens": 100}}))
+    (pd / f"{sysn}.9.json").write_text(json.dumps({"system_config_sha256": "old", "generation_wall_s": 999.0}))
+    _w(pd / f"{sysn}.9.requests.jsonl", [{"request_id": "x", "family": "P01", "status": "ok", "served_from": "generated"}])
+    _w(pd / f"{sysn}.11.requests.jsonl", [
+        {"request_id": "a", "family": "P01", "status": "ok", "served_from": "generated"},
+        {"request_id": "b", "family": "P01", "status": "ok", "served_from": "generated"}])
+    _w(pd / f"{sysn}.12.requests.jsonl", [  # follow-up: replays a and b, generates the new P05 request c
+        {"request_id": "a", "family": "P01", "status": "ok", "served_from": "ledger_replay"},
+        {"request_id": "b", "family": "P01", "status": "ok", "served_from": "ledger_replay"},
+        {"request_id": "c", "family": "P05", "status": "ok", "served_from": "generated"}])
+    os.utime(pd / f"{sysn}.11.json", (1, 1))
+    os.utime(pd / f"{sysn}.12.json", (2, 2))
+    u = lambda g: {"usage": {"generated_tokens": g, "prompt_tokens": 10, "wall_time_s": 1.0, "hardware": "GPU-X"}}
+    _w(tmp_path / "runs" / run / "ledger" / sysn / "l.jsonl", [
+        {"request_id": "a", "response": u(10)}, {"request_id": "b", "response": u(30)},
+        {"request_id": "c", "response": u(500)}, {"request_id": "x", "response": u(7)}])
+    assert B.pick_writers(tmp_path, run, sysn, "abc") == ["11", "12"]
+    c = B.pilot_costs(tmp_path, run, sysn, ["11", "12"])
+    assert c["n_requests"] == 3 and c["n_generated"] == 3 and c["generation_wall_s"] == 40.0
+    assert c["job_s_per_generated_request"] == 40.0 / 3 and c["tokens"] == {"generated_tokens": 200}
+    assert c["families"]["P01"]["n"] == 2 and c["families"]["P01"]["generated_tokens"]["mean"] == 20.0
+    assert c["families"]["P05"]["generated_tokens"]["mean"] == 500.0
+    import pytest
+
+    with pytest.raises(ValueError):
+        B.pilot_costs(tmp_path, run, sysn, ["9", "11"])
+
+
+def test_costs_of_pregenerated_profiles_use_the_attributed_batch_wall(tmp_path):
+    """DR-004 hf_batch (CellGemma): predict only reads cached profiles, so its own generation wall (CPU) is not the
+    GPU cost; the batch wall attributed to the records read is, spread over the requests answered from them.
+    Unsupported requests take no share; a missing attribution leaves the rate missing, never 0."""
+    run, sysn = "r1", "cg"
+    pd = tmp_path / "runs" / run / "predict"
+    pd.mkdir(parents=True)
+    (pd / f"{sysn}.7.json").write_text(json.dumps({
+        "system_config_sha256": "abc", "generation_wall_s": 2.0,
+        "generation_accounting": {"engine": "hf_batch", "n_records": 3, "batch_wall_s_attributed": 300.0}}))
+    _w(pd / f"{sysn}.7.requests.jsonl", [
+        {"request_id": "a", "family": "P03", "status": "ok", "served_from": "generated"},
+        {"request_id": "b", "family": "P03", "status": "ok", "served_from": "profile_cache"},
+        {"request_id": "c", "family": "P04", "status": "ok", "served_from": "generated"},
+        {"request_id": "d", "family": "I02", "status": "unsupported_interface", "served_from": None}])
+    c = B.pilot_costs(tmp_path, run, sysn, "7")
+    assert c["rate_basis"] == "pregenerated_batch_wall"
+    assert c["generation_wall_s"] == 300.0 and c["n_generated"] == 3
+    assert c["job_s_per_generated_request"] == 100.0
+    (pd / f"{sysn}.7.json").write_text(json.dumps({
+        "system_config_sha256": "abc", "generation_wall_s": 2.0,
+        "generation_accounting": {"engine": "hf_batch", "n_records": 3, "batch_wall_s_attributed": None}}))
+    c = B.pilot_costs(tmp_path, run, sysn, "7")
+    assert c["rate_basis"] == "pregenerated_batch_wall_missing" and c["job_s_per_generated_request"] is None

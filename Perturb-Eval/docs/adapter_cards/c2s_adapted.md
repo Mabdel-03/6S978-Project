@@ -14,24 +14,20 @@ Decision: DR-024. Incident: `INCIDENT-2026-12-07-adapted-c2s.md` (resolved). Rec
 `configs/training/c2s_adapted.yaml` (schema 1.0.0, split v0.1.0). Code: `training/` (`select.py`, `build_data.py`,
 `leakage.py`, `examples.py`, `trainer.py`, `export.py`, `sanity.py`).
 
-## Status (2026-12-07): training in progress, no adapted output yet
+## Status (2026-12-07, G6)
 
-| System | Job | Planned optimizer steps (eval every) | GPU (requested) | State on 2026-12-07 |
-|---|---|---|---|---|
-| `c2s_410m_adapted_legacy` | 32024798 | 4,368 (364) | L40S | running; interim best-dev checkpoint under `_work/` |
-| `c2s_410m_adapted_g02` | 32026580 | 6,458 (538) | L40S | running; interim best-dev checkpoint under `_work/` |
-| `c2s_2b_adapted_legacy` | 32024799 | 4,368 (364) | H200 | queued |
-| `c2s_2b_adapted_g02` | 32026582 | 6,458 (538) | H100 | queued |
+| System | Training job | Optimizer steps (eval every) | Dev loss, parent → adapted | GPU-h | Lock (files digest) | G5 | G6 pilot |
+|---|---|---|---|---|---|---|---|
+| `c2s_410m_adapted_legacy` | 32024798 (L40S) | 4,368 of 4,368 (364), no early stop | 2.053 → 1.336 | 1.9 | `8e3696a9…` | PASS | done (32089410) |
+| `c2s_410m_adapted_g02` | 32026580 (L40S) | 6,458 of 6,458 (538), no early stop | 2.117 → 1.296 | 2.83 | `549e3e21…` | PASS | done (32066039, 32088202) |
+| `c2s_2b_adapted_legacy` | 32024799 | 4,368 (364) planned | — | — | — | blocked_pending_compute | blocked (DR-048) |
+| `c2s_2b_adapted_g02` | 32026582 | 6,458 (538) planned | — | — | — | blocked_pending_compute | blocked (DR-048) |
 
-**Not yet measured, for all four:**
-- the checkpoint and lock: `$PE/models/adapted/<system>/final/` and `locks/models/<system>.json`, with `revision` =
-  files digest, `regime: adapted` and `parent_system`;
-- `export_summary.json`: best step, best and parent dev loss, steps, GPU-h;
-- `final/training_manifest.json`: the full curve;
-- `sanity_dev.json`;
-- any prediction.
-
-These appear at the listed paths when each job finishes. The interim `_work/` checkpoints are not results.
+- **410M.** Both fine-tunes finished, exported and locked. Paths: `$PE/models/adapted/<system>/final/`,
+  `export_summary.json` and `final/training_manifest.json`. The best-dev checkpoint was the last step in both cases.
+  The dev-only sanity numbers are in the `docs/GATES.md` G5 rows; the receipts are `sanity_dev.json`.
+- **2B.** Both jobs have been queued since 2026-12-06 behind the shared per-user GPU QOS and have not started. The
+  registry carries `blocked` (DR-048). They join through a G6 addendum after training, lock and sanity.
 
 ## Checkpoint, revision and lock
 
@@ -137,7 +133,23 @@ Views: `baseline_profile` only. `metadata_only` and profile-less views are `unsu
 
 ## G6 dev pilot
 
-**Not yet run**, because no adapted checkpoint is exported yet.
+The pilot used the `all15` plan scoped to each system's own split profile (DR-024; `scoped_plan` reads the plan's
+per-family files, DR-048 §3). It ran in `pilot-g6-20261207` on draw 0, plus draws 1–2 on the multi-draw subset, with a
+2% live audit.
+
+| System (config) | Job | Requests | `ok` | `unsupported_interface` | Infra errors | Live audit |
+|---|---|---|---|---|---|---|
+| `c2s_410m_adapted_legacy` (`c8495879`) | 32089410 | 244 (P01 164, P02 80) | 107 | 137: 122 `metadata_only` view; 15 K562-Set `baseline_profile` (readouts are cluster names, as for the frozen parent) | 0 | 6 compared, clean |
+| `c2s_410m_adapted_g02` (`876b14bb`) | 32066039 | 392 (P03 68, P04 24, P07 2, P08 4 `ok`; I02 and P05 unsupported) | 98 | 294 | 0 | 14 compared, clean |
+| `c2s_410m_adapted_g02` (`876b14bb`) | 32088202 (P06, DR-048 §3) | 20 | 20 | 0 | 0 | none selected |
+
+Packaging:
+- `legacy` was packaged on `v0.1.0-legacy-r2`.
+- `g02` was packaged on `v0.1.0-core-b` and `-core-d`. Its `core-a` and `core-c` receipts are unsupported-only
+  (`classification.json`).
+
+Each system answers only in its own profile's cells. The other cells are declared out of scope in the G6 matrix and
+are not failures.
 
 ## Modifications from upstream (DR-024 "Deviations")
 

@@ -90,3 +90,36 @@ def test_context_overflow_closes_a_cell_and_is_reported_on_its_own(tmp_path):
     assert c["state"] == "unsupported" and c["declared_unsupported"] == {0: 3} and c["context_overflow"] == {0: 2}
     assert mx["gate_pass"] is True
     assert "Of which context overflow (draw 0): a/S01 2." in to_markdown(mx)
+
+
+def test_scoped_plan_reads_each_family_file_of_the_plan(tmp_path):
+    """The scoped expected counts come from the plan's per-family id files (not a stale union file)."""
+    import json
+
+    import pytest
+
+    from perturb_eval.analysis.g6_matrix import scoped_plan
+
+    plan = tmp_path / "plan"
+    plan.mkdir()
+    (plan / "all14.ids").write_text("e1\n")  # a stale union file must not be read
+    (plan / "all14.multi.ids").write_text("")
+    metas = {"P05": [{"episode_id": "e1", "profile": "G02", "partition": "dev"},
+                     {"episode_id": "e2", "profile": "G02", "partition": "train"},
+                     {"episode_id": "e3", "profile": "G01", "partition": "dev", "membership": {"G02": "dev"}}],
+             "P06": [{"episode_id": "f1", "profile": "G06", "partition": "dev", "membership": {"G02": "dev"}},
+                     {"episode_id": "f2", "profile": "G06", "partition": "dev"}]}
+    for fam, ms in metas.items():
+        d = tmp_path / "root" / "derived" / "tasks" / "v0.1.0" / fam / "index"
+        d.mkdir(parents=True)
+        (d / "meta.jsonl").write_text("".join(json.dumps(m) + "\n" for m in ms))
+        (plan / f"{fam}.ids").write_text("".join(m["episode_id"] + "\n" for m in ms))
+    (plan / "P05.multi.ids").write_text("e3\n")
+    (plan / "P06.multi.ids").write_text("")
+    fams, keep = scoped_plan(tmp_path / "root", plan, "G02", ["P05", "P06"])
+    assert fams == {"P05": {"n_episodes": 2, "n_multi_draw_episodes": 1},
+                    "P06": {"n_episodes": 1, "n_multi_draw_episodes": 0}}
+    assert keep == {"draw0": ["e1", "e3", "f1"], "multi": ["e3"]}
+    (plan / "P06.multi.ids").unlink()
+    with pytest.raises(FileNotFoundError):
+        scoped_plan(tmp_path / "root", plan, "G02", ["P05", "P06"])

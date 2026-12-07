@@ -38,14 +38,18 @@ CLOSED_LABELS = ("blocked", "excluded", "not_built", "out_of_scope")
 def scoped_plan(root: Path, plan_dir: Path, profile: str, families: list[str]) -> tuple[dict[str, dict[str, int]],
                                                                                          dict[str, list[str]]]:
     """A split-profile system (DR-024: adapted C2S) is piloted only on the plan's episodes that are DEV under its own
-    profile. -> ({family: {n_episodes, n_multi_draw_episodes}} for families with any, {"draw0"|"multi": ids})."""
+    profile. -> ({family: {n_episodes, n_multi_draw_episodes}} for families with any, {"draw0"|"multi": ids}).
+
+    The episode ids are the plan's own per-family files (``<F>.ids``, ``<F>.multi.ids``, written by ``run pilot-plan``
+    with the summary), so the scoped counts always describe the same plan as ``summary.json``. A missing family file
+    is an error, never an empty family."""
     from ..runs.predict import profile_partition
 
-    ids = set((plan_dir / "all14.ids").read_text().split())
-    mids = set((plan_dir / "all14.multi.ids").read_text().split())
     fams: dict[str, dict[str, int]] = {}
     keep: dict[str, list[str]] = {"draw0": [], "multi": []}
     for f in families:
+        ids = set((plan_dir / f"{f}.ids").read_text().split())
+        mids = set((plan_dir / f"{f}.multi.ids").read_text().split())
         mp = root / "derived" / "tasks" / "v0.1.0" / f / "index" / "meta.jsonl"
         metas = {m["episode_id"]: m for m in map(json.loads, mp.read_text().splitlines())}
         d0 = sorted(e for e in ids if e in metas and profile_partition(metas[e], profile) == "dev")

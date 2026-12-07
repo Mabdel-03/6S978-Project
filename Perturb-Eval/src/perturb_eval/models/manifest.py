@@ -227,8 +227,14 @@ def system_config(system_id: str, engine: str) -> dict[str, Any]:
     block = srv["chat_systems"].get(system_id)
     if block is None:
         raise ManifestError(f"{system_id} has no serving block in configs/models/serving.yaml")
+    from ..services import openai_engine
+
+    # readout_sha256 (DR-047 amendment, INCIDENT-2026-12-07-chat-p04-ranked): the chat engine turns the parsed answer
+    # into profile artifacts (P04 delta_profile / ranked_genes), so its source is part of the served config, exactly
+    # as the profile engines' readouts are.
     return {"system_id": system_id, "registry": reg, "serving": block, "vllm_defaults": srv["vllm_defaults"],
             "engine": engine, "text_protocol_sha256": text_protocol_sha256(),
+            "readout_sha256": {"chat_engine": _src_sha(openai_engine)},
             "serving_schema": srv["schema_version"]}
 
 

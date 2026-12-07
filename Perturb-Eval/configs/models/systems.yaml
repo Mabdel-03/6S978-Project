@@ -32,8 +32,10 @@ systems:
   # ---------------- optional, user opted in 2026-12-06 (separate tables)
   c2s_410m_adapted_legacy: {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G00, required: false}
   c2s_410m_adapted_g02:    {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G02, required: false}
-  c2s_2b_adapted_legacy:   {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G00, required: false}
-  c2s_2b_adapted_g02:      {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G02, required: false}
+  c2s_2b_adapted_legacy:   {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G00, required: false,
+                            blocked: "blocked_pending_compute: train-only fine-tune not started; job 32024799 queued since 2026-12-06 behind the saturated GPU queue (scheduler estimate 2026-12-13); G6 addendum after training, lock and dev sanity (DR-048)"}
+  c2s_2b_adapted_g02:      {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G02, required: false,
+                            blocked: "blocked_pending_compute: train-only fine-tune not started; job 32026582 queued since 2026-12-06 behind the saturated GPU queue (scheduler estimate 2026-12-13); G6 addendum after training, lock and dev sanity (DR-048)"}
   cellgemma_plus_qwen3_8b: {class: composite, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, required: false}
   # composite ablations (DR-026): same chat model and prompt format; the tool block is shuffled or withheld
   cellgemma_plus_qwen3_8b_shuffledtool: {class: composite, parent: cellgemma_plus_qwen3_8b, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, ablation: tool_shuffled, required: false}

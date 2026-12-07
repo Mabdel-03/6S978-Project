@@ -82,3 +82,22 @@ Pythia is the base LM of C2S-410M with no cell-sentence training (DR-027), and i
 0.735 from a model that has never seen a cell sentence is the gene-prior shortcut in its plainest form. The parent
 pair is therefore read through within-gene AUROC and beside `control_expression_only`, exactly as for C2S.
 
+## Addendum 2 (2026-12-07): `c2s_scale_27b` calibrator
+
+C2S-Scale-27B produced calibration-set profiles in job 32064095 (run `calib-c2s-20261207`, the same 843 TRAIN
+episodes: 771 `ok`, 72 `unsupported_interface`). Its calibrator was fitted by the same rule in job 32085238 (CPU,
+cache-only) and is frozen as `locks/calibrators/c2s_scale_27b.legacy.v1.json` (sha256 `80769146…`). It is named in
+`serving.yaml`, which changes `c2s_scale_27b`'s `system_config_sha256`.
+
+The same job had already run the G6 pilot under the uncalibrated config, to fill the content-addressed profile cache.
+Those rows carry the old config hash and are never packaged. The pilot is replayed under the calibrated config: the
+profile cache is keyed by the exact model input, so only P06 generates.
+
+| System | Kind | Out-of-fold log loss: base rate / fixed map / fitted | Pooled AUROC fitted |
+|---|---|---|---|
+| `c2s_scale_27b` | binary_de | 0.411 / 0.747 / **0.234** | 0.880 |
+| | binary_direction | 0.676 / 0.717 / **0.657** | 0.597 |
+
+The weight again sits on `listed`: 0.88 per SD for `binary_de`, against −0.09 for `abs_v`. As for 410M and Pythia, the
+27B rows are read through within-gene AUROC and beside `control_expression_only`.
+

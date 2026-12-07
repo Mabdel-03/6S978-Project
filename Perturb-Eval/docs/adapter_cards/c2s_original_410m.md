@@ -155,8 +155,8 @@ Secondary metrics (report only):
 
 Consequence:
 - Production stays on vLLM, and the criteria are not re-declared. The outcome is recorded in `parity.yaml`
-  `c2s_original_410m_outcome`. Unlike CellGemma and CellWhisperer, `run predict` does **not** copy it into C2S
-  predict summaries: the G6 pilot summary has `parity_status: null`.
+  `c2s_original_410m_outcome`. `run predict` copies it into every predict summary: the G6 pilot summaries (jobs
+  32049222, 32064255, 32076111) carry `parity_status: failed_list_length_ratio`.
 - An endpoint-level sensitivity (`c2s_endpoint_sensitivity`: 48 dev parents, HF versus vLLM scored endpoints,
   report only) was declared before any output existed. **Not yet measured**: there is no output on disk. It will
   appear under `$PE/runs/` and in the G5 section of `docs/GATES.md`.

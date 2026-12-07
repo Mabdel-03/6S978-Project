@@ -85,7 +85,7 @@ profile_systems:
     decoding: {temperature: 0.0}
     top_genes: 1000
     template: t10
-    calibrator: null
+    calibrator: c2s_scale_27b.legacy.v1.json   # DR-041 addendum 2; sha256 80769146eab8088b07f6170443468a02eb105074b3b62c230c57bf3bdb768a51
     decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
   # Exact parent of c2s_original_410m (DR-027): same template, decoding and readout; Pythia-410M has 2,048 positions
   # (C2S-410M: 8,192), so the control sentence is the top 200 genes (prompt + 4 x 200 + 32 generated tokens fit).

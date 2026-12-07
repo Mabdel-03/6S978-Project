@@ -2,7 +2,7 @@
 
 Systems: `c2s_scale_2b` and `c2s_scale_27b` (`configs/models/systems.yaml`: class `c2s_scale`, regime
 `frozen_native`, engine `vllm`, `required: true`). Spec §11.4. Decisions: DR-006 (frozen perturbation completion is
-**exploratory**) and DR-023 item 3 (own parity verdicts on matched GPUs: L40S for 2B, H200 for 27B).
+**exploratory**) and DR-023 item 3 (own parity verdicts on matched GPUs: L40S for 2B, H100 for 27B per the DR-023 amendment).
 
 The native protocol, readout, fitted components and interfaces are **identical to `c2s_original_410m`**. That
 covers the template, control sentence, phrase, budget, parser, rank model, Δ̂, query readout and unsupported
@@ -62,13 +62,27 @@ Secondary metrics:
   engines. That matches the cell-type label sci-Plex carries in CELLxGENE ("cultured cell"), which is circumstantial
   evidence of D06 exposure (see the exposure matrix), not proof.
 
-**`c2s_scale_27b`: not yet measured.**
-- Parity jobs: HF 32003197 and vLLM 32003198, H200 per DR-023, both queued on 2026-12-07.
-- Only the prompt file `hf/parity.prompts.jsonl` exists under `$PE/runs/g5-c2s-parity/c2s_scale_27b/`.
-- The verdict will appear in `parity.yaml` as a `c2s_scale_27b_outcome` block and in the G5 section of
-  `docs/GATES.md`.
+**`c2s_scale_27b`: PASS** (receipt `$PE/runs/g5-c2s-parity/c2s_scale_27b/parity.json`, sha256 `0288502c…`;
+`parity.yaml c2s_scale_27b_outcome`). HF reference job 32003197 and vLLM job 32003198, both on H100 80GB (the
+production GPU, DR-023 amendment).
 
-As for the 410M, `run predict` does not copy the parity outcome into C2S predict summaries (`parity_status: null`).
+| Criterion | Declared | Result |
+|---|---|---|
+| `jaccard_top100` | mean ≥ 0.80, CI low ≥ 0.70 | 0.877 [0.781, 0.950] |
+| `residual_pearson` | mean ≥ 0.80, CI low ≥ 0.70 | 0.867 [0.818, 0.909] |
+| `list_length_ratio` | [0.85, 1.15] | 0.959 |
+| card cell-type example, exact match | 1.0 | 3/3 |
+
+Secondary metrics:
+- `exact_text` 0 of 24; median first divergent gene at position 23.5.
+- All 24 prompts ended `length` in both engines.
+- 22 of 24 prompts have top-100 Jaccard ≥ 0.70. Two diverge early (0.218 and 0.239), which is why 27B agreement is
+  lower than 2B's.
+- The card example answers `"cultured cell.<ctrl100>"` for all three sci-Plex3 lines on both engines, as for 2B.
+
+Every predict summary carries the declared parity outcome (`parity_status`, `parity`; `cli.py run predict`). The 27B G6
+pilot summary (job 32085426) predates this verdict and says `not_assessed`. `parity.yaml` is not part of the config
+hash, so the config stays `05a11c7f`, and later runs carry `passed`.
 
 ## G6 dev pilot
 
@@ -89,14 +103,14 @@ As for the 410M, `run predict` does not copy the parity outcome into C2S predict
   `stop`.
 - Draws 1 and 2 are identical (greedy decoding).
 
-**`c2s_scale_27b`: not yet run.** It waits for its parity verdict and an H200 allocation.
+**`c2s_scale_27b`:** piloted on H100 (calibrated replay job 32085426, config `05a11c7f`, DR-041 addendum 2). Results are in the G6 report. Its parity verdict (jobs 32003197/98, H100) is PASS, recorded after the pilot ran.
 
 ## Modifications from upstream
 
 The modifications are the 410M table (`c2s_original_410m.md`): pseudobulk control sentence, vLLM serving, rank-model
 readout, and an optional calibrator (none fitted). Scale-specific points:
 - Parity compares HF and vLLM at bf16 on the GPU type DR-023 declares for each size.
-- 27B is not served on smaller GPUs: DR-023 fixes H200.
+- 27B is served on H100 80GB (bf16, `max_model_len` 8192; G6 pilot jobs 32064095, 32085426). Its parity verdict is measured on the same GPU type (DR-023 amendment; first declared as H200).
 
 ## Known limitations and failure modes
 

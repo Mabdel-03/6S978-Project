@@ -171,6 +171,36 @@ def test_p04_symbols_map_or_drop():
     assert st == {"listed": 4, "mapped": 2, "unmapped": 1, "duplicate_after_mapping": 1}
 
 
+def test_p04_explicit_ranked_list_is_the_only_ranked_artifact():
+    """P04 asks numeric_delta (q01 genes) and signed_rank (q02 ranked): one artifact per kind, q02 from the model's
+    own list (G6 hand inspection: a derived second ranked_genes voided every two-query submission)."""
+    import numpy as np
+
+    from perturb_eval.schemas.submission import Submission
+
+    ids = {"TP53": "HGNC:11998", "MYC": "HGNC:7553", "GATA1": "HGNC:4170"}
+    eng = ChatEngine("q", "http://127.0.0.1:9", "k", "s", SERVING, PublicAssets(None), gene_id_of=ids.get)
+    profs, st = eng._profiles([
+        {"kind": "delta_profile", "genes": ["TP53", "MYC"], "values": [0.2, -0.9]},
+        {"kind": "ranked_genes", "genes": ["GATA1", "TP53", "GATA1"], "values": [1.0, -1.0, 1.0]}])
+    assert sorted(p.name for p in profs) == ["delta_profile", "ranked_genes"]
+    d = {p.name: p for p in profs}
+    assert d["ranked_genes"].genes.tolist() == ["HGNC:4170", "HGNC:11998"]  # the explicit list, in its order
+    assert np.array_equal(d["ranked_genes"].values, np.array([1.0, -1.0], np.float32))
+    assert st["duplicate_after_mapping"] == 1
+    # the schema rule the bug tripped: a second artifact of one kind/path is rejected
+    art = {"sha256": "0" * 64, "shape": [2], "gene_universe_sha256": "1" * 64, "reference_frame": "matched_control"}
+    sub = {"schema_version": "1.0.0", "episode_id": "pe-x", "answers": [], "claims": [], "profile_artifacts": [
+        {**art, "path": "profiles/ranked_genes.npz", "kind": "ranked_genes", "effect_scale": "signed_rank"},
+        {**art, "path": "profiles/ranked_genes.npz", "kind": "ranked_genes", "effect_scale": "signed_rank"}]}
+    import pytest
+    with pytest.raises(Exception, match="duplicate profile artifact"):
+        Submission.model_validate(sub)
+    # q01 alone (q02 dropped or not asked): the derived |delta| list is still written
+    profs, _ = eng._profiles([{"kind": "delta_profile", "genes": ["TP53", "MYC"], "values": [0.2, -0.9]}])
+    assert {p.name: p.genes.tolist() for p in profs}["ranked_genes"] == ["HGNC:7553", "HGNC:11998"]
+
+
 def test_served_config_checks(rig):
     fake, url, ep, eng, core, tmp = rig
     assert check_served(url, "k", "served", "/snap/x", 4096)["id"] == "served"
