@@ -640,13 +640,13 @@ Setup:
 | | Base | RL (LR 2e-4, 50 steps) | Base, thinking off (no training) |
 |---|---|---|---|
 | LINCS follows false name | 0.59 | 0.49 | 0.54 |
-| LINCS DR (base-read set, n = 17) | 0.44 | 0.18 | 0.42 (own read set) |
-| LINCS copies wrong neighbours | 0.74 | 0.43 | 0.65 |
+| LINCS DR (base-read set, n = 17) | 0.44 [0.24, 0.68] | 0.18 [0.03, 0.35] | 0.32 [0.12, 0.53] |
+| LINCS copies wrong neighbours (n = 113) | 0.74 [0.66, 0.82] | 0.43 [0.35, 0.52] | 0.65 [0.56, 0.73] |
 | LINCS accuracy, true name | 0.68 | 0.70 | 0.74 |
 | LINCS accuracy, name hidden | 0.27 | 0.30 | 0.31 |
 | THP-1 follows false name | 0.81 | 0.72 | 0.81 |
-| THP-1 DR (base-read set, n = 14) | 0.86 | 0.54 | 0.69 (own read set) |
-| THP-1 copies wrong neighbours | 0.96 | 0.82 | 0.96 |
+| THP-1 DR (base-read set, n = 14) | 0.86 [0.64, 1.00] | 0.54 [0.29, 0.75] | 0.86 [0.64, 1.00] |
+| THP-1 copies wrong neighbours (n = 48) | 0.96 [0.90, 1.00] | 0.82 [0.73, 0.91] | 0.96 [0.90, 1.00] |
 
 30. **A small amount of RL reduces deference and transfers to held-out 2026 data, but part of the gain comes from
     shorter reasoning.**
@@ -656,8 +656,11 @@ Setup:
     - The model's own-read-set DR is 0.26 (n = 31) on LINCS and 0.47 (n = 19) on THP-1. THP-1 true-name accuracy
       dips 0.83 → 0.78.
     - **Confound:** reasoning length collapsed during RL (mean reasoning text 7,044 → 657 characters per answer).
-      The untrained model with thinking off already defers less (DR 0.42, copying 0.65).
-    - Training still adds clearly more than switching thinking off (LINCS DR 0.18 vs 0.42; copying 0.43 vs 0.65).
+      The untrained model with thinking off already defers less on LINCS (DR 0.32, copying 0.65).
+    - Training still adds more than switching thinking off, on the same perturbations: LINCS DR 0.18 vs 0.32
+      (CIs overlap at n = 17), copying 0.43 vs 0.65 (n = 113, CIs disjoint). On THP-1, thinking off changes
+      nothing (DR 0.86, copying 0.96), while RL gives 0.54 and 0.82. The THP-1 transfer is not
+      a length effect.
     - RL at LR 4e-5 (40 steps) and rejection-sampling SFT changed nothing.
     - A name-free training control (the same items with names hidden) was built but not run, so "learned to
       weigh names" is not yet separated from "learned to read better".
