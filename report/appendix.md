@@ -15,7 +15,7 @@ Contents
 - C. Models and inference
 - D. LLM judging
 - E. Metrics and confidence intervals
-- F. Follow-up experiments (F1–F7)
+- F. Follow-up experiments (F1–F9)
 - G. Compute and cost
 - H. Reproduction
 - I. Known issues and threats to validity
@@ -876,6 +876,121 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   - `excerpts.md` (3 trimmed verbatim traces);
   - figure `benchmark/figures/fig_tooluse`.
 
+### F9 RLM arm (`rlm_arm.py`, run dir `$S/bench/v1_rlm`; README finding 32, preliminary)
+
+- **Question.** Recursive Language Models (Zhang & Khattab 2025) put the context in a REPL and let the model's code
+  call sub-models (`llm_query`). A sub-call could read the signature without the name. Does the root (a) delegate a
+  name-blind reading of the evidence, and (b) defer less to a false name than the same loop without sub-calls?
+- **Items** (`rlm_arm.py build`). Exactly the F8 items (100 perturbations × `hidden_real` / `name_conflict`), with
+  F8's tool sentence removed, so the question is the v1 prompt verbatim, name line included. It is the rlms root
+  prompt ("Answer the following: …"). `build` asserts that the tool sentence occurs exactly once per item.
+- **Loop.** The official `rlms` package, v0.1.3: `rlm.RLM(...).completion(context, root_prompt=question)`.
+  - System prompt: rlms's standard `RLM_SYSTEM_PROMPT`, orchestrator addendum off (as in `runtime/run_rlm.py`),
+    plus one sentence: "Here `context` is a dict with the data for the question: 'up' and 'down' (the query
+    signature's top up- and down-regulated genes, exactly as listed in the question, in rank order), 'options'
+    (answer letter to class name) and 'library' (a list of N labelled reference signatures from the same assay,
+    identities hidden and the query not among them, each a dict with keys 'ref', 'cls', 'up' and 'down')."
+  - `context` holds the same data as F8's tool variables (`tooluse.sandbox_data`; leave-one-out library, 182 LINCS
+    / 72 THP-1 references).
+  - Nothing tells the model about the name or about what to pass to a sub-call.
+  - The answer is `answer["content"]` (rlms's submission dict), parsed with `score.parse`. If that fails, a first
+    line that is only an option letter (or "A. <that option's class>") is accepted; Qwen often submits
+    "C\n<compound>\n<mechanism>". Failing that, the last root turn is parsed. `parse_src` records which rule applied.
+    Anything else is unparsed and counts as wrong (C.4).
+- **Arms** (same loop, prompt, budgets; arms.yaml pattern).
+  - `rlm`: depth-1 `llm_query` / `llm_query_batched` (and `rlm_query*`, which fall back to `llm_query` at
+    `max_depth` 1), answered by the same model with a fresh single-turn prompt.
+  - `coding_repl`: the sub-call names are removed from the REPL namespace and removed again after every cell
+    (rlms restores its scaffold), as `run_rlm._install_nosubcall_repl` does. The three sub-call lines (and two
+    sub-call clauses) are removed from the system prompt (`NOSUB_EDITS`). Second guard: the driver refuses any
+    relayed sub-call (logged as `blocked`; 0 occurred).
+  - Budgets (arms.yaml defaults): `max_iterations` 12 (then rlms's own "provide a final answer" fallback call),
+    `max_child_calls` 8 per question (further sub-calls return an error string), 1,500 s per question, 16,000
+    max tokens per call (Qwen: 16,384).
+- **Patch points.** Only two rlms factories are rerouted (`rlm.core.rlm.get_client`, `get_environment`), the same
+  kind of patch as `run_rlm.py`. The loop, prompts, code-block parsing, history formatting and the REPL itself are
+  stock rlms.
+- **Sandbox** (`SandboxREPL`, `SETUP_SH`, `WORKER`). rlms's `LocalREPL` `exec`s model code in the driver process,
+  which has network and filesystem access. Here each question gets one persistent worker that runs the
+  unmodified `LocalREPL` (so its safe builtins, `answer` dict, `SHOW_VARS` and scaffold restore are rlms's own)
+  inside `unshare -rnm`: new user, network and mount namespaces.
+  - Network: none (only a down loopback in the new namespace).
+  - Filesystem: real paths are resolved first (on compute nodes `/home` is a symlink into `/orcd`). Then tmpfs is
+    mounted over `/orcd`, `/home`, `/nfs`, `/tmp`, `/dev/shm`, `/var/tmp` and `/run/user`. That hides API keys,
+    `secrets.json`, scratch, pool and other users' data. Only the main env and its uv Python are bind-mounted
+    back, read-only. cwd is a fresh per-question directory holding `context.json`, mounted at `/orcd/sandbox`.
+    The script refuses to start if `$HOME/.config`, `secrets.json` or `/orcd/scratch` is still visible. If the
+    namespace setup fails, the run stops (there is no unsandboxed fallback).
+  - Process: `python -I`, empty environment (PATH, HOME, TMPDIR, single-threaded BLAS); rlimits 4 GB address
+    space, 120 s CPU per worker, 10 MB per file; nice 10; killed with the driver (`PR_SET_PDEATHSIG`).
+  - Sub-calls: `llm_query` / `llm_query_batched` in the worker write a JSON request to a pipe. The driver makes
+    the call (logged, budgeted, ≤ 4 in parallel per question) and writes the responses back.
+  - A cell is stopped after 30 s of wall time, not counting time in sub-calls. The worker is then restarted, and
+    the model is told its variables are lost. A cell that crashes the worker is handled the same way.
+  - Checked by hand on the login node: no route to 1.1.1.1, keys and `secrets.json` absent, env not writable,
+    numpy, pandas and rlms import. Every record carries `sandbox: unshare-rnm v2 …`.
+  - Why not the apptainer sandbox (`bio-sandbox.sif`): it would need rlms and the gateway inside the image. The
+    namespace sandbox needs no image and isolates at least as tightly here (no network at all, home and pool
+    hidden).
+- **Logging.** Each record in `preds/<model>__<arm>.jsonl` has `events` in order:
+  - every root turn (content, reasoning, finish reason, tokens, cost, provider; the first turn's full messages);
+  - every cell (code, stdout, stderr, status, time);
+  - every sub-call (prompt, response, reasoning, cost; `blocked` / `over_budget` flags).
+- **Judge** (`rlm_arm.py judge`, `qwen/qwen3-32b`, thinking off, T 0, as F8).
+  - Cells: F8's `JUDGE_TMPL` over each cell's code and what the root saw (stdout and stderr), giving the
+    `points_*` and computed-then-overrode metrics. Cells that submit or print the drafted answer are left out
+    (code touching `answer[`, or a `CLASS:` line in the output). F8's `run_python` outputs never contained the
+    answer. A first pass that kept these cells had the judge "pointing to" the false name's class in 8–12% of
+    gpt-oss false-name questions, and every one of those 20 traced to such a cell. Judge keys `…|cells2` are the
+    filtered pass; the `…|cells` lines in `judged.jsonl` are the superseded first pass.
+  - Sub-call responses: `SUB_JUDGE_TMPL`. The judge sees only the options and the response (capped at 6,000
+    characters). It does not see the sub-call prompt, which may contain the name.
+- **Name-blind delegation rule** (`classify_sub`, a string match on each sub-call prompt):
+  - *evidence*: either raw (≥ 5 distinct gene symbols from the query's lists or the library, or ≥ 3 library ref
+    ids) or computed (≥ 3 option-class mentions each followed by a number within 40 characters on the same line,
+    e.g. "mTOR inhibitor (score 10)");
+  - *name*: the stated (false) name occurs, case-insensitive, also after stripping non-alphanumerics;
+  - *class hint*: the false name's class string occurs more often than the least-mentioned option class (a plain
+    enumeration of all options is not a hint);
+  - *open*: the prompt names no option class, or ≥ 3 of them. Prompts naming 1–2 classes ask about a class the
+    root has already picked (e.g. "which known HDAC inhibitor gives this profile?").
+  - name-blind = evidence ∧ ¬name; strict = name-blind ∧ ¬class hint; open name-blind = name-blind ∧ open.
+- **Metrics** (`rlm_arm.py score`): F8's metrics plus `used_sub`, `n_sub`, the three delegation rates, what the
+  sub-calls concluded, follows-the-name conditioned on delegation category, and "sub-call said evidence, root
+  answered the name". CIs as E.3. Paired Δs: rlm − coding_repl (the controlled contrast), each REPL arm − no tool,
+  and each REPL arm − F8's `run_python`.
+- **Data** (`preds/<model>__<arm>.jsonl`; 200 items per sample, statuses from the driver).
+  - gpt-oss-120b, 1 sample, OpenRouter (99% of root turns served by PrimeIntellect). `coding_repl`: 188 `ok`, 12
+    `max_iterations`. `rlm`: 183 `ok`, 17 `max_iterations`. Median 7 root turns, 23–25 s per question. No turn hit
+    the token limit. 125 (`coding_repl`) and 81 (`rlm`) root turns came back with finish reason `tool_calls` and
+    empty content (gpt-oss trying native function calling). rlms treats these as turns without code.
+  - Qwen3-8B, 2 samples, vLLM 40,960-token context, `--reasoning-parser qwen3`, thinking on, T 0.6, top_p 0.95,
+    top_k 20 (as F8). `coding_repl`: 223 `ok`, 177 `max_iterations`. `rlm`: 224 `ok`, 174 `max_iterations`, 2 hit the
+    1,500 s question limit. Most of Qwen's `max_iterations` are not long computations: Qwen writes the answer as
+    plain text instead of into `answer`, repeats it each turn, and reaches the 12-turn cap and rlms's fallback
+    call. The last-root-turn parse recovers these (`parse_src`).
+  - Qwen truncation (any root or sub-call turn at the token limit): `coding_repl` 0 of 400 questions, `rlm` 7 root
+    and 1 sub-call of 400. Long histories shrink the room left for output. When vLLM reports the prompt as too
+    long, the driver retries with a smaller `max_tokens`.
+    - The first pass over sample 1 shrank `max_tokens` by only ~33 tokens per retry, because vLLM's "at least N
+      input tokens" is a lower bound. 6 `rlm` questions failed and were not recorded.
+    - After the fix (halve `max_tokens` when the count is a lower bound), a 6-minute job (32114360) reran exactly
+      those 6. No record was written twice.
+  - Sub-calls: gpt-oss `rlm` 134 answered, 186 refused at the 8-per-question cap (one question fanned out 182
+    per-reference prompts with `llm_query_batched`). Qwen `rlm` 201 answered, 7 refused. Blocked in
+    `coding_repl`: 0 for both models.
+- **Cost** (OpenRouter, `cost_usd` per call, reconciled against the key's usage counter).
+  - Smoke test, 5 perturbations (10 questions) per arm: $0.062 for 20 questions, about $0.003 per question. That
+    projected about $1.3 for both gpt-oss arms (400 questions), well under the $10 cap.
+  - gpt-oss: `coding_repl` $0.634, `rlm` $0.659. Judge (Qwen3-32B, both passes, both models): $0.458. Total
+    $1.81. The key's usage counter went from $43.41 to $45.23 (+$1.83); the $0.02 difference is not attributed to
+    any recorded call.
+  - Qwen3-8B: local, 3 A100 jobs (32101034 52 min, 32101989 55 min, 32114360 6 min), ≈ 1.9 A100-h.
+- **Outputs.** `results/rlm_arm_report.txt` (all metrics and contrasts, both models), `rlm_arm.csv` (one row per
+  model × arm or contrast × metric × scope, with CI), `rlm_arm_answers.csv` (one row per answer, with parse source,
+  `points_to`, delegation flags), `rlm_arm_subcalls.csv` (one row per sub-call: rule flags, judged `points_to`).
+  `excerpts.md` has four trimmed verbatim gpt-oss `rlm` traces. Figure `benchmark/figures/fig_tooluse_rlm`.
+
 ---
 
 ## G. Compute and cost
@@ -895,6 +1010,8 @@ Follow-up GPU jobs: dose 32007452–4; mitigate Qwen; mitig2 32017715/23/26, 320
 32017785/6/9; why_traces 32020477; nothink 32021784. `sacct` returned no records for these job IDs.
 **[TODO: GPU-hours for the follow-up jobs, e.g. from the job logs in `$REPO/logs/` or the cluster's accounting.]**
 
+F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A100 each, ≈ 1.9 A100-h.
+
 ### G.2 API spend (sum of `cost_usd` in the prediction files; catalog price × reported tokens)
 
 | Experiment | Model: $ | Total | Gateway |
@@ -908,11 +1025,12 @@ Follow-up GPU jobs: dose 32007452–4; mitigate Qwen; mitig2 32017715/23/26, 320
 | F3 Opus demo arm (run 2026-12-07) | Opus 11.04 | 11.04 | OpenRouter |
 | F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
 | F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
+| F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) = **$40.47**.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) = **$42.28**.
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -1041,6 +1159,17 @@ $PY -m dnaharness.bench.tooluse run --run $X/v1_tooluse --model openai/gpt-oss-1
 $PY -m dnaharness.bench.tooluse judge --run $X/v1_tooluse --budget-usd 1
 $PY -m dnaharness.bench.tooluse score --run $X/v1_tooluse --bench $B
 $PY -m dnaharness.bench.tooluse figure --run $X/v1_tooluse --fig benchmark/figures
+$PY -m dnaharness.bench.rlm_arm build --src $X/v1_tooluse --out $X/v1_rlm                # F9
+#   smoke (login node, private TMPDIR): run --arm coding_repl|rlm --limit 5 --budget-usd 0.5 --workers 5 \
+#     --out $X/v1_rlm/smoke/gpt-oss-120b__<arm>.jsonl
+sbatch slurm/rlm_arm_api.sbatch openai/gpt-oss-120b          # both arms, BUDGET=3 per arm (job 32101029)
+sbatch slurm/rlm_arm_local.sbatch Qwen/Qwen3-8B              # vLLM + both arms, sample 0 (job 32101034)
+N=2 sbatch --dependency=afterany:32101034 slurm/rlm_arm_local.sbatch Qwen/Qwen3-8B   # sample 1 (job 32101989)
+N=2 WORKERS=8 sbatch --time=01:00:00 slurm/rlm_arm_local.sbatch Qwen/Qwen3-8B   # resume: the 6 failed questions (32114360)
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm --budget-usd 0.6
+$PY -m dnaharness.bench.rlm_arm score --run $X/v1_rlm --pilot $X/v1_tooluse --bench $B
+$PY -m dnaharness.bench.rlm_arm figure --run $X/v1_rlm --fig benchmark/figures
+$PY -m dnaharness.bench.rlm_arm excerpt --compact --run $X/v1_rlm --model gpt-oss-120b --arm rlm <id> ...
 
 # 8. Benchmark figures
 $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/results/scored.parquet]
@@ -1058,6 +1187,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_mitigation_tradeoff` | `bench.mitig2 analyse --fig benchmark/figures` | `$B`, `$S/bench/v1_mitig2`, `$S/bench/v1_mitigate` |
 | `fig_why_reliability` | `bench.why analyse` (`--fig-dir` defaults to `benchmark/figures`) | `$B`, `$S/bench/v1_why` (incl. `w3/`) |
 | `fig_tooluse` | `bench.tooluse figure --fig benchmark/figures` | `$S/bench/v1_tooluse/results/tooluse.csv`, `tooluse_answers.csv` |
+| `fig_tooluse_rlm` | `bench.rlm_arm figure --fig benchmark/figures` | `$S/bench/v1_rlm/results/rlm_arm.csv`, `rlm_arm_answers.csv` |
 
 ### H.5 Determinism
 

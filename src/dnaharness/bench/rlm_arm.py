@@ -414,6 +414,8 @@ class Trial:
                     nums = [int(x or y) for x, y in m_in]
                     used = max(nums or [0])
                     room = cfg.max_model_len - used - 32
+                    if "at least" in msg:      # vLLM's lower bound (= max_model_len - max_tokens + 1): halve instead
+                        room = max_tokens // 2
                     if used and room >= 256 and room < max_tokens:
                         max_tokens = room
                         continue

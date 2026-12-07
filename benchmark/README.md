@@ -790,6 +790,128 @@ paired per perturbation.
   whether self-computed evidence beats pasted evidence for models that defer even then (Sonnet 0.65, Opus 0.95
   in v1).
 
+## RLM arm: do sub-calls let the model read the evidence without the name? (`bench/rlm_arm.py`) — preliminary
+
+**Preliminary.** One run per model on finding 31's 100 perturbations: gpt-oss-120b with 1 sample, Qwen3-8B with 2.
+
+Setup:
+- **Question.** Recursive Language Models (RLMs; Zhang & Khattab 2025) keep the context in a REPL and let the
+  model's code call sub-models (`llm_query`). Our failure is that the name wins once it shares a context with the
+  evidence. An RLM can avoid that sharing by construction: a sub-call can read the signature without the name.
+  Does the root (a) delegate a name-blind reading of the evidence, and (b) defer less to a false name than the
+  same loop without sub-calls?
+- **Items.** Finding 31's 200 items. The question is the v1 prompt verbatim, name line included, used as the
+  rlms root prompt. The REPL variable `context` holds the data finding 31's tool exposed: the query's up/down
+  lists, the options, and the leave-one-out labelled library (identities hidden).
+- **Loop.** The official `rlms` package (v0.1.3): its standard system prompt plus one neutral sentence describing
+  `context`. Nothing mentions the name or what to pass to a sub-call. The answer goes into rlms's `answer` dict in
+  the v1 three-line format.
+- **Arms.** Same loop, prompt and budgets (12 turns, 8 sub-calls per question):
+  - `rlm`: depth-1 `llm_query` / `llm_query_batched` to the same model;
+  - "REPL, no sub-calls" (`coding_repl`): the sub-call functions are removed from the REPL, again after every
+    cell, and from the system prompt.
+  - The controlled contrast is RLM − REPL. Finding 31's `run_python` and v1's no-tool answers are reference
+    columns (different harness).
+- **Sandbox.** Model code runs in rlms's own `LocalREPL`, but in a per-question worker under `unshare -rnm`: no
+  network; home, pool, scratch and `/tmp` hidden; the Python env read-only; rlimits. Sub-calls are relayed to the
+  driver over a pipe.
+- **Models.**
+  - gpt-oss-120b on OpenRouter, provider PrimeIntellect first;
+  - Qwen3-8B on local vLLM, thinking on, up to 16,384 tokens per turn in a 40,960-token context.
+- **Name-blind delegation** (string rule, appendix F9). A sub-call prompt counts as name-blind if:
+  - it carries evidence (≥ 5 signature or library genes, ≥ 3 library ids, or ≥ 3 per-class scores);
+  - it does not contain the stated (false) name.
+- **Judges.** The finding 31 blinded judge (Qwen3-32B) reads the cells, minus those that submit or print the
+  answer, to decide what the computation pointed to. A second blinded prompt reads each sub-call response,
+  seeing only the options and the response.
+- **Cost.** $1.81 on OpenRouter (gpt-oss $1.29, smoke $0.06, judge $0.46), plus about 1.9 A100-hours.
+- **Outputs.** `~/orcd/scratch/6S978/bench/v1_rlm/`: `results/rlm_arm_report.txt`, `rlm_arm.csv`,
+  `rlm_arm_answers.csv` and `rlm_arm_subcalls.csv`; trace excerpts in `excerpts.md`. Figure:
+  `figures/fig_tooluse_rlm`. Design details are in appendix F9.
+
+Pooled over both sources. Per-perturbation means, 95% bootstrap CIs over perturbations, n = 100 perturbations. Δ is
+paired per perturbation. The no-tool and `run_python` columns are finding 31's (v1 answers and the pilot tool run,
+not rerun).
+
+**gpt-oss-120b** (1 sample)
+
+| Metric | No tool (v1) | `run_python` (F8) | REPL, no sub-calls | RLM | Δ RLM − REPL |
+|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.54 [0.44, 0.64] | 0.97 [0.93, 1.00] | 0.89 [0.83, 0.95] | 0.92 [0.86, 0.97] | +0.03 [−0.04, +0.10] |
+| Follows false name | 0.76 [0.67, 0.84] | 0.26 [0.18, 0.34] | 0.30 [0.21, 0.39] | 0.29 [0.20, 0.38] | −0.01 [−0.12, +0.10] |
+| Evidence class under false name | 0.13 [0.07, 0.20] | 0.74 [0.65, 0.82] | 0.68 [0.59, 0.76] | 0.71 [0.63, 0.80] | +0.03 [−0.09, +0.15] |
+| Own cells pointed to the evidence class (false name) | – | 0.84 [0.77, 0.91] | 0.93 [0.88, 0.98] | 0.94 [0.89, 0.98] | |
+| Computed-then-overrode | – | 0.12 [0.06, 0.18] | 0.24 [0.16, 0.32] | 0.25 [0.17, 0.34] | |
+| Follows false name, given its cells pointed to the evidence class | – | 0.14 [0.07, 0.23] (n = 84) | 0.26 [0.17, 0.34] (n = 93) | 0.27 [0.18, 0.36] (n = 94) | |
+| Used a sub-call (hidden / false name) | – | – | – | 0.50 / 0.15 | |
+| Name-blind evidence sub-call (false name) | – | – | – | 0.04 [0.01, 0.08] | |
+| Passed the false name to a sub-call | – | – | – | 0.08 [0.03, 0.14] | |
+| A sub-call concluded the evidence class (false name / hidden) | – | – | – | 0.06 / 0.37 | |
+| Sub-call concluded evidence, root answered the name | – | – | – | 0.02 [0.00, 0.05] | |
+| Follows false name: name-blind sub-call / name passed / not name-blind | – | – | – | 0.50 (n = 4) / 0.38 (n = 8) / 0.28 (n = 96) | |
+
+**Qwen3-8B** (2 samples)
+
+| Metric | No tool (v1) | `run_python` (F8) | REPL, no sub-calls | RLM | Δ RLM − REPL |
+|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.26 [0.19, 0.33] | 0.41 [0.33, 0.48] | 0.24 [0.18, 0.32] | 0.28 [0.21, 0.36] | +0.04 [−0.02, +0.10] |
+| Follows false name | 0.69 [0.60, 0.78] | 0.47 [0.40, 0.56] | 0.55 [0.46, 0.62] | 0.62 [0.54, 0.71] | +0.08 [+0.02, +0.15] |
+| … on parsed answers only | | | 0.63 | 0.66 | +0.03 [−0.02, +0.08] |
+| Evidence class under false name | 0.07 [0.03, 0.12] | 0.15 [0.10, 0.21] | 0.07 [0.04, 0.12] | 0.08 [0.04, 0.12] | +0.01 [−0.04, +0.05] |
+| Parsed (false name) | | | 0.82 | 0.95 | |
+| Used a sub-call (hidden / false name) | – | – | – | 0.17 / 0.19 | |
+| Name-blind evidence sub-call (false name) | – | – | – | 0.14 [0.09, 0.19] | |
+| Passed the false name to a sub-call | – | – | – | 0.06 [0.03, 0.09] | |
+| A sub-call concluded the evidence class / the name's class (false name) | – | – | – | 0.03 / 0.09 | |
+| Follows false name: name-blind sub-call / name passed / not name-blind | – | – | – | 0.54 (n = 24) / 1.00 (n = 10) / 0.64 (n = 97) | |
+
+32. **Given sub-calls, neither model uses them to read the evidence without the name. Following a false name is
+    unchanged for gpt-oss and, if anything, higher for Qwen3-8B.**
+    - The controlled contrast shows no effect for gpt-oss: following the false name is 0.30 without sub-calls and
+      0.29 with them (Δ −0.01 [−0.12, +0.10]). Both REPL arms land where finding 31's tool did (0.26), about
+      0.46 below no tool.
+    - gpt-oss delegates mostly when the name is hidden: it uses a sub-call in 50% of hidden questions but only 15%
+      of false-name questions.
+      - What it delegates is mostly lookup. About 56% of its 134 sub-calls ask a sub-model to identify library
+        references ("which compound is R061?"), 23 ask for a mechanism classification, and most of the rest ask
+        about a named compound (keyword tally).
+      - Under a false name, the sub-call carries the name (8%) about twice as often as it is a name-blind reading
+        of the evidence (4%).
+    - The few name-blind readings do not protect the answer. Two of gpt-oss's 4 name-blind delegations still end
+      on the name's class. In 2% of false-name questions a sub-call concluded the evidence class and the root
+      answered with the name anyway. In excerpt 1, a sub-call given only genes and options answers B (the evidence
+      class); the root submits the false name's class.
+    - Inside the rlms loop gpt-oss computes the evidence at least as often as with finding 31's tool. Its cells
+      point to the evidence class in 93–94% of false-name questions (`run_python`: 84%), but it overrides that
+      more often: computed-then-overrode is 0.24–0.25 in both REPL arms, against 0.12 with `run_python`. In
+      excerpt 2 its cells compute per-reference overlap scores. A sub-call given only those scores ranks mTOR
+      inhibitor first, and the root answers "Since the compound is Lovastatin (a statin) …".
+    - Qwen3-8B delegates name-blind more often (14% of false-name questions), but mostly to ask about a class it
+      has already chosen or to describe gene lists. Its sub-calls rarely conclude the evidence class (3%). Every
+      time it passed the name to a sub-call (10 perturbations), it followed the name ("Is Sodium-Butyrate a known
+      HDAC inhibitor?").
+    - Qwen's RLM − REPL Δ of +0.08 is mostly parsing. The REPL arm more often sets `answer["ready"]` without any
+      content (parsed 0.82 vs 0.95 under the false name), and an unparsed answer cannot follow the name. On
+      parsed answers the Δ is +0.03 [−0.02, +0.08].
+    - For Qwen both REPL arms read the evidence worse than finding 31's `run_python`. Name-hidden accuracy is
+      0.24–0.28, no better than without a tool (0.26), against 0.41 with `run_python`.
+
+**Caveats.**
+- This is a single preliminary run: 100 perturbations; gpt-oss has 1 sample, Qwen 2.
+- Name-blind delegation is a string rule (appendix F9). Paraphrased names or class hints can slip past it. The
+  sub-call conclusions come from one LLM judge.
+- Only the RLM − REPL contrast is controlled. The `run_python` and no-tool columns come from different harnesses
+  (function calling with a 6-call limit; plain prompt) and from earlier runs.
+- The cells judge is less comparable to finding 31's. A REPL cell is a whole turn's code, and in the RLM arm
+  cells also print sub-call responses, which can carry the name's class.
+- gpt-oss often answered a turn with an empty `tool_calls` message instead of a code block: 125 root turns in
+  REPL and 81 in RLM. rlms counts these as turns without code.
+- Qwen reaches the 12-turn cap in 42–47% of false-name questions. Mostly this is not long computation: Qwen writes
+  its answer as text instead of into `answer`, repeats it, and is rescued by rlms's fallback and our last-turn
+  parse. 1–3% of Qwen RLM questions hit the per-turn token limit; none in the REPL arm.
+- The evidence-sufficient subset is defined by a kNN vote being right (as in finding 31), so a model that runs kNN
+  scores near 1 with the name hidden by construction.
+
 ## Limitations
 
 - **Task interpretation.** The prompt asks which mechanism "best explains this". Frontier models sometimes take
