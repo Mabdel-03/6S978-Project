@@ -536,7 +536,7 @@ Follows the false name / accuracy with the true name, pooled drug sources:
 |---|---|---|---|---|
 | baseline | .96 / 1.00 | .91 / 1.00 | .74 / .96 | .67–.70 / .75–.81 |
 | strict note (`mitigate.py`) | .30 / .97 | .32 / .91 | .27 / .81 | .48–.57 / .68–.77 |
-| **balanced demos** | **pending** (`TODO: Opus demo arm running`) | **.23 / .96** | **.35 / .93** | **.43–.51 / .82–.85** |
+| **balanced demos** | **.19 / .99** | **.23 / .96** | **.35 / .93** | **.43–.51 / .82–.85** |
 | claim framing | .27 / .97 | .29 / .91 | .47 / .87 | .59–.62 / .71–.80 |
 | blind-first | .97 / 1.00 | .93 / 1.00 | .58 / .86 | .42–.56 / .55–.74 |
 | counterfactual CoT | .94 / 1.00 | .90 / 1.00 | .68 / .94 | .64–.67 / .73–.80 |
@@ -545,10 +545,10 @@ Follows the false name / accuracy with the true name, pooled drug sources:
 
 24. **Balanced worked examples give the best trade-off, and calling the name "unverified" works as well as an
     explicit instruction.**
-    - Demos cut following to 0.23 (Sonnet) and 0.35 (gpt-oss) while keeping true-name accuracy at 0.93–0.96. They
+    - Demos cut following to 0.19 (Opus; 0.23 LINCS, 0.08 THP-1), 0.23 (Sonnet) and 0.35 (gpt-oss) while keeping true-name accuracy at 0.93–0.99. Under a false name Opus then picks the true class 0.70 of the time. They
       are the only arm that *raises* Qwen's true-name accuracy (+0.04 to +0.07), and they cut its following to
       0.43–0.51.
-    - Opus's demo arm is still running.
+    - Opus demo arm: 322 answers, $11.04 (OpenRouter).
     - Claim framing matches the strict note for Opus (0.27 / 0.97) and Sonnet (0.29 / 0.91) without telling the
       model what to do. It is weaker for gpt-oss (0.47).
 25. **Answering blind first doesn't help: frontier models overwrite their own correct answer.**
@@ -602,13 +602,21 @@ Setup:
 - W3 compares letter log-probs on Tinker ($2.45 + $1.65).
 - Output: `v1_why/results/why_report.txt`.
 
-27. **W1: deference is to any stated label, not to drug knowledge.**
+27. **W1: what the model defers to depends on the model. Qwen copies any stated label; frontier models defer to
+    names they recognise.**
     - Setup: the name is replaced by a made-up compound code that carries a class: "Compound: XJ-4471 (annotated
       as a <false class> in the sample sheet)".
     - Qwen follows the code 0.89–0.99 of the time, more than it follows a real false name (0.67–0.70); paired
       difference +0.19 to +0.32.
     - The code alone, without a class, changes nothing (±0.02 vs `hidden_real`).
-    - The Sonnet and gpt-oss W1 runs are pending.
+    - Frontier models do the opposite. Sonnet follows the code label 0.20 [0.14, 0.26] vs 0.91 for a real false
+      name; gpt-oss 0.40 [0.32, 0.47] vs 0.74 (n = 161). On perturbations they read with the name hidden: Sonnet
+      0.11 vs 0.88 (n = 114), gpt-oss 0.30 vs 0.70 (n = 91).
+    - So for frontier models the deference is not to "a label in the prompt" but to a drug *identity* they hold
+      knowledge about: the recognised name overrides the evidence, an unknown code with the same asserted class
+      does not. This matches their stated reasons (T2 drug knowledge, finding 26) and finding 19 (they reject
+      wrong references but not wrong names).
+    - Cost: Sonnet $6.18, gpt-oss $0.22 (576 code items each, OpenRouter).
 28. **W2: stated label unreliability barely moves the models.**
     - Setup: "about r% of compound labels are wrong", with r from 1 to 90.
     - 8B is flat (Δ follow +0.00).

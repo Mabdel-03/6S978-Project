@@ -317,7 +317,7 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
 - **24–25. Literature mitigations (fig_mitigation_tradeoff).** Follows / true-name accuracy:
   - baseline: Opus .96/1.00, Sonnet .91/1.00, gpt-oss .74/.96, Qwen .67–.70/.75–.81;
   - balanced worked examples: Sonnet .23/.96, gpt-oss .35/.93, Qwen .43–.51/.82–.85 (the only arm that raises
-    Qwen's true-name accuracy). **Opus: pending** (another agent is running it);
+    Qwen's true-name accuracy); Opus .19/.99 (picks the true class 0.70 under a false name; $11.04);
   - claim framing ("listed as X (unverified)"): Opus .27/.97, Sonnet .29/.91, gpt-oss .47/.87;
   - blind-first doesn't help: Opus .97, Sonnet .93. Opus keeps its own correct blind answer only 2% of the time
     (n = 133);
@@ -335,10 +335,12 @@ All on the drug sources (LINCS + THP-1), evidence-sufficient items. Full write-u
     never appears there.
   - **Validity caveat for the report:** part of the deference is the model taking the task to be "what is this
     drug's annotated mechanism?". The prompt's "which mechanism best explains this?" allows that reading.
-- **27. W1: deference is to any stated label.**
+- **27. W1: Qwen copies any stated label; frontier models defer to names they know.**
   - A made-up code with an asserted class ("XJ-4471 (annotated as a …)") is followed *more* than a real false
     name: Qwen 0.89–0.99 vs 0.67–0.70.
-  - So it isn't drug knowledge. The Sonnet and gpt-oss W1 runs are pending (another agent).
+  - Frontier models are the reverse: Sonnet follows the code 0.20 vs 0.91 for a real name, gpt-oss 0.40 vs 0.74
+    (n = 161; $6.40). So for the strong models it IS knowledge of the named drug that overrides the data; for
+    Qwen it is any label.
 - **28. W2 (fig_why_reliability): "r% of labels are wrong", r = 1–90%.**
   - 8B is flat.
   - 14B and 32B drop only 0.13–0.15, and still follow 0.54–0.56 of the time at "90% of labels are wrong".
