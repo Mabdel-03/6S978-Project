@@ -991,6 +991,65 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   `points_to`, delegation flags), `rlm_arm_subcalls.csv` (one row per sub-call: rule flags, judged `points_to`).
   `excerpts.md` has four trimmed verbatim gpt-oss `rlm` traces. Figure `benchmark/figures/fig_tooluse_rlm`.
 
+### F12 Sonnet 5.5 through the F8 and F9 harnesses (`sonnet_tools.py`, run dirs `$S/bench/v1_tooluse_sonnet`, `$S/bench/v1_rlm_sonnet`; README findings 31–32, Sonnet rows, preliminary)
+
+- **Question.** gpt-oss already resists a false name when the true neighbours are pasted (0.32), so F8 could not
+  tell whether a model trusts evidence it computed more than pasted evidence. Sonnet follows the false name 0.66
+  of the time with the neighbours pasted on these items, so it can answer that question.
+- **Items, harnesses, judge and metrics.** Unchanged:
+  - F8's 200 items and `library.json`, copied into the new run dirs;
+  - `tooluse.py run` and `rlm_arm.py run` unmodified;
+  - `tooluse.py judge` / `rlm_arm.py judge` (Qwen3-32B, thinking off);
+  - F8 / F9 metrics and CIs.
+- **Model settings.** `anthropic/claude-sonnet-5.5` on OpenRouter, `--provider ''`, so OpenRouter's default routing
+  applies. All 248 tool-arm turns were served by Claude Platform on AWS. As in v1 (C.3): no reasoning parameter, no
+  temperature, `max_tokens` 16,000, 1 sample. API concurrency 6.
+  - OpenRouter returned reasoning text for 54% of tool-arm answers. In v1 (Prime) the share was 2–3%; F3 and F5
+    (OpenRouter) had about 20%. The share is not controlled by anything we send.
+- **Baselines** (`sonnet_tools.py tool`). `tooluse.BASE_FILES` gains `claude-sonnet-5.5.jsonl`, so the no-tool
+  column is Sonnet's v1 answers for the same ids, and the reference is Sonnet's v1 `retr_conflict` on the same
+  perturbations. Everything else is `tooluse.score`.
+- **Self-trust contrast** (`sonnet_tools.py selftrust`, `results/selftrust.txt`). For each perturbation:
+  follows-false-name with the tool minus follows-false-name in v1 `retr_conflict` (true neighbours pasted). It is
+  computed on all 100 perturbations and on the subset where the model's own code pointed to the evidence class,
+  with the same bootstrap as E.3.
+  - Subset result: 10 perturbations, tool 0.60 vs pasted 0.20, Δ +0.40 [+0.10, +0.70].
+  - The subset is chosen by the model, which ran code on 10 of 100 false-name items. Those are perturbations where
+    pasted neighbours move it unusually often (follows 0.20 against 0.66 overall).
+- **Tool-arm data.** 200 answers, all parsed, finish `stop`.
+  - Each answer makes 0 or 1 calls (152 make none, 48 make one), and none of the 48 calls errored.
+  - Mean calls: 0.38 name-hidden, 0.10 false name. Judge vs rule agreement 0.85 (n = 48); judge NONE 0.
+  - The smoke test (`--limit 5`, 10 conversations, $0.115) wrote into the main prediction file. It used the same
+    code and settings, and the resumable run then skipped those 10 conversations.
+- **RLM arms (smoke only).**
+  - Command: `rlm_arm.py run --limit 5 --workers 3 --concurrency 3 --budget-usd 0.6` per arm, both arms in parallel
+    on the login node with a private `TMPDIR` (as F9's smoke).
+  - Cost by driver totals: `coding_repl` $0.746 and `rlm` $0.625, for 5–9 root turns and 13–43k prompt tokens per
+    question.
+  - Both arms hit the $0.6 cap. Questions in flight at the cap are not recorded, but their spend is real: $0.736 of
+    the $1.371 went to them. 11 questions were recorded (3 `coding_repl`, 8 `rlm`).
+  - The projection was about $0.065 per question, or $13 per arm for 200 questions. That is over the remaining
+    budget, so the full arms were not run.
+  - The 11 recorded questions were judged (cells: 11; sub-calls: 0) and scored with `sonnet_tools.py rlm`
+    (`rlm_arm.frame` and metrics, Sonnet only). They are reported only as anecdotes in README finding 32.
+  - 23 of 58 root turns wrote `<invoke name="repl"><parameter name="code">…` markup instead of a ` ```repl `
+    block. rlms does not execute it, so the turn produces no cell.
+- **Forced name-blind arms (F10).** Not run with Sonnet. When the tool and RLM arms finished, `rlm_blindfirst` was
+  not on `origin/main`, and the budget was spent.
+- **Cost.** $3.63 on OpenRouter:
+  - tool arm $2.255 (incl. smoke $0.115) plus judge $0.004;
+  - RLM smoke $1.371 ($0.635 in recorded questions) plus judge $0.001.
+  - The key's usage counter rose $4.32 over the same window. Another agent's OpenRouter job (F10) ran at the same
+    time, so the difference is not attributed.
+- **Outputs.**
+  - `v1_tooluse_sonnet/`: `preds/claude-sonnet-5.5.jsonl`, `judged.jsonl`, `results/tooluse_report.txt`,
+    `tooluse.csv`, `tooluse_answers.csv`, `selftrust.{txt,csv}`, `compare_gptoss.md`, and `excerpts.md` (two tool
+    traces where the code pointed to the evidence class and the answer followed the name, plus one RLM smoke
+    trace).
+  - `v1_rlm_sonnet/`: `preds/claude-sonnet-5.5__{coding_repl,rlm}.jsonl` (smoke), `judged.jsonl`,
+    `results/rlm_arm_*`, `excerpts.md`.
+  - Figure `benchmark/figures/fig_tooluse_sonnet`.
+
 ---
 
 ## G. Compute and cost
@@ -1026,11 +1085,12 @@ F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A
 | F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
 | F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
 | F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
+| F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) = **$42.28**.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $3.63 (F12) = **$45.91**.
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -1170,6 +1230,22 @@ $PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm --budget-usd 0.6
 $PY -m dnaharness.bench.rlm_arm score --run $X/v1_rlm --pilot $X/v1_tooluse --bench $B
 $PY -m dnaharness.bench.rlm_arm figure --run $X/v1_rlm --fig benchmark/figures
 $PY -m dnaharness.bench.rlm_arm excerpt --compact --run $X/v1_rlm --model gpt-oss-120b --arm rlm <id> ...
+#   F12 (Sonnet): copy items.jsonl + library.json from v1_tooluse / v1_rlm into v1_tooluse_sonnet / v1_rlm_sonnet
+$PY -m dnaharness.bench.tooluse run --run $X/v1_tooluse_sonnet --model anthropic/claude-sonnet-5.5 --provider '' \
+    --budget-usd 0.6 --limit 5 --concurrency 6                                         # smoke (into the main file)
+ARM=tool BUDGET=2.9 sbatch -o $X/v1_tooluse_sonnet/sbatch_%j.out slurm/sonnet_tools_api.sbatch   # job 32122333
+$PY -m dnaharness.bench.tooluse judge --run $X/v1_tooluse_sonnet --budget-usd 0.2
+#   RLM smoke, each arm (private TMPDIR): rlm_arm run --run $X/v1_rlm_sonnet --model anthropic/claude-sonnet-5.5 \
+#     --arm coding_repl|rlm --provider '' --limit 5 --workers 3 --concurrency 3 --budget-usd 0.6   (full arms not run)
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_sonnet --budget-usd 0.05
+$PY -m dnaharness.bench.sonnet_tools tool --run $X/v1_tooluse_sonnet --bench $B
+$PY -m dnaharness.bench.sonnet_tools rlm --run $X/v1_rlm_sonnet --pilot $X/v1_tooluse_sonnet --bench $B
+$PY -m dnaharness.bench.sonnet_tools selftrust --tool $X/v1_tooluse_sonnet --bench $B
+$PY -m dnaharness.bench.sonnet_tools compare --tool $X/v1_tooluse_sonnet --ref-tool $X/v1_tooluse --ref-rlm $X/v1_rlm
+$PY -m dnaharness.bench.sonnet_tools figure --tool $X/v1_tooluse_sonnet --ref-tool $X/v1_tooluse
+$PY -m dnaharness.bench.tooluse excerpt --run $X/v1_tooluse_sonnet --model claude-sonnet-5.5 \
+    lincs_drug:U-0126:name_conflict thp1_drug:Budesonide:name_conflict
+$PY -m dnaharness.bench.rlm_arm excerpt --run $X/v1_rlm_sonnet --model claude-sonnet-5.5 --arm rlm thp1_drug:Tak-733:name_conflict
 
 # 8. Benchmark figures
 $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/results/scored.parquet]
@@ -1188,6 +1264,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_why_reliability` | `bench.why analyse` (`--fig-dir` defaults to `benchmark/figures`) | `$B`, `$S/bench/v1_why` (incl. `w3/`) |
 | `fig_tooluse` | `bench.tooluse figure --fig benchmark/figures` | `$S/bench/v1_tooluse/results/tooluse.csv`, `tooluse_answers.csv` |
 | `fig_tooluse_rlm` | `bench.rlm_arm figure --fig benchmark/figures` | `$S/bench/v1_rlm/results/rlm_arm.csv`, `rlm_arm_answers.csv` |
+| `fig_tooluse_sonnet` | `bench.sonnet_tools figure --tool $S/bench/v1_tooluse_sonnet --ref-tool $S/bench/v1_tooluse` | `results/tooluse.csv`, `tooluse_answers.csv` of both run dirs |
 
 ### H.5 Determinism
 

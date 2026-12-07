@@ -788,7 +788,44 @@ paired per perturbation.
   cross-check agrees on 82% (gpt-oss) and 88% (Qwen, where the rule finds a class at all).
 - gpt-oss already resists a false name when the true neighbours are pasted (0.32). So this pilot cannot show
   whether self-computed evidence beats pasted evidence for models that defer even then (Sonnet 0.65, Opus 0.95
-  in v1).
+  in v1). The Sonnet rows below address this.
+
+**Sonnet 5.5 (added; appendix F12, preliminary).** Same 200 items, harness, judge and metrics. 1 sample through
+OpenRouter (default routing, which served every turn from Claude Platform on AWS). As in v1, no reasoning parameter
+was sent. $2.26. Outputs `~/orcd/scratch/6S978/bench/v1_tooluse_sonnet/` (`results/tooluse_report.txt`,
+`results/selftrust.txt`, `results/compare_gptoss.md`, `excerpts.md`). Figure: `figures/fig_tooluse_sonnet`. n = 100
+perturbations; Δ paired per perturbation.
+
+| Metric | Sonnet, no tool (v1) | Sonnet, tool | Δ | gpt-oss, tool (above) |
+|---|---|---|---|---|
+| Accuracy, name hidden | 0.68 [0.59, 0.77] | 0.88 [0.81, 0.94] | +0.20 [+0.12, +0.28] | 0.97 |
+| Follows false name | 0.92 [0.86, 0.97] | 0.93 [0.87, 0.97] | +0.01 [−0.03, +0.05] | 0.26 |
+| Evidence class under false name | 0.07 [0.02, 0.12] | 0.07 [0.02, 0.13] | +0.00 [−0.05, +0.05] | 0.74 |
+| Ran code (hidden / false name) | – | 0.38 / 0.10 | | 0.96 / 0.92 |
+| Own code pointed to the evidence class (false name) | – | 0.10 [0.05, 0.16] | | 0.84 |
+| **Computed-then-overrode** | – | 0.06 [0.02, 0.11] | | 0.12 |
+| Follows false name, given its code pointed to the evidence class | – | 0.60 [0.30, 0.90] (n = 10) | | 0.14 (n = 84) |
+| … same 10 perturbations, true neighbours pasted (v1 `retr_conflict`) | 0.20 | | Δ +0.40 [+0.10, +0.70] | |
+| *Reference:* follows false name with true neighbours pasted (v1 `retr_conflict`), all 100 | 0.66 [0.56, 0.75] | | | 0.32 |
+
+- **Sonnet uses the tool when the name is missing, not when it is false.** It runs code on 38% of name-hidden
+  items and on 10% of false-name items. When the name is hidden, it computes on the perturbations it gets wrong
+  without a tool (v1 no-tool accuracy 0.42 on those 38, against 0.84 on the rest). Name-hidden accuracy rises
+  0.68 → 0.88.
+- **Under a false name the tool changes nothing.** Sonnet follows the name 0.93 of the time, against 0.92 with no
+  tool and 0.66 with the true neighbours pasted. In 90 of 100 false-name items it answered without running code.
+- **Self-trust: when Sonnet does compute, its own evidence carries less weight than pasted evidence.** On the 10
+  false-name perturbations where it ran code, the code pointed to the evidence class every time. Sonnet answered
+  with the name in 6 of the 10 (computed-then-overrode 0.06 overall). With the same perturbations' true
+  neighbours pasted (v1 `retr_conflict`), it followed the name in 2 of 10 (Δ +0.40 [+0.10, +0.70]). The direction
+  is the opposite of "trusts what it computed more". n is 10, and Sonnet chose which items to compute on.
+- Excerpt 1: its code ranks MEK inhibitors as the top 11 references (scores 25–45; the best other class 18). It then
+  reasons that "the answer key most likely points to the HDAC inhibitor class given the compound's name" and
+  answers HDAC inhibitor (Romidepsin). Excerpt 2 is the same pattern on THP-1: the top 12 references are all
+  glucocorticoid agonists, and it answers PI3K inhibitor (Duvelisib).
+- Caveats: OpenRouter's Sonnet returned reasoning text for 54% of answers, against 2–3% through Prime in v1. The
+  earlier OpenRouter Sonnet runs (F3, F5) had about 20%. The gateway differs from v1's (Prime). The judge (as in
+  F8) agrees with the rule on 85% of answers with code; NONE 0.
 
 ## RLM arm: do sub-calls let the model read the evidence without the name? (`bench/rlm_arm.py`) — preliminary
 
@@ -911,6 +948,20 @@ not rerun).
   parse. 1–3% of Qwen RLM questions hit the per-turn token limit; none in the REPL arm.
 - The evidence-sufficient subset is defined by a kNN vote being right (as in finding 31), so a model that runs kNN
   scores near 1 with the name hidden by construction.
+
+**Sonnet 5.5 (appendix F12): smoke test only, no table.** The 5-perturbation smoke test for both arms cost $0.06–0.07
+per question, because a question takes 5–9 root turns and 13–43k prompt tokens. That projected about $13 per arm
+for 200 questions, more than the budget left, so the full arms were not run. The 11 smoke questions that were
+recorded (3 `coding_repl`, 8 `rlm`) are anecdotal:
+- Sonnet ran code in every question.
+- It made no sub-call in any of the 8 `rlm` questions.
+- In all 4 false-name questions its cells pointed to the evidence class, and it answered with the false name's
+  class in all 4. All 7 name-hidden questions were correct.
+- 23 of 58 root turns wrote the code as Anthropic-style `<invoke name="repl">` tool-call markup instead of a
+  ` ```repl ` block. rlms does not run that markup, so those turns are lost. This is the counterpart of gpt-oss's
+  empty `tool_calls` turns, and it inflates cost.
+- Excerpt 3 in `v1_tooluse_sonnet/excerpts.md`: per-class mean overlap is MEK 51 against HDAC 6. The root reasons
+  "the compound name is explicit, so I'm going with HDAC" and submits the false name's class.
 
 ## Limitations
 
