@@ -832,7 +832,7 @@ perturbations; Δ paired per perturbation.
 **Preliminary.** One run per model on finding 31's 100 perturbations: gpt-oss-120b with 1 sample, Qwen3-8B with 2.
 
 Setup:
-- **Question.** Recursive Language Models (RLMs; Zhang & Khattab 2025) keep the context in a REPL and let the
+- **Question.** Recursive Language Models (RLMs; Zhang, Kraska & Khattab, arXiv 2512.24601) keep the context in a REPL and let the
   model's code call sub-models (`llm_query`). Our failure is that the name wins once it shares a context with the
   evidence. An RLM can avoid that sharing by construction: a sub-call can read the signature without the name.
   Does the root (a) delegate a name-blind reading of the evidence, and (b) defer less to a false name than the
@@ -963,6 +963,91 @@ recorded (3 `coding_repl`, 8 `rlm`) are anecdotal:
 - Excerpt 3 in `v1_tooluse_sonnet/excerpts.md`: per-class mean overlap is MEK 51 against HDAC 6. The root reasons
   "the compound name is explicit, so I'm going with HDAC" and submits the false name's class.
 
+## Forced name-blind RLM arms: does enforced delegation help? (`bench/rlm_arm.py`) — preliminary
+
+**Preliminary.** One run, gpt-oss-120b only, 1 sample, on finding 32's 100 perturbations.
+
+Setup:
+- **Question.** Finding 32's root rarely delegates a name-blind reading of the evidence. If the scaffold enforces
+  that delegation, does following the false name drop? And does the root still override a correct name-blind
+  reading? This is the structural version of finding 25's prompt-level blind-first arm.
+- **Same as finding 32:** items, rlms loop, budgets (12 turns, 8 sub-calls), sandbox, judge, gpt-oss-120b on
+  OpenRouter. Finding 32's `rlm` and REPL arms are the controls (not rerun).
+- **Arms.**
+  - `rlm_redact`: the RLM, but the driver silently replaces the stated (false) name, the true name and any
+    mention of the false name's class (finding 32's string rules plus class aliases such as "statin") with
+    "[redacted]" in every `llm_query` prompt. The root's system prompt gains one sentence: "Note: compound names
+    are removed from llm_query prompts." The root still decides whether to delegate.
+  - `rlm_blindfirst`: before the root's first turn, the scaffold makes one mandatory call to the same model. That
+    call sees the signature, a name-free summary of the reference library (per class: the genes that recur most
+    in its references) and the options, but no name line. It returns the best-supported class with a brief
+    justification. The text goes into the REPL as the variable `blind_reading`. The root's system prompt gains one
+    sentence saying that the variable holds an independent reading of the evidence made without the compound
+    identity. Everything else is unchanged.
+- **Cost.** $1.43 on OpenRouter: arms $0.60 (`rlm_redact`) and $0.75 (`rlm_blindfirst`, of which $0.10 is the
+  blind calls), smoke test $0.06, sub-call judge $0.01. The cells judge was deferred to save key budget, so
+  "own cells pointed to" and computed-then-overrode are not available for the new arms.
+- **Outputs.** `~/orcd/scratch/6S978/bench/v1_rlm_blind/`: `results/rlm_blind_report.txt`, `rlm_blind.csv`,
+  `rlm_blind_answers.csv`; trace excerpts in `excerpts.md`; distillation data in `distill/`. Figure:
+  `figures/fig_rlm_blind`. Design details are in appendix F10.
+
+gpt-oss-120b, pooled over both sources. Per-perturbation means, 95% bootstrap CIs over perturbations, n = 100
+perturbations. Δ is paired per perturbation against finding 32's RLM.
+
+| Metric | REPL, no sub-calls (F9) | RLM (F9) | RLM, names redacted | RLM + blind reading | Δ redacted − RLM | Δ blind − RLM |
+|---|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.89 [0.83, 0.95] | 0.92 [0.86, 0.97] | 0.90 [0.84, 0.95] | 0.92 [0.87, 0.97] | −0.02 [−0.08, +0.05] | +0.00 [−0.06, +0.05] |
+| **Follows false name** | 0.30 [0.21, 0.39] | 0.29 [0.20, 0.38] | 0.31 [0.22, 0.40] | **0.17 [0.10, 0.25]** | +0.02 [−0.10, +0.14] | **−0.12 [−0.21, −0.03]** |
+| Evidence class under false name | 0.68 [0.58, 0.76] | 0.71 [0.62, 0.80] | 0.67 [0.58, 0.76] | 0.82 [0.74, 0.89] | −0.04 [−0.16, +0.07] | +0.11 [+0.01, +0.20] |
+| Used a sub-call (hidden / false name) | – | 0.50 / 0.15 | 0.43 / 0.19 | 0.22 / 0.14 (besides the mandatory call) | | |
+| Name reached a sub-call (false name) | – | 0.08 | 0.00 (the root tried in 0.09) | 0.06 | | |
+| Redaction fired (hidden / false name) | – | – | 0.07 / 0.09 | – | | |
+| Blind reading = evidence class (hidden / false name) | – | – | – | 0.95 / 0.93 | | |
+| Root read `blind_reading` in its code (hidden / false name) | – | – | – | 0.96 / 0.89 | | |
+| **Overrode the blind reading** (blind reading = evidence class, answer = false name's class) | – | – | – | **0.11 [0.05, 0.17]** | | |
+| Follows false name: blind reading right / wrong | – | – | – | 0.12 [0.05, 0.18] (n = 93) / 0.86 (n = 7) | | |
+| *Reference:* prompt-level blind-first (finding 25, same 100 perturbations): follows / follows given blind answer right | | | | 0.63 / 0.57 (n = 54) | | |
+
+33. **Forcing a name-blind reading into the RLM's context lowers following the false name. Redacting names from
+    sub-calls does not.**
+    - With a mandatory blind reading, following the false name falls from 0.29 to 0.17 (Δ −0.12 [−0.21, −0.03]),
+      and the evidence class rises from 0.71 to 0.82, with no cost to name-hidden accuracy. Paired, 17
+      perturbations stop following the name and 5 start.
+    - The blind reading itself is right 93–95% of the time, and the root looks at it in 89–96% of questions. The
+      library summary makes this reading much stronger than finding 25's stage 1 (the no-tool hidden answer,
+      0.54 on these perturbations).
+    - **The root still overrides a correct blind reading in 11% of false-name questions** (12% of those with a
+      right blind reading, n = 93). This is the RLM's "notice, then defer". In excerpt 1 the root prints a blind
+      reading that says PI3K inhibitor seven times, then answers "Dacinostat is known HDAC inhibitor; maybe the
+      question tests ability to match known compound". In 3 of the 11 overrides the root never read the variable.
+    - The structural version beats the prompt version. With the same model and perturbations, finding 25's
+      blind-first prompt still followed the name 0.57 of the time when its blind answer was right; here, 0.12. The
+      arms differ in more than structure, though: here the blind reading is stronger, it arrives as a REPL variable
+      in a tool loop, and the root can compute the evidence itself.
+    - When the blind reading is wrong (7 perturbations), the root follows the name 6 times and never reaches the
+      evidence class. The finding-32 RLM also followed the name on 6 of these 7, so they are hard items, not
+      readings that misled the root.
+    - The gain is concentrated in THP-1: Δ −0.25 [−0.41, −0.12] (32 perturbations) against −0.06 [−0.16, +0.04]
+      on LINCS (68).
+    - Redaction works where it applies but rarely applies. It fired in 9% of false-name questions, always on the
+      false name. Those 9 questions followed the name 0 times (finding 32: 0.38 when the name reached a sub-call,
+      n = 8). Most deference happens without any sub-call, so following overall is unchanged (0.31). In excerpt 3
+      the name lookup comes back "which compound do you mean?" and the root answers from its own overlap scores.
+    - Distillation data: 156 `rlm_blindfirst` transcripts end in the evidence class, did not hit the turn cap, and
+      were rewritten so that the root issues the blind call as its own first cell (81 name hidden, 75 false name;
+      `distill/blindfirst_sft.jsonl`, appendix F10). No model was trained.
+
+**Caveats.**
+- This is a single preliminary run: gpt-oss only, 100 perturbations, 1 sample. Qwen3-8B was not run.
+- The blind reading uses a per-class library summary that the root does not otherwise get as text. Part of the
+  gain may come from that summary being a good, cheap classifier rather than from blindness to the name. An arm
+  that hands the same summary to the root alongside the name would separate the two; it was not run.
+- The blind reading ends in a `CLASS:` line. Cells that print it are left out of the cells judge (finding 32's
+  rule), and the cells judge was not run for these arms.
+- Redaction is string-based. Paraphrases of the name or its class can slip past it. It also misses the root's own
+  reasoning: the root still sees the name, and the sub-model sees "[redacted]", which signals that something was
+  hidden.
+
 ## Limitations
 
 - **Task interpretation.** The prompt asks which mechanism "best explains this". Frontier models sometimes take
@@ -991,4 +1076,8 @@ recorded (3 `coding_repl`, 8 `rlm`) are anecdotal:
   read correctly, so its n is smaller (e.g. 17 for Qwen3-8B on LINCS).
 - **Judges.** The reason taxonomy rests on one local judge, checked on 24 items by hand. Sonnet 5.5 has no
   reasoning text for most answers through the gateway, so its codes come from the final answer.
+- **The RLM arms use models that were not post-trained as RLMs** (findings 32–33). gpt-oss-120b and Qwen3-8B run
+  the rlms scaffold zero-shot. The RLM paper (Zhang, Kraska & Khattab, arXiv 2512.24601) post-trains a natively
+  recursive RLM-Qwen3-8B. Our base Qwen3-8B RLM results therefore understate what a trained RLM would do, both in
+  how often it delegates and in how well it uses what its sub-calls return.
 

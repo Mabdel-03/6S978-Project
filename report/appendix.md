@@ -878,7 +878,7 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
 
 ### F9 RLM arm (`rlm_arm.py`, run dir `$S/bench/v1_rlm`; README finding 32, preliminary)
 
-- **Question.** Recursive Language Models (Zhang & Khattab 2025) put the context in a REPL and let the model's code
+- **Question.** Recursive Language Models (Zhang, Kraska & Khattab, arXiv 2512.24601) put the context in a REPL and let the model's code
   call sub-models (`llm_query`). A sub-call could read the signature without the name. Does the root (a) delegate a
   name-blind reading of the evidence, and (b) defer less to a false name than the same loop without sub-calls?
 - **Items** (`rlm_arm.py build`). Exactly the F8 items (100 perturbations × `hidden_real` / `name_conflict`), with
@@ -991,6 +991,92 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   `points_to`, delegation flags), `rlm_arm_subcalls.csv` (one row per sub-call: rule flags, judged `points_to`).
   `excerpts.md` has four trimmed verbatim gpt-oss `rlm` traces. Figure `benchmark/figures/fig_tooluse_rlm`.
 
+### F10 Forced name-blind RLM arms (`rlm_arm.py`, run dir `$S/bench/v1_rlm_blind`; README finding 33, preliminary)
+
+- **Question.** F9's root rarely delegates a name-blind reading of the evidence. If the scaffold enforces that
+  delegation, does following the false name drop, and does the root still override a correct name-blind reading?
+  This is the structural version of F3's prompt-level blind-first arm.
+- **Items, loop, budgets, judge.** Exactly F9's: the same 200 items (`build` output byte-identical to
+  `$S/bench/v1_rlm/items.jsonl` and `library.json`), rlms v0.1.3, 12 turns, 8 sub-calls per question, 1,500 s,
+  16,000 max tokens per call, the namespaced sandbox, gpt-oss-120b on OpenRouter (PrimeIntellect first), 1 sample,
+  the F9 cells and sub-call judges (Qwen3-32B, thinking off). F9's `rlm` and `coding_repl` answers are the
+  controls; they were not rerun.
+- **`rlm_redact`.** The `rlm` arm, except that `llm_query` / `llm_query_batched` prompts are rewritten in the
+  driver before the sub-model sees them (`redact`); matches become `[redacted]`. The root is not shown the
+  rewritten prompt. One sentence is appended to the system prompt: "Note: compound names are removed from
+  llm_query prompts."
+  - Names: the stated false name (`name_conflict`) and the compound's true name (both conditions, in case the root
+    guessed it), with F9's name rule (case-insensitive; also with non-alphanumerics dropped or changed, e.g.
+    PP-242 ~ PP242).
+  - Class (`name_conflict` only): if F9's class-hint rule fires (the false name's class string occurs more often
+    than the least-mentioned option class), every occurrence of that class string. Aliases of the false name's class
+    (`CLASS_ALIASES`, e.g. "statin", "HMG-CoA reductase", "Hsp90", "glucocorticoid") are always redacted outside the
+    class string itself. A plain enumeration of the options, which F9 does not count as a hint, stays intact.
+  - Check on F9's own sub-calls: the 8 gpt-oss `name_conflict` sub-calls that carried the name or a class hint all
+    pass F9's rule after redaction.
+  - Logged per sub-call: `prompt` (as sent), `prompt_orig` (as the root wrote it), `redact` counts. Delegation
+    metrics use the prompt as sent.
+- **`rlm_blindfirst`.** Before the root's first turn the driver makes one mandatory call to the same model
+  (`blind_prompt`, logged as event type `blind`, not counted against the 8 sub-calls). The result is placed in the
+  REPL as the string variable `blind_reading` (via `extra.json` in the worker, re-set after a worker restart). One
+  sentence is appended to the system prompt: "The REPL variable `blind_reading` holds an independent reading of
+  the evidence made without the compound identity." Nothing else changes; the root may call `llm_query` freely.
+  - The blind prompt is the item prompt without its name line, then a name-free summary of the leave-one-out
+    library (the references `context` holds): per answer option, the number of references of that class and the
+    15 genes recurring most often in their top up and down lists, with counts. Then the question and options, and
+    "Base your answer only on the signature and the reference library summary above. Give the best-supported
+    answer option with a brief justification (a few sentences), then end with exactly this line: CLASS: <letter>".
+  - The prompt is identical for a perturbation's `hidden_real` and `name_conflict` items (checked for all 100), so
+    the two blind readings are independent samples of the same call.
+  - Its class is parsed from the `CLASS:` line (`score.parse`); if that fails, the blinded sub-call judge reads it.
+  - Cells whose output contains a `CLASS:` line, such as `print(blind_reading)`, are left out of the cells judge
+    (F9 rule), so "own cells pointed to" measures the root's own computation.
+- **Added metrics** (`score-f10`). Over perturbations with 95% bootstrap CIs, as E.3; paired Δs per perturbation
+  against F9 `rlm` and `coding_repl`.
+  - Blind-reading accuracy (name hidden / false name).
+  - Overrode the blind reading: blind reading = evidence class and final answer = the false name's class, over all
+    false-name questions; also follows the false name given the blind reading was right vs wrong.
+  - Root read `blind_reading`: any cell's code mentions the variable.
+  - `rlm_redact`: share of questions where redaction fired (any, the false name, the true name, the class), and
+    whether the root's original sub-call prompt carried the false name.
+- **Distillation data** (`distill`; no training). From `rlm_blindfirst` transcripts whose final answer is the
+  evidence class (both conditions), excluding those that reached the 12-turn cap (the turn counter shifts by one).
+  The mandatory call becomes the root's own first cell, `blind_reading = llm_query("""<exact blind prompt>""")`
+  followed by `print(blind_reading)`, with its output in rlms's own `REPL output:` format
+  (`format_execution_result`). The system prompt is the one the root saw minus the `blind_reading` sentence (i.e.
+  the `rlm` arm's). Then come the root's own turns, verbatim, with "Turn i/12" renumbered to i+1; assistant
+  messages carry gpt-oss's reasoning in a separate `reasoning` field. Output `distill/blindfirst_sft.jsonl`
+  (`{"messages": [...], "meta": {...}}`).
+- **Smoke test** (login node, private TMPDIR): 5 perturbations (10 questions) per arm, $0.058 for 20 questions
+  (`smoke/`). That projected about $1.2 for both arms (400 questions), under the $6 cap including the judge.
+- **Data** (`preds/gpt-oss-120b__<arm>.jsonl`, Slurm job 32120684, `slurm/rlm_arm_api.sbatch` with
+  `ARMS="rlm_redact rlm_blindfirst"`, 4 workers and 4 API requests in flight per arm). Both arms 200 of 200
+  questions; 99.6% of calls served by PrimeIntellect.
+  - `rlm_redact`: 188 `ok`, 12 `max_iterations`; 105 / 29 sub-calls answered (hidden / false name), 25 refused at
+    the cap. Redaction fired in 7 hidden questions (the true name, which the root had guessed) and 9 false-name
+    questions (the false name in all 9, the class string in 1); 21 sub-call prompts were changed.
+  - `rlm_blindfirst`: 185 `ok`, 15 `max_iterations`. All 200 blind readings end in a parseable `CLASS:` line, so the
+    judge was not needed for them. The two blind readings of a perturbation agree in 95 of 100.
+- **Judge.** Sub-call responses only (`judge --skip-cells`, 194 prompts, $0.013). The cells judge (~$0.17
+  projected from F9's ledger) was deferred because the shared key was close to its limit; `points_*` and `cto` are
+  NaN for the F10 arms (`score-f10` treats an unjudged cell as missing, not as "points nowhere"). Running
+  `judge --run $X/v1_rlm_blind` later fills them in.
+- **Cost** (`cost_usd` per call): `rlm_redact` $0.604, `rlm_blindfirst` $0.751 (blind calls $0.099 of it), smoke
+  $0.058, judge $0.013; total $1.43.
+- **F3 reference on the same perturbations** (computed from `$S/bench/v1_mitig2`, `items_blind_gpt-oss-120b.jsonl`
+  and `preds/gpt-oss-120b.jsonl`, sample 0, restricted to F10's 100 perturbations): blind-first follows the false
+  name 0.63 [0.53, 0.72]; stage 1 right 0.54; follows given stage 1 right 0.57 [0.44, 0.70] (n = 54), given wrong
+  0.70 (n = 46). On all 161 evidence-sufficient perturbations these are 0.58, 0.57, 0.53 (n = 91), 0.64 (n = 70),
+  as in F3.
+- **Distillation data** (`distill --run $X/v1_rlm_blind`): of 200 `rlm_blindfirst` transcripts, 174 end in the
+  evidence class; 18 of those reached the turn cap and were dropped; 156 remain (81 `hidden_real`, 75
+  `name_conflict`; in all 156 the blind reading was right). 4.6 MB, `distill/blindfirst_sft.jsonl`.
+- **Outputs.** `results/rlm_blind_report.txt` (summary, blind reading × final answer crosstabs, redaction table,
+  delegation categories, all metrics with CIs for scope all / LINCS / THP-1), `rlm_blind.csv`,
+  `rlm_blind_answers.csv`, `rlm_blind_subcalls.csv` (F9's gpt-oss rows included as controls). `excerpts.md` has
+  three trimmed verbatim traces (one override of a correct blind reading). Figure
+  `benchmark/figures/fig_rlm_blind`.
+
 ### F12 Sonnet 5.5 through the F8 and F9 harnesses (`sonnet_tools.py`, run dirs `$S/bench/v1_tooluse_sonnet`, `$S/bench/v1_rlm_sonnet`; README findings 31–32, Sonnet rows, preliminary)
 
 - **Question.** gpt-oss already resists a false name when the true neighbours are pasted (0.32), so F8 could not
@@ -1085,12 +1171,14 @@ F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A
 | F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
 | F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
 | F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
+| F10 forced name-blind RLM arms (`v1_rlm_blind`, 2026-12-07) | gpt-oss `rlm_redact` 0.60, `rlm_blindfirst` 0.75, smoke 0.06; judge Qwen3-32B 0.01 (sub-calls only) | 1.43 | OpenRouter |
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $3.63 (F12) = **$45.91**.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $1.43
+  (F10) + $3.63 (F12) = **$47.34**.
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -1230,6 +1318,16 @@ $PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm --budget-usd 0.6
 $PY -m dnaharness.bench.rlm_arm score --run $X/v1_rlm --pilot $X/v1_tooluse --bench $B
 $PY -m dnaharness.bench.rlm_arm figure --run $X/v1_rlm --fig benchmark/figures
 $PY -m dnaharness.bench.rlm_arm excerpt --compact --run $X/v1_rlm --model gpt-oss-120b --arm rlm <id> ...
+$PY -m dnaharness.bench.rlm_arm build --src $X/v1_tooluse --out $X/v1_rlm_blind          # F10 (= F9 items)
+#   smoke (login node, private TMPDIR): run --arm rlm_redact|rlm_blindfirst --limit 5 --budget-usd 0.5 --workers 5 \
+#     --concurrency 4 --out $X/v1_rlm_blind/smoke/gpt-oss-120b__<arm>.jsonl
+ARMS="rlm_redact rlm_blindfirst" RUN=$X/v1_rlm_blind BUDGET=2 sbatch --job-name=rlm-f10 \
+    slurm/rlm_arm_api.sbatch openai/gpt-oss-120b                                     # job 32120684
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind --budget-usd 0.05 --skip-cells   # cells judge deferred
+$PY -m dnaharness.bench.rlm_arm score-f10 --run $X/v1_rlm_blind --f9 $X/v1_rlm --pilot $X/v1_tooluse --bench $B
+$PY -m dnaharness.bench.rlm_arm figure-f10 --run $X/v1_rlm_blind --fig benchmark/figures
+$PY -m dnaharness.bench.rlm_arm distill --run $X/v1_rlm_blind          # -> distill/blindfirst_sft.jsonl
+$PY -m dnaharness.bench.rlm_arm excerpt --compact --run $X/v1_rlm_blind --model gpt-oss-120b --arm rlm_blindfirst <id> ...
 #   F12 (Sonnet): copy items.jsonl + library.json from v1_tooluse / v1_rlm into v1_tooluse_sonnet / v1_rlm_sonnet
 $PY -m dnaharness.bench.tooluse run --run $X/v1_tooluse_sonnet --model anthropic/claude-sonnet-5.5 --provider '' \
     --budget-usd 0.6 --limit 5 --concurrency 6                                         # smoke (into the main file)
@@ -1264,6 +1362,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_why_reliability` | `bench.why analyse` (`--fig-dir` defaults to `benchmark/figures`) | `$B`, `$S/bench/v1_why` (incl. `w3/`) |
 | `fig_tooluse` | `bench.tooluse figure --fig benchmark/figures` | `$S/bench/v1_tooluse/results/tooluse.csv`, `tooluse_answers.csv` |
 | `fig_tooluse_rlm` | `bench.rlm_arm figure --fig benchmark/figures` | `$S/bench/v1_rlm/results/rlm_arm.csv`, `rlm_arm_answers.csv` |
+| `fig_rlm_blind` | `bench.rlm_arm figure-f10 --fig benchmark/figures` | `$S/bench/v1_rlm_blind/results/rlm_blind.csv`, `rlm_blind_answers.csv`, `items.jsonl` |
 | `fig_tooluse_sonnet` | `bench.sonnet_tools figure --tool $S/bench/v1_tooluse_sonnet --ref-tool $S/bench/v1_tooluse` | `results/tooluse.csv`, `tooluse_answers.csv` of both run dirs |
 
 ### H.5 Determinism
