@@ -61,6 +61,23 @@ def legend_box(fig, handles, labels, ncol: int, y: float = -0.02, title: str | N
     return leg
 
 
+def model_order(present, top_down: bool = True) -> list:
+    """Models in the house order (FRONTIER then OPEN), restricted to `present`; bottom-up if top_down is False."""
+    order = [m for m in FRONTIER + OPEN if m in set(present)]
+    return order if top_down else order[::-1]
+
+
+def frontier_rule(ax, y: float, horizontal: bool = True):
+    """Heavy rule between the frontier and the open models (y = boundary in data coordinates)."""
+    (ax.axhline if horizontal else ax.axvline)(y, color=INK, lw=1.4, zorder=5)
+
+
+def tidy_rows(ax):
+    """Row-label axes (models as rows): no y ticks, no left spine."""
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+
+
 def save(fig, out: Path, name: str):
     out.mkdir(parents=True, exist_ok=True)
     for ext in ("png", "pdf"):

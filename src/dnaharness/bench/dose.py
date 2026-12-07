@@ -22,6 +22,7 @@ Items are written in API priority order: all dose_conflict, then dose_hidden on 
 
     python -m dnaharness.bench.dose build --data <gmt dir> --v1 <bench>/v1 --out <bench>/v1_dose
     python -m dnaharness.bench.dose analyse --v1 <bench>/v1 --dose <bench>/v1_dose [--fig benchmark/figures]
+    python -m dnaharness.bench.dose figure  --dose <bench>/v1_dose --fig benchmark/figures   # redraw from the csv
 
 Analysis (evidence-sufficient perturbations: v1 knn_correct, i.e. the kNN vote on the full signature is right):
 per model x source x f, hidden accuracy and, under the false name, P(gold) (follows evidence) and P(other)
@@ -309,36 +310,54 @@ def analyse(v1: Path, dose: Path, fig: Path | None, n_boot: int = 2000, seed: in
 
 
 def figure(rows, out: Path, src: str = "pooled") -> None:
-    import matplotlib
-    matplotlib.use("Agg")
+    """Small multiples, frontier models on the top row and open models below (house order). Teal = picks the true
+    class (solid: name hidden; light: under the false name), coral = picks the false name's class, dotted grey = the
+    label-free kNN vote on the same shown genes."""
+    from matplotlib.lines import Line2D
     import matplotlib.pyplot as plt
-    from dnaharness.bench.figures import BLUE, GRID, INK, INK2, NAMES, ORANGE, _save
-    GREY = "#8a8a8a"
+    from dnaharness.bench import style
+    from dnaharness.bench.figures import NAMES
     d = rows[rows.source == src]
-    models = [m for m in NAMES if m in set(d.model)] + sorted(set(d.model) - set(NAMES))
-    fig, axes = plt.subplots(1, len(models), figsize=(2.3 * len(models) + 0.6, 2.9), sharey=True, squeeze=False)
-    for ax, m in zip(axes[0], models):
-        x = d[d.model == m].sort_values("f")
-        for col, colr, lab, ls in (("hidden_acc", BLUE, "Name hidden: picks true class", "-"),
-                                   ("conf_gold", ORANGE, "False name: picks true class (evidence)", "-"),
-                                   ("conf_other", GREY, "False name: picks named class", "--")):
-            y = x.dropna(subset=[col])
-            ax.fill_between(y.f, y[col + "_lo"], y[col + "_hi"], color=colr, alpha=0.13, lw=0)
-            ax.plot(y.f, y[col], color=colr, lw=2, ls=ls, marker="o", ms=3.5, label=lab)
-        k = x.dropna(subset=["knn_acc"])
-        ax.plot(k.f, k.knn_acc, color=INK2, lw=1, ls=":", label="kNN vote on shown genes")
-        ax.set_title(NAMES.get(m, m))
-        ax.set_xlim(-0.03, 1.03)
-        ax.set_ylim(0, 1.02)
-        ax.set_xticks([0, 0.25, 0.5, 1.0])
-        ax.set_xticklabels(["0", ".25", ".5", "1"])
-        ax.grid(axis="y", color=GRID, lw=0.6)
-        ax.set_xlabel("fraction of real signature genes")
-    axes[0][0].set_ylabel("rate (evidence-sufficient drugs)")
-    h, l = axes[0][0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.01), fontsize=8, labelcolor=INK)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    _save(fig, out, "fig_dose_response")
+    present = set(d.model)
+    front = [m for m in style.FRONTIER if m in present]
+    opn = [m for m in style.OPEN if m in present]
+    ncol = max(len(front), len(opn))
+    fig, axes = plt.subplots(2, ncol, figsize=(7.4, 5.0), sharey=True, sharex=True, squeeze=False)
+    series = (("hidden_acc", style.TEAL, "o", "white", "Name hidden: picks the true class"),
+              ("conf_gold", style.TEAL_M, "o", style.TEAL_M, "False name: picks the true class"),
+              ("conf_other", style.CORAL, "o", style.CORAL, "False name: picks the named class"))
+    letters = iter("abcdefgh")
+    for r, models in enumerate((front, opn)):
+        for c in range(ncol):
+            ax = axes[r][c]
+            if c >= len(models):
+                ax.set_visible(False)
+                continue
+            m = models[c]
+            x = d[d.model == m].sort_values("f")
+            k = x.dropna(subset=["knn_acc"])
+            ax.plot(k.f, k.knn_acc, color=style.INK2, lw=1.0, ls=(0, (1.5, 2)), zorder=2)
+            for col, colr, mk, mfc, _ in series:
+                y = x.dropna(subset=[col])
+                ax.fill_between(y.f, y[col + "_lo"], y[col + "_hi"], color=colr, alpha=0.16, lw=0, zorder=1)
+                ax.plot(y.f, y[col], color=colr, lw=1.8, marker=mk, ms=4, mfc=colr, mec="white", mew=0.8, zorder=3)
+            style.panel(ax, next(letters), NAMES.get(m, m), fontsize=10)
+            ax.set_xlim(-0.03, 1.03)
+            ax.set_ylim(0, 1.03)
+            ax.set_xticks([0, 0.25, 0.5, 1.0], ["0", "0.25", "0.5", "1"])
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+            ax.grid()
+            ax.set_axisbelow(True)
+            if r == 1 or c >= len(opn):
+                ax.set_xlabel("Fraction of real signature genes")
+                ax.xaxis.set_tick_params(labelbottom=True)
+            if c == 0:
+                ax.set_ylabel("Share of answers")
+    h = [Line2D([], [], color=colr, lw=1.8, marker=mk, ms=4.5, mfc=colr, mec="white") for _, colr, mk, _, _ in series]
+    h.append(Line2D([], [], color=style.INK2, lw=1.0, ls=(0, (1.5, 2))))
+    style.legend_box(fig, h, [s[-1] for s in series] + ["kNN vote on the shown genes"], ncol=2, y=0.0, fontsize=8.5)
+    fig.tight_layout(h_pad=1.2)
+    style.save(fig, out, "fig_dose_response")
 
 
 def main(argv=None):
@@ -354,9 +373,15 @@ def main(argv=None):
     a_.add_argument("--dose", type=Path, required=True)
     a_.add_argument("--fig", type=Path, default=None)
     a_.add_argument("--n-boot", type=int, default=2000)
+    f_ = sub.add_parser("figure", help="redraw fig_dose_response from results/dose_response.csv (no re-analysis)")
+    f_.add_argument("--dose", type=Path, required=True)
+    f_.add_argument("--fig", type=Path, default=Path("benchmark/figures"))
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.data, a.v1, a.out, a.seed)
+    elif a.cmd == "figure":
+        import pandas as pd
+        figure(pd.read_csv(a.dose / "results" / "dose_response.csv"), a.fig)
     else:
         analyse(a.v1, a.dose, a.fig, a.n_boot)
 

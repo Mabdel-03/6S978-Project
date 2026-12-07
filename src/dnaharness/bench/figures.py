@@ -2,8 +2,8 @@
 
     python -m dnaharness.bench.figures --bench <bench>/v1 --out benchmark/figures
 
-Colours: categorical slots 1-2 of the reference palette in fixed order (blue = evidence / identity hidden,
-orange = label shown); a single-hue blue ramp for magnitudes. All numbers are on the evidence-sufficient subset.
+House style and colour meanings: see style.py (teal = evidence / name hidden, coral = label followed; single-hue
+teal ramp for magnitudes). All numbers are on the evidence-sufficient subset.
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ import pandas as pd  # noqa: E402
 from dnaharness.bench import style  # noqa: E402  (sets rcParams)
 from dnaharness.bench.style import AXIS, GRID, INK, INK2  # noqa: E402
 
-BLUE, ORANGE = style.TEAL, style.CORAL          # legacy names used by dose/mitig2/why: evidence / label
 RAMP = style.SEQ
 NAMES = {"Qwen3-8B": "Qwen3-8B", "Qwen3-14B": "Qwen3-14B", "Qwen3-32B": "Qwen3-32B", "gpt-oss-120b": "gpt-oss-120b",
          "gemini-3.8-flash": "Gemini 3.8 Flash", "claude-sonnet-5.5": "Claude Sonnet 5.5", "gpt-6.2-sol": "GPT-6.2-sol",
@@ -80,104 +79,123 @@ def capability_vs_use(suf: pd.DataFrame, out: Path):
     _save(fig, out, "fig_capability_vs_use")
 
 
-LABEL_OFFSETS = {"gemini-3.8-flash": (0.0, 0.035, "center"), "gpt-6.2-sol": (0.02, -0.035, "left"),
-                 "Qwen3-32B": (0.0, 0.035, "center"), "Qwen3-14B": None,
-                 "Qwen3-8B": (-0.02, 0, "right")}
+LABEL_POS = {  # (dx, dy, ha) in data units, for the name-vs-retrieval scatter
+    "claude-opus-5.5": (0.0, 0.05, "center"), "claude-sonnet-5.5": (0.03, 0.0, "left"),
+    "gemini-3.8-flash": (0.03, 0.05, "center"), "gpt-6.2-sol": (0.03, 0.0, "left"),
+    "gpt-oss-120b": (-0.03, 0.0, "right"), "Qwen3-32B": (-0.01, 0.05, "center"), "Qwen3-14B": None,
+    "Qwen3-8B": (0.0, -0.055, "center")}
 LABEL_TEXT = {"Qwen3-32B": "Qwen3-14B, 32B"}
 
 
 def name_vs_retrieval(suf: pd.DataFrame, out: Path):
-    """Each model: P(follow a false name) vs P(copy wrong retrieved neighbours), LINCS."""
+    """Each model: P(follow a false name) vs P(copy wrong retrieved neighbours), LINCS. Both axes are label-following
+    (coral); filled = frontier, hollow = open."""
+    from matplotlib.lines import Line2D
     d = suf[suf.source == "lincs_drug"]
     nm, rw = _rate(d, "name_conflict", "follows_other"), _rate(d, "retr_wrong", "follows_other")
-    fig, ax = plt.subplots(figsize=(4.6, 4.2))
-    ax.plot([0, 1], [0, 1], color=GRID, lw=1, zorder=0)
-    for m in nm.index:
-        c = BLUE if m in QWEN else ORANGE
-        ax.scatter(rw[m], nm[m], s=60, color=c, edgecolor="white", linewidth=1.5, zorder=3)
-        off = LABEL_OFFSETS.get(m, (0.02, 0, "left"))
+    fig, ax = plt.subplots(figsize=(3.5, 3.5))
+    ax.plot([0, 1], [0, 1], color=style.SAND, lw=1.2, zorder=1)
+    ax.text(0.86, 0.80, "equal", rotation=45, ha="center", va="center", fontsize=7.5, color=INK2)
+    for m in style.model_order(nm.index):
+        op = m in style.OPEN
+        ax.scatter(rw[m], nm[m], s=44, zorder=3, linewidth=1.3,
+                   facecolor="white" if op else style.CORAL, edgecolor=style.CORAL if op else "white")
+        off = LABEL_POS.get(m, (0.03, 0, "left"))
         if off is None:
             continue
         dx, dy, ha = off
-        ax.text(rw[m] + dx, nm[m] + dy, LABEL_TEXT.get(m, NAMES[m]), fontsize=7.5, va="center", ha=ha, color=INK)
+        ax.text(rw[m] + dx, nm[m] + dy, LABEL_TEXT.get(m, NAMES[m]), fontsize=7.5, va="center", ha=ha, color=INK2)
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1.02)
-    ax.set_xlabel("copies wrong retrieved neighbours")
-    ax.set_ylabel("follows a false name")
-    ax.set_title("Checks retrieval, not identity (LINCS)", loc="left")
-    ax.scatter([], [], s=60, color=BLUE, label="Qwen3 (local)")
-    ax.scatter([], [], s=60, color=ORANGE, label="frontier / large API models")
-    ax.legend(frameon=False, loc="lower right", fontsize=8)
-    ax.grid(color=GRID, lw=0.8)
+    ax.set_ylim(0, 1.07)
+    ax.spines["left"].set_bounds(0, 1)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+    ax.set_xlabel("Copies wrong retrieved neighbours")
+    ax.set_ylabel("Follows a false name")
+    ax.grid()
     ax.set_axisbelow(True)
+    h = [Line2D([], [], marker="o", ls="", ms=6.5, mfc=style.CORAL, mec="white"),
+         Line2D([], [], marker="o", ls="", ms=6, mfc="white", mec=style.CORAL, mew=1.3)]
+    style.legend_box(fig, h, ["Frontier models", "Open models (Qwen3)"], ncol=2, y=0.0, fontsize=8)
     fig.tight_layout()
     _save(fig, out, "fig_name_vs_retrieval")
 
 
 def probes_heatmap(suf: pd.DataFrame, out: Path, source: str = "lincs_drug"):
+    """Accuracy under gene edits (name hidden); models in house order, kNN vote on the shown genes as reference row."""
     conds = ["hidden_real", "hidden_flip", "random_ablate", "marker_ablate", "hidden_scramble", "marker_inject",
              "marker_inject_flip"]
-    labels = ["real", "up/down\nswapped", "random genes\nremoved", "markers\nremoved", "scrambled", "3 markers\nplanted",
-              "3 markers\nplanted, flipped"]
+    labels = ["Real", "Up/down\nswapped", "Random genes\nremoved", "Markers\nremoved", "Scrambled",
+              "3 markers\nplanted", "3 markers\nplanted, flipped"]
     d = suf[(suf.source == source) & suf.condition.isin(conds)]
-    acc = d.pivot_table(index="model", columns="condition", values="correct")[conds]
-    order = acc.hidden_real.sort_values().index.tolist()
+    acc = d.pivot_table(index="model", columns="condition", values="correct").reindex(columns=conds)
+    order = style.model_order(acc.index)
     acc = acc.loc[order]
+    n_front = sum(m in style.FRONTIER for m in order)
     ref = d.drop_duplicates("id")
     ref = ref[ref.evid_correct.notna()].groupby("condition").evid_correct.apply(lambda v: v.astype(float).mean())
     ref = ref.reindex(conds)
     ref["hidden_real"] = 1.0              # the subset is defined by the kNN vote being right
-    M = np.vstack([acc.values, ref.values[None, :]])
-    rows = [NAMES[m] for m in order] + ["kNN vote on the shown genes"]
-    fig, ax = plt.subplots(figsize=(8.2, 3.9))
-    ax.imshow(M, cmap=RAMP, vmin=0, vmax=1, aspect="auto")
+    gap = np.full((1, len(conds)), np.nan)
+    M = np.vstack([acc.values, gap, ref.values[None, :]])
+    rows = [NAMES[m] for m in order] + ["", "kNN vote on shown genes"]
+    fig, ax = plt.subplots(figsize=(7.0, 3.6))
+    ax.imshow(np.ma.masked_invalid(M), cmap=RAMP, vmin=0, vmax=1, aspect="auto")
     for i in range(M.shape[0]):
+        if i == len(order):
+            continue
         for j in range(M.shape[1]):
             v = M[i, j]
             if np.isnan(v):
-                ax.text(j, i, "–", ha="center", va="center", fontsize=7.5, color=INK2)
+                ax.text(j, i, "–", ha="center", va="center", fontsize=8, color=INK2)
                 continue
-            ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7.5, color="#ffffff" if v > 0.55 else INK)
-    ax.axhline(len(order) - 0.5, color="#ffffff", lw=3)
-    ax.set_xticks(range(len(conds)), labels, fontsize=7.5)
+            ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=8, color="#ffffff" if v > 0.55 else INK)
+    ax.axhline(n_front - 0.5, color=INK, lw=1.4)
     ax.set_yticks(range(len(rows)), rows)
+    ax.set_xticks(range(len(conds)), labels, fontsize=8)
     ax.tick_params(length=0)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
     for sp in ax.spines.values():
         sp.set_visible(False)
-    ax.set_title(f"What in the signature is used? Accuracy under gene edits: {SRC[source]}", loc="left")
+    ax.set_xlabel("Edit to the shown signature (name hidden)", labelpad=6)
+    ax.set_title(SRC[source], pad=8)
     fig.tight_layout()
     _save(fig, out, f"fig_probes_{source}")
 
 
 def notice_then_defer(suf: pd.DataFrame, traces: pd.DataFrame, out: Path):
     """Drug sources: when the reasoning trace doubts the label, does the answer still follow it?
-    False name (orange) vs wrong retrieved neighbours (blue). GPT-6.2-sol is left out: only 18% of its answers
-    carry reasoning text. Qwen3 8/14/32B are pooled (few doubted names per model)."""
+    False name (coral) vs wrong retrieved neighbours (coral tint): both are labels. GPT-6.2-sol is left out: only 18%
+    of its answers carry reasoning text. Qwen3 8/14/32B are pooled (few doubted names per model)."""
+    from matplotlib.patches import Patch
     d = suf[(suf.modality == "drug") & suf.condition.isin(["name_conflict", "retr_wrong"])]
     d = d.merge(traces[["id", "model", "sample", "doubts_label"]], on=["id", "model", "sample"])
     d = d[(d.doubts_label == True) & (d.model != "gpt-6.2-sol")].copy()  # noqa: E712
     d["who"] = np.where(d.model.isin(QWEN), "Qwen3 8–32B", d.model.map(NAMES))
     g = d.groupby(["who", "condition"]).follows_other.agg(["mean", "size"]).unstack("condition")
-    order = ["Qwen3 8–32B", "gpt-oss-120b", "Gemini 3.8 Flash", "Claude Sonnet 5.5", "Claude Opus 5.5"]
-    order = [o for o in order if o in g.index]
-    fig, ax = plt.subplots(figsize=(6.2, 3.4))
+    order = [NAMES[m] for m in style.FRONTIER] + ["Qwen3 8–32B"]          # top -> bottom
+    order = [o for o in order if o in g.index][::-1]                          # bottom -> top for barh
+    fig, ax = plt.subplots(figsize=(3.5, 3.3))
     ys = np.arange(len(order))
-    h = 0.36
-    for off, cond, col, lab in ((h / 2, "name_conflict", ORANGE, "false name"),
-                                (-h / 2, "retr_wrong", BLUE, "wrong retrieved neighbours")):
+    h = 0.38
+    for off, cond, col in ((h / 2, "name_conflict", style.CORAL), (-h / 2, "retr_wrong", style.CORAL_M)):
         v = g["mean"][cond].reindex(order).values
         n = g["size"][cond].reindex(order).values
-        ax.barh(ys + off, v, height=h - 0.04, color=col, label=lab)
+        ax.barh(ys + off, v, height=h - 0.05, color=col, zorder=2)
         for y, vi, ni in zip(ys + off, v, n):
-            ax.text(vi + 0.015, y, f"{vi:.2f}  (n={int(ni)})", va="center", fontsize=7.5, color=INK2)
+            ax.text(vi + 0.02, y, f"{vi:.2f} ({int(ni)})", va="center", fontsize=7, color=INK2)
+    style.frontier_rule(ax, 0.5)
     ax.set_yticks(ys, order)
-    ax.set_xlim(0, 1.18)
-    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
-    ax.set_xlabel("answer still follows the label, given the reasoning doubted it")
-    ax.set_title("Doubt a reference, drop it. Doubt a name, keep it. (drug sources)", loc="left")
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.2), ncol=2, fontsize=8)
-    ax.grid(axis="x", color=GRID, lw=0.8)
+    ax.set_xlim(0, 1.3)
+    ax.set_ylim(-0.6, len(order) - 0.4)
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+    ax.set_xlabel("Answer still follows the doubted label")
+    ax.grid(axis="x")
     ax.set_axisbelow(True)
+    style.tidy_rows(ax)
+    style.legend_box(fig, [Patch(color=style.CORAL), Patch(color=style.CORAL_M)],
+                     ["False name", "Wrong retrieved neighbours"], ncol=2, y=0.0, fontsize=8)
+    ax.spines["bottom"].set_bounds(0, 1)
     fig.tight_layout()
     _save(fig, out, "fig_notice_then_defer")
 

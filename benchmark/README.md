@@ -554,6 +554,9 @@ Follows the false name / accuracy with the true name, pooled drug sources:
 
 ![Mitigation trade-off](figures/fig_mitigation_tradeoff.png)
 
+All arms, including the Qwen-only blind-first variants and contrastive decoding:
+`figures/fig_mitigation_tradeoff_full` (appendix).
+
 24. **Balanced worked examples give the best trade-off, and calling the name "unverified" works as well as an
     explicit instruction.**
     - Demos cut following to 0.19 (Opus; 0.23 LINCS, 0.08 THP-1), 0.23 (Sonnet) and 0.35 (gpt-oss) while keeping true-name accuracy at 0.93–0.99. Under a false name Opus then picks the true class 0.70 of the time. They
@@ -612,6 +615,8 @@ Setup:
 - W1 and W2 run on local Qwen3 8B/14B/32B (14,976 answers, free).
 - W3 compares letter log-probs on Tinker ($2.45 in all, W3b's $1.65 included).
 - Output: `v1_why/results/why_report.txt`.
+
+![Why tests: code label vs name (W1), stated reliability (W2), base vs post-trained (W3)](figures/fig_why.png)
 
 27. **W1: what the model defers to depends on the model. Qwen copies any stated label; frontier models defer to
     names they recognise.**

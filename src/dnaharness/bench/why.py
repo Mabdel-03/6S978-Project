@@ -28,6 +28,8 @@ items_api_opus.jsonl (code_conflict, code_hidden, name_conflict_r30, name_confli
     main env:   python -m dnaharness.bench.why build   --base <bench>/v1 --out <bench>/v1_why
     tinker env: python -m dnaharness.bench.why w3      --bench <bench>/v1_why [--sanity 10] [--cap 15]
     main env:   python -m dnaharness.bench.why analyse --base <bench>/v1 --bench <bench>/v1_why
+    main env:   python -m dnaharness.bench.why figure  --base <bench>/v1 --bench <bench>/v1_why   # redraw from csv
+                (fig_why = W1 + W2 + W3 main-text figure; fig_why_reliability = W2 appendix figure)
 """
 from __future__ import annotations
 
@@ -372,6 +374,7 @@ def analyse(base: Path, bench: Path, out_dir: Path, fig_dir: Path, n_boot: int =
     txt = "\n".join(lines)
     (out_dir / "why_report.txt").write_text(txt + "\n")
     print(txt)
+    draw(out_dir, fig_dir, base)
 
 
 def _model_order(mname: str):
@@ -512,62 +515,166 @@ def _w2(full, B, models, out_dir, fig_dir):
     L.append("")
     hd = full[(full.source == "drug (both)") & (full.condition == "hidden_real")].groupby(["model", "key"])[
         ["correct", "follow"]].mean().groupby("model").mean()
-    _fig_reliability(t[t.source == "drug (both)"], fig_dir, hd)
+    hd.rename_axis("model").to_csv(out_dir / "why_w2_hidden.csv")      # figure reference (see draw)
     return L
 
 
-def _fig_reliability(t, fig_dir: Path, hd=None) -> None:
-    import matplotlib
-    matplotlib.use("Agg")
-    from dnaharness.bench.figures import BLUE, GRID, INK, INK2, NAMES, ORANGE, _save
-    import matplotlib.pyplot as plt
-    models = sorted(set(t.model), key=_model_order)
-    if not models:
-        return
-    marks = ["o", "s", "^", "D", "v", "P", "X"]
-    shades = {ORANGE: ["#f9b48f", "#f47230", "#b8461a", "#7a2b0c", "#f47230", "#b8461a"],
-              BLUE: ["#84b9f3", "#257de0", "#1b64be", "#0e3d7e", "#257de0", "#1b64be"]}
-    fig, axes = plt.subplots(1, 2, figsize=(8.2, 3.4), sharey=True)
+def _hidden_ref(out_dir: Path, base: Path | None):
+    """Per-model name-hidden accuracy / false-class rate (v1 hidden_real, evidence-sufficient drug items): the point
+    an evidence-weigher should approach as the stated label becomes uninformative. Saved by analyse; otherwise
+    rebuilt from the v1 scored.parquet."""
+    import pandas as pd
+    p = out_dir / "why_w2_hidden.csv"
+    if p.exists():
+        return pd.read_csv(p, index_col="model")
+    if base is None or not (base / "results" / "scored.parquet").exists():
+        return None
+    s = pd.read_parquet(base / "results" / "scored.parquet",
+                        columns=["model", "source", "pert", "condition", "knn_correct", "correct", "follows_other"])
+    s = s[s.source.isin(SOURCES) & s.knn_correct & (s.condition == "hidden_real")]
+    s = s.assign(correct=s.correct.astype(float), follow=s.follows_other.astype(float))
+    return s.groupby(["model", "source", "pert"])[["correct", "follow"]].mean().groupby("model").mean()
+
+
+def draw(out_dir: Path, fig_dir: Path, base: Path | None = None) -> None:
+    """Redraw fig_why and fig_why_reliability from the analyse CSVs (no re-analysis)."""
+    import pandas as pd
+    hd = _hidden_ref(out_dir, base)
+    w2 = out_dir / "why_w2.csv"
+    if w2.exists():
+        w2 = pd.read_csv(w2)
+        _fig_reliability(w2[w2.source == "drug (both)"], fig_dir, hd)
+    else:
+        w2 = None
+    need = [out_dir / f for f in ("why_w1.csv", "why_w3.csv")]
+    if w2 is not None and all(p.exists() for p in need):
+        _fig_why(pd.read_csv(need[0]), w2, pd.read_csv(need[1]), fig_dir, hd)
+
+
+QWEN_LS = {"Qwen3-8B": ((0, (1.2, 1.6)), "o"), "Qwen3-14B": ((0, (4, 2)), "s"), "Qwen3-32B": ("-", "^")}
+
+
+def _rate_axis(ax, t, col, color, hd, hd_col, label_ends=True):
+    """Stated-error-rate curves for the Qwen models: x = no note, 1..90%, then the name-hidden reference."""
+    from dnaharness.bench import style
     xs = [0] + list(RATES)
     pos = {r: i for i, r in enumerate(xs)}
-    for ax, col, color, title in [(axes[0], "follow", ORANGE, "Follows the false name"),
-                                  (axes[1], "acc_true", BLUE, "Accuracy with the true name")]:
-        ends = []
-        for j, mod in enumerate(models):
-            d = t[t.model == mod].sort_values("rate")
-            c = shades[color][j % 6]
-            ls = "-" if mod.startswith("Qwen") else "--"
-            dr = d[d.rate > 0]
-            x = [pos[r] for r in dr.rate]
-            ax.fill_between(x, dr[col + "_lo"], dr[col + "_hi"], color=c, alpha=0.08, lw=0)
-            ax.plot(x, dr[col], color=c, marker=marks[j % 7], ms=4, lw=1.6, ls=ls, label=NAMES.get(mod, mod))
-            d0 = d[d.rate == 0]
-            if len(d0):
-                ax.plot([0], d0[col], marker=marks[j % 7], ms=5, mfc="white", mec=c, mew=1.3, ls="none")
-            ends.append([float(dr[col].iloc[-1]), NAMES.get(mod, mod), c, x[-1]])
-            if hd is not None and mod in hd.index:
-                # where a reliability-weigher should end up at 90%: the name is then ~uninformative, so the answer
-                # should match the model's own name-hidden answer (hidden_real)
-                ax.plot([len(xs) + 0.9], [hd.loc[mod, "correct" if col == "acc_true" else "follow"]], marker=marks[j % 7],
-                        ms=4.5, color=INK2, mfc="white", ls="none", zorder=3)
-        ends.sort()                                   # de-overlap the end labels (min gap in data units)
+    xh = len(xs) + 0.6
+    ends = []
+    for j, mod in enumerate([m for m in style.OPEN[::-1] if m in set(t.model)]):
+        d = t[t.model == mod].sort_values("rate")
+        ls, mk = QWEN_LS.get(mod, ("-", "o"))
+        x = [pos[r] for r in d.rate]
+        ax.fill_between(x, d[col + "_lo"], d[col + "_hi"], color=color, alpha=0.08, lw=0, zorder=1)
+        ax.plot(x, d[col], color=color, ls=ls, lw=1.5, marker=mk, ms=4.2, mec="white", mew=0.7, zorder=3)
+        if hd is not None and mod in hd.index:
+            ax.scatter([xh + 0.22 * (j - 1)], [hd.loc[mod, hd_col]], marker=mk, s=26, color=style.TEAL, edgecolor="white", lw=0.7,
+                       zorder=4)
+        ends.append([float(d[col].iloc[-1]), mod.replace("Qwen3-", ""), x[-1]])
+    if label_ends:
+        ends.sort()
         for i in range(1, len(ends)):
-            ends[i][0] = max(ends[i][0], ends[i - 1][0] + 0.04)
-        for y, lab, c, x0 in ends:
-            ax.annotate(lab, (x0, y), xytext=(5, 0), textcoords="offset points", fontsize=7, color=c, va="center")
-        ax.axvline(0.5, color=GRID, lw=1)
-        ax.set_xticks(list(range(len(xs))) + [len(xs) + 0.9], ["no\nnote"] + [f"{r}%" for r in RATES] + ["name\nhidden"])
-        ax.set_xlim(-0.3, len(xs) + 1.3)
-        ax.set_ylim(0, 1.02)
-        ax.set_title(title, loc="left")
-        ax.set_xlabel("Stated share of compound labels that are wrong")
-        ax.grid(axis="y", color=GRID, lw=0.6)
-    axes[0].set_ylabel("Share of answers (evidence-sufficient drug items)")
-    fig.text(0.01, -0.10, "Drug perturbations (LINCS + THP-1) the label-free kNN vote classifies correctly. Bands: 95% "
-             "bootstrap CI over perturbations. Hollow coloured markers: v1 prompt with no note.\nGrey markers ('name hidden'): the "
-             "same model on hidden_real, where an evidence-weigher should head as the name becomes uninformative.", fontsize=7, color=INK2)
+            ends[i][0] = max(ends[i][0], ends[i - 1][0] + 0.055)
+        for y, lab, x0 in ends:
+            ax.text(x0 + 0.25, y, lab, fontsize=7.5, color=style.INK2, va="center", ha="left")
+    ax.axvline(0.5, color=style.GRID, lw=1)
+    ax.set_xticks(list(range(len(xs))) + [xh], ["No\nnote"] + [f"{r}%" for r in RATES] + ["Name\nhidden"])
+    ax.set_xlim(-0.4, xh + 0.5)
+    ax.set_ylim(0, 1.03)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+    ax.grid(axis="y")
+    ax.set_axisbelow(True)
+
+
+def _fig_reliability(t, fig_dir: Path, hd=None) -> None:
+    """Appendix: W2 stated label reliability, follows the false name (coral) and true-name accuracy (teal)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from dnaharness.bench import style
+    if not len(t):
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.1), sharey=True)
+    for ax, col, hcol, color, letter, title in [
+            (axes[0], "follow", "follow", style.CORAL, "a", "Follows the false name"),
+            (axes[1], "acc_true", "correct", style.TEAL_M, "b", "Accuracy with the true name")]:
+        _rate_axis(ax, t, col, color, hd, hcol)
+        style.panel(ax, letter, title)
+        ax.set_xlabel("Stated share of wrong compound labels")
+    axes[0].set_ylabel("Share of answers")
+    h = [Line2D([], [], color=style.INK2, ls=QWEN_LS[m][0], marker=QWEN_LS[m][1], ms=4.5, lw=1.4, mec="white")
+         for m in style.OPEN[::-1]]
+    h.append(Line2D([], [], marker="o", ls="", ms=5.5, mfc=style.TEAL, mec="white"))
+    style.legend_box(fig, h, [m for m in style.OPEN[::-1]] + ["Same model, name hidden"], ncol=4, y=0.0,
+                     fontsize=8.5)
     fig.tight_layout()
-    _save(fig, fig_dir, "fig_why_reliability")
+    style.save(fig, fig_dir, "fig_why_reliability")
+
+
+def _fig_why(w1, w2, w3, fig_dir: Path, hd=None) -> None:
+    """Main-text 'why' figure. (a) W1: P(follows) a real false name vs a made-up code label carrying the same false
+    class, per model; (b) W2: follows the false name vs the stated share of wrong labels (Qwen3); (c) W3: the same two
+    labels for Qwen3.5-9B base vs post-trained (argmax of the next-token letter distribution)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.lines import Line2D
+    from dnaharness.bench import style
+    from dnaharness.bench.figures import NAMES
+    a = w1[w1.source == "drug (both)"].set_index("model")
+    models = style.model_order(a.index)
+    w3 = w3[(w3.subset == "knn_correct") & (w3.source == "drug (both)")]
+    c = {(k, cond): v for k, cond, v in zip(w3.kind, w3.condition, w3.follow)}
+    fig = plt.figure(figsize=(7.4, 4.1))
+    gs = fig.add_gridspec(2, 2, height_ratios=[len(models), 2.0], width_ratios=[1.0, 1.0], hspace=0.75, wspace=0.42,
+                          left=0.16, right=0.99, top=0.93, bottom=0.22)
+    axa, axc, axb = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[:, 1])
+
+    def dumbbell(ax, rows, name_v, code_v):
+        ys = np.arange(len(rows))[::-1]
+        for y, r in zip(ys, rows):
+            n, k = name_v[r], code_v[r]
+            ax.plot([n, k], [y, y], color=style.SAND, lw=2.4, zorder=2, solid_capstyle="round")
+            ax.scatter(n, y, s=46, color=style.CORAL, edgecolor="white", lw=1.1, zorder=3)
+            ax.scatter(k, y, s=40, marker="D", color=style.CORAL_M, edgecolor="white", lw=1.0, zorder=3)
+            lo, hi = sorted([n, k])
+            ax.text(hi + 0.035, y, f"{hi:.2f}", va="center", ha="left", fontsize=7.5, color=style.INK2)
+            ax.text(lo - 0.035, y, f"{lo:.2f}", va="center", ha="right", fontsize=7.5, color=style.INK2)
+        ax.set_xlim(0, 1.13)
+        ax.set_ylim(-0.6, len(rows) - 0.4)
+        ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"])
+        ax.grid(axis="x")
+        ax.set_axisbelow(True)
+        style.tidy_rows(ax)
+        ax.spines["bottom"].set_bounds(0, 1)
+        return ys
+
+    ys = dumbbell(axa, models, a.follow_name, a.follow_code)
+    axa.set_yticks(ys, [NAMES.get(m, m) for m in models])
+    n_front = sum(m in style.FRONTIER for m in models)
+    style.frontier_rule(axa, len(models) - n_front - 0.5)
+    style.panel(axa, "a", "Code label vs real name", pad=8)
+
+    rows = ["post", "base"]
+    ys = dumbbell(axc, rows, {k: c[(k, "name_conflict")] for k in rows}, {k: c[(k, "code_conflict")] for k in rows})
+    axc.set_yticks(ys, ["Post-trained", "Base"])
+    axc.set_xlabel("Follows the label")
+    style.panel(axc, "c", "Qwen3.5-9B: base vs post-trained", pad=8)
+
+    t = w2[w2.source == "drug (both)"]
+    _rate_axis(axb, t, "follow", style.CORAL, hd, "follow")
+    axb.set_xlabel("Stated share of wrong compound labels")
+    axb.set_ylabel("Follows the false name")
+    style.panel(axb, "b", "Stated label reliability (Qwen3)", pad=8)
+
+    h = [Line2D([], [], marker="o", ls="", ms=6.5, mfc=style.CORAL, mec="white"),
+         Line2D([], [], marker="D", ls="", ms=5.5, mfc=style.CORAL_M, mec="white"),
+         Line2D([], [], marker="o", ls="", ms=6, mfc=style.TEAL, mec="white")]
+    style.legend_box(fig, h, ["Real false name", "Made-up code label, same false class", "Name hidden"], ncol=3,
+                     y=0.05, fontsize=8.5)
+    style.save(fig, fig_dir, "fig_why")
 
 
 def _w3(bench: Path, B, out_dir: Path):
@@ -789,11 +896,18 @@ def main(argv=None):
     p.add_argument("--out-dir", type=Path, default=None)
     p.add_argument("--fig-dir", type=Path, default=Path("benchmark/figures"))
     p.add_argument("--n-boot", type=int, default=2000)
+    p = sub.add_parser("figure", help="redraw fig_why + fig_why_reliability from the analyse CSVs")
+    p.add_argument("--bench", type=Path, required=True)
+    p.add_argument("--base", type=Path, default=None, help="v1 bench (name-hidden reference if not cached)")
+    p.add_argument("--out-dir", type=Path, default=None)
+    p.add_argument("--fig-dir", type=Path, default=Path("benchmark/figures"))
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.base, a.out)
     elif a.cmd == "w3":
         w3(a.bench, a.sanity, a.cap, a.concurrency, a.kinds, a.items, a.tag)
+    elif a.cmd == "figure":
+        draw(a.out_dir or a.bench / "results", a.fig_dir, a.base)
     else:
         analyse(a.base, a.bench, a.out_dir or a.bench / "results", a.fig_dir, a.n_boot)
 

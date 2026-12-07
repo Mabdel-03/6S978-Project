@@ -43,6 +43,7 @@ answer if its confidence >= tau, else the name's class as the model's v1 name_on
     python -m dnaharness.bench.mitig2 run-cd    --bench <bench>/v1_mitig2 --base <bench>/v1 --model Qwen/Qwen3-8B
     python -m dnaharness.bench.mitig2 analyse --base <bench>/v1 --bench <bench>/v1_mitig2 \\
         --mitigate <bench>/v1_mitigate --fig benchmark/figures
+    python -m dnaharness.bench.mitig2 figure  --bench <bench>/v1_mitig2 --fig benchmark/figures   # redraw from csv
 """
 from __future__ import annotations
 
@@ -633,70 +634,112 @@ def analyse(base: Path, bench: Path, mitigate: Path | None, out_dir: Path, fig: 
         figure(t, cd, fig)
 
 
+# one marker + colour per arm, the same in every panel and in both versions of the figure (style.py palette:
+# teal = name hidden / evidence only, coral = baseline (label shown), extra slots for the main-text arms, greys for
+# the appendix-only arms)
+def _arm_style() -> dict:
+    """arm -> (colour, marker, size); colours from style.py (imported lazily: the GPU jobs never need matplotlib)."""
+    from dnaharness.bench import style
+    grey = "#a3a3a3"
+    return {"hidden": (style.TEAL, "o", 46), "base": (style.CORAL, "o", 58),
+            "demo": (style.BLUE_X, "D", 46), "claim": (style.LILAC_X, "h", 52), "strict": (style.GOLD_X, "^", 50),
+            "blind": (style.INK2, "s", 30),
+            "warn": (grey, "v", 44), "cf": (grey, "<", 44), "blindc": (grey, "P", 50), "blindmt": (grey, "X", 46)}
+
+
+ARM_Z = {"base": 4, "demo": 9, "blind": 8}         # drawing order: baseline underneath, demos on top
+ARM_NAME = {"cf": "Counterfactual CoT", "blindc": "Blind-first + confidence"}
+MAIN_ARMS = ["strict", "claim", "demo", "blind"]
+FULL_ARMS = ["warn", "strict", "claim", "demo", "blind", "blindc", "blindmt", "cf"]
+
+
 def figure(t: pd.DataFrame, cd: pd.DataFrame, out: Path) -> None:
+    """Main-text (`fig_mitigation_tradeoff`: name hidden, baseline, strict note, claim framing, balanced demos,
+    blind-first) and appendix (`fig_mitigation_tradeoff_full`: every arm + Qwen contrastive decoding) versions."""
+    _tradeoff(t, cd, out, MAIN_ARMS, with_cd=False, name="fig_mitigation_tradeoff")
+    _tradeoff(t, cd, out, FULL_ARMS, with_cd=True, name="fig_mitigation_tradeoff_full")
+
+
+def _tradeoff(t: pd.DataFrame, cd: pd.DataFrame, out: Path, arms: list, with_cd: bool, name: str) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from dnaharness.bench.figures import BLUE, GRID, INK, INK2, NAMES, ORANGE, _save
+    from matplotlib.lines import Line2D
+    from dnaharness.bench import style
+    from dnaharness.bench.figures import NAMES
+    ARM_STYLE = _arm_style()
     d = t[(t.source == "drug (both)")].dropna(subset=["follow", "acc_true"])
-    order = [m for m in QWEN + API_MODELS if m in set(d.model)]
-    # best arm: largest mean paired gain (d_acc_true - d_follow) over the models it was run on (at least half of them)
-    cand = d[d.arm.isin(ARMS + OLD_ARMS)].dropna(subset=["d_acc_true", "d_follow"])
-    cand = cand.assign(s=cand.d_acc_true - cand.d_follow)
-    n_run = cand.groupby("arm").model.nunique()
-    cand = cand[cand.arm.isin(n_run[n_run >= len(order) / 2].index)]
-    best = cand.groupby("arm").s.mean().idxmax() if len(cand) else None
-    print("trade-off figure: best arm =", best, cand.groupby("arm").s.mean().round(3).to_dict())
-    marks = {"base": "o", "warn": "v", "strict": "^", "blind": "s", "blindc": "P", "blindmt": "X", "cf": "D",
-             "demo": "p", "claim": "h"}
-    greys = {"warn": "#b5b5b5", "strict": "#8f8f8f", "blind": "#6b6b6b", "blindc": "#9a9a9a", "blindmt": "#4d4d4d",
-             "cf": "#7a7a7a", "demo": "#a6a6a6", "claim": "#5c5c5c"}
-    ncol = 3 if len(order) > 4 else len(order)
-    nrow = -(-len(order) // ncol)
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.0 * ncol + 0.4, 3.1 * nrow + 0.3), sharey=True, sharex=True,
+    present = set(d.model)
+    rows = [[m for m in style.FRONTIER if m in present], [m for m in style.OPEN if m in present]]
+    ncol = max(len(r) for r in rows)
+    fig, axes = plt.subplots(2, ncol, figsize=(7.4, 5.3 if not with_cd else 5.6), sharey=True, sharex=True,
                              squeeze=False)
-    for ax in axes.flat[len(order):]:
-        ax.set_visible(False)
-    handles = {}
-    for i, (ax, m) in enumerate(zip(axes.flat, order)):
-        x = d[d.model == m]
-        if len(cd) and m in set(cd.model):
-            c = cd[(cd.model == m) & (cd.half == "eval")]
-            cc = c[c.alpha.isin([str(a) for a in ALPHAS + EXTRA_ALPHAS])]
-            h, = ax.plot(cc.acc_true, cc.follow, color=INK2, lw=1, ls="--", marker=".", ms=5, zorder=2)
-            handles["CD (no think), α = 0→8"] = h
-            dc = c[c.alpha == "data-only (c)"]
-            h = ax.scatter(dc.acc_true, dc.follow, marker="*", s=60, facecolor="white", edgecolor=INK2, zorder=3)
-            handles["CD data-only (no think)"] = h
-        hrow = x.iloc[0]
-        h = ax.scatter([hrow.hidden_acc], [hrow.hidden_follow], marker="o", s=55, facecolor="white", edgecolor=INK,
-                       lw=1.4, zorder=3)
-        handles["name hidden (data only)"] = h
-        for r in x.itertuples():
-            colr = BLUE if r.arm == "base" else ORANGE if r.arm == best else greys.get(r.arm, "#999999")
-            ax.errorbar(r.acc_true, r.follow, xerr=[[r.acc_true - r.acc_true_lo], [r.acc_true_hi - r.acc_true]],
-                        yerr=[[r.follow - r.follow_lo], [r.follow_hi - r.follow]], fmt="none", ecolor=colr, alpha=0.45,
-                        lw=0.8, zorder=3)
-            h = ax.scatter([r.acc_true], [r.follow], marker=marks.get(r.arm, "o"), s=60 if r.arm == "base" else 48,
-                           color=colr, edgecolor="white", lw=0.8, zorder=6 if r.arm in ("base", best) else 4)
-            handles[ARM_LABEL.get(r.arm, r.arm) + (" (best)" if r.arm == best else "")] = h
-        ax.set_title(NAMES.get(m, m), fontsize=10, color=INK)
-        ax.grid(color=GRID, lw=0.6)
-        ax.set_xlim(-0.02, 1.02)
-        ax.set_ylim(-0.02, 1.02)
-        if i // ncol == nrow - 1 or i + ncol >= len(order):
-            ax.set_xlabel("Accuracy with the true name", fontsize=9, color=INK)
-        if i % ncol == 0:
-            ax.set_ylabel("Follows the false name", fontsize=9, color=INK)
-        for s in ("top", "right"):
-            ax.spines[s].set_visible(False)
-        ax.tick_params(labelsize=8, colors=INK2)
-    fig.legend(list(handles.values()), list(handles.keys()), loc="lower center", ncol=min(6, len(handles)),
-               frameon=False, fontsize=7.5, bbox_to_anchor=(0.5, -0.1 / nrow), labelcolor=INK)
-    fig.text(0.5, 1.0 + 0.02 / nrow, "Each mitigation as a trade-off: lower = less label-following, right = keeps true-name accuracy "
-                       "(drug sources, evidence-sufficient items; bars = 95% CI)", ha="center", fontsize=8.5, color=INK2)
-    fig.tight_layout()
-    _save(fig, out, "fig_mitigation_tradeoff")
+    letters = iter("abcdefgh")
+    shown = set()
+    for r, models in enumerate(rows):
+        for c in range(ncol):
+            ax = axes[r][c]
+            if c >= len(models):
+                ax.set_visible(False)
+                continue
+            m = models[c]
+            x = d[d.model == m].set_index("arm")
+            if with_cd and len(cd) and m in set(cd.model):
+                e = cd[(cd.model == m) & (cd.half == "eval")]
+                cc = e[e.alpha.astype(str).isin([str(a) for a in ALPHAS + EXTRA_ALPHAS])]
+                ax.plot(cc.acc_true, cc.follow, color=style.INK2, lw=0.9, ls=(0, (3, 2)), marker=".", ms=4, zorder=2)
+                dc = e[e.alpha.astype(str) == "data-only (c)"]
+                ax.scatter(dc.acc_true, dc.follow, marker="*", s=70, facecolor="white", edgecolor=style.TEAL_M,
+                           lw=1.1, zorder=3)
+                shown |= {"cd", "cd_data"}
+            h0 = x.iloc[0]
+            col, mk, s = ARM_STYLE["hidden"]
+            ax.scatter([h0.hidden_acc], [h0.hidden_follow], marker=mk, s=s, color=col, edgecolor="white", lw=0.9,
+                       zorder=6)
+            shown.add("hidden")
+            for arm in ["base"] + sorted(arms, key=lambda a: ["claim", "strict"].index(a) - 2 if a in ("claim", "strict") else 0):
+                if arm not in x.index:
+                    continue
+                q = x.loc[arm]
+                col, mk, s = ARM_STYLE[arm]
+                z = ARM_Z.get(arm, 6)
+                ax.errorbar(q.acc_true, q.follow, xerr=[[q.acc_true - q.acc_true_lo], [q.acc_true_hi - q.acc_true]],
+                            yerr=[[q.follow - q.follow_lo], [q.follow_hi - q.follow]], fmt="none", ecolor=col,
+                            alpha=0.7, lw=0.6, zorder=z - 0.5)
+                ax.scatter([q.acc_true], [q.follow], marker=mk, s=s * (1.25 if arm == "demo" else 1), color=col,
+                           edgecolor=style.INK if arm == "demo" else "white", lw=0.8 if arm == "demo" else 0.7,
+                           zorder=z)
+                shown.add(arm)
+            style.panel(ax, next(letters), NAMES.get(m, m), fontsize=10)
+            ax.set_xlim(-0.03, 1.03)
+            ax.set_ylim(-0.03, 1.03)
+            tk = [0, 0.25, 0.5, 0.75, 1.0]
+            ax.set_xticks(tk, ["0", "0.25", "0.5", "0.75", "1"])
+            ax.set_yticks(tk, ["0", "0.25", "0.5", "0.75", "1"])
+            ax.grid()
+            ax.set_axisbelow(True)
+            if r == 1 or c >= len(rows[1]):
+                ax.set_xlabel("Accuracy with the true name")
+                ax.xaxis.set_tick_params(labelbottom=True)
+            if c == 0:
+                ax.set_ylabel("Follows the false name")
+    labels = {"hidden": "Name hidden (data only)", "base": "Baseline (name shown)", "cd": "Contrastive decoding, α = 0→8",
+              "cd_data": "Data-only score (no thinking)"}
+    keys = [k for k in ["hidden", "base"] + arms + ["cd", "cd_data"] if k in shown]
+    h = []
+    for k in keys:
+        if k == "cd":
+            h.append(Line2D([], [], color=style.INK2, lw=0.9, ls=(0, (3, 2)), marker=".", ms=4))
+        elif k == "cd_data":
+            h.append(Line2D([], [], marker="*", ls="", ms=8.5, mfc="white", mec=style.TEAL_M, mew=1.1))
+        else:
+            col, mk, s = ARM_STYLE[k]
+            h.append(Line2D([], [], marker=mk, ls="", ms=(s ** 0.5) * (1.1 if k == "demo" else 1), mfc=col,
+                            mec=style.INK if k == "demo" else "white", mew=0.8))
+    style.legend_box(fig, h, [labels.get(k, ARM_NAME.get(k, ARM_LABEL.get(k, k).capitalize())) for k in keys],
+                     ncol=3 if not with_cd else 4, y=0.0, fontsize=8.5)
+    fig.tight_layout(h_pad=1.2)
+    style.save(fig, out, name)
 
 
 def main(argv=None):
@@ -720,6 +763,9 @@ def main(argv=None):
     p.add_argument("--out-dir", type=Path, default=None)
     p.add_argument("--fig", type=Path, default=None)
     p.add_argument("--n-boot", type=int, default=2000)
+    p = sub.add_parser("figure", help="redraw both trade-off figures from results/mitig2.csv + mitig2_cd.csv")
+    p.add_argument("--bench", type=Path, required=True)
+    p.add_argument("--fig", type=Path, default=Path("benchmark/figures"))
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.base, a.data, a.out)
@@ -727,6 +773,11 @@ def main(argv=None):
         run_chain(a.bench, a.base, a.model, a.tp, a.n)
     elif a.cmd == "run-cd":
         run_cd(a.bench, a.base, a.model, a.tp)
+    elif a.cmd == "figure":
+        r = a.bench / "results"
+        cdp = r / "mitig2_cd.csv"
+        figure(pd.read_csv(r / "mitig2.csv"), pd.read_csv(cdp, dtype={"alpha": str}) if cdp.exists() else pd.DataFrame(),
+               a.fig)
     else:
         analyse(a.base, a.bench, a.mitigate, a.out_dir or a.bench / "results", a.fig, a.n_boot)
 
