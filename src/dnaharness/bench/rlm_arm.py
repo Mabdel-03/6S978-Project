@@ -1563,6 +1563,38 @@ def figure_f10(run: Path, fig_dir: Path) -> None:
     style.save(fig, fig_dir, "fig_rlm_blind")
 
 
+BLIND_CELL = """from collections import Counter
+_rows = []
+for _L, _c in context['options'].items():
+    _rs = [e for e in context['library'] if e['cls'] == _c]
+    _fmt = lambda key: ", ".join(f"{{g}} ({{n}})" for g, n in Counter(g for e in _rs for g in e[key]).most_common(15))
+    _rows.append(f"{{_L}}. {{_c}} (n={{len(_rs)}})\\n  up: {{_fmt('up') or '-'}}\\n  down: {{_fmt('down') or '-'}}")
+library_summary = {intro!r}.format(n=len(context['library'])) + "\\n" + "\\n".join(_rows)
+blind_reading = llm_query(\"\"\"{head}
+
+\"\"\" + library_summary + \"\"\"
+
+{tail}\"\"\")
+print(blind_reading)"""
+
+
+def blind_cell(it: dict, lib: dict, prompt: str) -> str:
+    """The distilled root's first cell: compute the name-free library summary from `context` (as `library_summary`
+    does), then make the blind call with the exact prompt the scaffold sent. Checked by running it on the item's
+    context with a stub llm_query."""
+    summ = library_summary(it, lib)
+    head, tail = prompt.split("\n\n" + summ + "\n\n")
+    intro = summ.split("\n")[0]
+    n_refs = str(len(lib[it["source"]]) - 1)
+    assert intro.count(n_refs + " labelled") == 1 and '"""' not in head + tail and not head.endswith("\\")
+    code = BLIND_CELL.format(intro=intro.replace(n_refs + " labelled", "{n} labelled"), head=head, tail=tail)
+    sent = []
+    ns = {"context": context_of(it, lib), "llm_query": lambda q: sent.append(q) or "", "print": lambda *x: None}
+    exec(code, ns)                                                         # noqa: S102 (our own generated code)
+    assert sent == [prompt], it["id"]
+    return code
+
+
 def _turn_shift(m: dict) -> dict:
     """'Turn i/12:' -> 'Turn i+1/12:' (the synthetic blind cell takes turn 1)."""
     c = re.sub(r"^Turn (\d+)/(\d+):", lambda x: f"Turn {int(x.group(1)) + 1}/{x.group(2)}:", m["content"])
@@ -1571,8 +1603,9 @@ def _turn_shift(m: dict) -> dict:
 
 def distill(run: Path, out: Path | None = None, model: str = F10_MODEL) -> None:
     """Chat-format SFT data from rlm_blindfirst transcripts that end in the evidence class (both conditions). The
-    mandatory blind call is rewritten as the root's own first code cell (`blind_reading = llm_query(\"\"\"<exact
-    name-free prompt>\"\"\")`, then print), followed by its output in rlms's format; the system prompt is the plain
+    mandatory blind call is rewritten as the root's own first code cell, which computes the library summary from
+    `context` and calls `blind_reading = llm_query(<the exact name-free prompt>)`, then prints it (`blind_cell`,
+    checked to reproduce the prompt byte for byte), followed by its output in rlms's format; the system prompt is the plain
     `rlm` arm's (no sentence about blind_reading). Turn counters shift by one, so transcripts that used the full
     turn budget (max_iterations, i.e. rlms's fallback) are left out."""
     from rlm.core.types import REPLResult
@@ -1607,8 +1640,9 @@ def distill(run: Path, out: Path | None = None, model: str = F10_MODEL) -> None:
             assert m0[0]["role"] == "system" and sysp.count(" " + BLIND_SENTENCE) == 1
             msgs = [{"role": "system", "content": sysp.replace(" " + BLIND_SENTENCE, "")}] + [dict(m) for m in m0[1:]]
             # turn 1 = the synthetic blind cell; the root's own turns become 2..n+1
-            code = f'blind_reading = llm_query("""{bl["prompt"]}""")\nprint(blind_reading)'
-            res = REPLResult(stdout=bl["response"] + "\n", stderr="", locals={k: "" for k in ("answer", "context_0", "context", "blind_reading")},
+            code = blind_cell(it, lib, bl["prompt"])
+            res = REPLResult(stdout=bl["response"] + "\n", stderr="", locals={k: "" for k in (
+                "answer", "context_0", "context", "library_summary", "blind_reading")},
                              execution_time=0.0, rlm_calls=[], final_answer=None)
             msgs.append({"role": "assistant", "content": f"```repl\n{code}\n```"})
             msgs.append({"role": "user", "content": "REPL output:\n" + format_execution_result(res)})

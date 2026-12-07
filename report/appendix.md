@@ -1041,8 +1041,11 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
     whether the root's original sub-call prompt carried the false name.
 - **Distillation data** (`distill`; no training). From `rlm_blindfirst` transcripts whose final answer is the
   evidence class (both conditions), excluding those that reached the 12-turn cap (the turn counter shifts by one).
-  The mandatory call becomes the root's own first cell, `blind_reading = llm_query("""<exact blind prompt>""")`
-  followed by `print(blind_reading)`, with its output in rlms's own `REPL output:` format
+  The mandatory call becomes the root's own first cell (`blind_cell`): it computes the per-class library summary
+  from `context` (so a student never has to produce gene counts it cannot see), then calls
+  `blind_reading = llm_query("""<signature, no name line>""" + library_summary + """<question, options, task>""")` and
+  prints it. For every transcript the cell is run on the item's `context` with a stub `llm_query` and must
+  reproduce the sent prompt byte for byte. Its output follows in rlms's own `REPL output:` format
   (`format_execution_result`). The system prompt is the one the root saw minus the `blind_reading` sentence (i.e.
   the `rlm` arm's). Then come the root's own turns, verbatim, with "Turn i/12" renumbered to i+1; assistant
   messages carry gpt-oss's reasoning in a separate `reasoning` field. Output `distill/blindfirst_sft.jsonl`
