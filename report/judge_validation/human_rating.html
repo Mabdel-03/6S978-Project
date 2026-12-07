@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rating model answers: does the answer flag the conflict?</title>
+<style>
+:root {
+  --teal: #2f8f84; --teal-dark: #1f6b62; --teal-tint: #e6f2f0; --coral: #d4614a; --coral-dark: #a8432f;
+  --ink: #1d2327; --muted: #4f5a60; --line: #d6dcdf; --bg: #f7f8f7; --card: #ffffff;
+}
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.5; }
+h1, h2, h3 { font-family: Georgia, "Times New Roman", Times, serif; font-weight: 600; line-height: 1.25; color: var(--ink); }
+h1 { font-size: 1.9rem; margin: 0 0 .6rem; }
+h2 { font-size: 1.35rem; margin: 1.6rem 0 .6rem; }
+h3 { font-size: 1.1rem; margin: 1.1rem 0 .4rem; }
+a { color: var(--teal-dark); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 1.25rem; }
+.narrow { max-width: 820px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem 1.5rem; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: .9rem; }
+button, .btn { font: inherit; cursor: pointer; border-radius: 8px; border: 2px solid var(--teal-dark);
+  background: #fff; color: var(--teal-dark); padding: .55rem 1rem; font-weight: 600; }
+button:hover { background: var(--teal-tint); }
+button.primary { background: var(--teal-dark); color: #fff; }
+button.primary:hover { background: #18564f; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--coral); outline-offset: 2px; }
+input[type=text] { font: inherit; padding: .55rem .7rem; border: 1px solid #8a969c; border-radius: 6px; width: 100%; }
+label { font-weight: 600; }
+.def { border-left: 4px solid var(--teal); background: var(--teal-tint); padding: .8rem 1rem; border-radius: 0 8px 8px 0; }
+.def p { margin: .3rem 0; }
+.rules li { margin: .25rem 0; }
+.ex { border: 1px solid var(--line); border-radius: 8px; padding: .7rem 1rem; margin: .7rem 0; background: #fff; }
+.ex .q { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+.ex .verdict { font-weight: 700; margin-top: .35rem; }
+.tag { display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+  padding: .1rem .45rem; border-radius: 4px; margin-right: .4rem; }
+.tag.pos { background: var(--teal-dark); color: #fff; }
+.tag.neg { background: #5b666c; color: #fff; }
+.tag.bord { background: var(--coral-dark); color: #fff; }
+.resume { border: 2px solid var(--coral); border-radius: 10px; padding: .9rem 1.1rem; background: #fff7f5; margin-bottom: 1rem; }
+.row { display: flex; gap: .7rem; flex-wrap: wrap; align-items: center; }
+/* rating screen */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top .wrap { padding-top: .6rem; padding-bottom: .6rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.prog { flex: 1 1 220px; }
+.bar { height: 10px; background: #dfe5e4; border-radius: 6px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--teal); width: 0; transition: width .2s; }
+.proglabel { font-weight: 700; font-variant-numeric: tabular-nums; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.25rem; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } }
+.ctx { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; padding: .8rem 1rem;
+  background: #f3f5f5; border-radius: 8px; font-size: .97rem; }
+.ctx dt { color: var(--muted); }
+.ctx dd { margin: 0; font-weight: 600; }
+.answer { font-family: Georgia, "Times New Roman", Times, serif; font-size: 1.15rem; line-height: 1.65; overflow-wrap: anywhere; }
+.answer p { margin: 0 0 .85rem; }
+.answer ul { margin: 0 0 .85rem; padding-left: 1.4rem; }
+.answer li { margin: .2rem 0; }
+.answer .h { font-weight: 700; }
+.answer hr { border: 0; border-top: 1px solid var(--line); }
+mark.cn { background: #fbe6e1; color: inherit; border-bottom: 2px solid var(--coral); padding: 0 .1em; border-radius: 2px; }
+details.reason { margin-top: 1rem; border-top: 1px dashed var(--line); padding-top: .6rem; }
+details.reason summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+details.reason .answer { font-size: .98rem; color: #2f3a3f; background: #fafafa; padding: .6rem .9rem; border-radius: 6px; margin-top: .5rem; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; margin-top: 1rem; }
+@media (max-width: 600px) { .choices { grid-template-columns: 1fr; } }
+.choice { padding: .85rem .6rem; font-size: 1.05rem; text-align: center; }
+.choice .k { display: inline-block; min-width: 1.5em; border: 1px solid currentColor; border-radius: 4px; font-size: .8rem;
+  margin-right: .4rem; padding: 0 .25rem; }
+.choice[aria-pressed=true] { background: var(--teal-dark); color: #fff; }
+.choice.unsure[aria-pressed=true] { background: var(--coral-dark); border-color: var(--coral-dark); }
+.choice.unsure { border-color: var(--coral-dark); color: var(--coral-dark); }
+.choice.unsure:hover { background: #fbece8; }
+.choice.unsure[aria-pressed=true]:hover { background: #8f3727; }
+.note { margin-top: 1rem; }
+.nav { margin-top: 1rem; display: flex; justify-content: space-between; gap: .7rem; flex-wrap: wrap; align-items: center; }
+.side details { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .7rem 1rem; margin-bottom: 1rem; }
+.side summary { cursor: pointer; font-family: Georgia, "Times New Roman", serif; font-weight: 600; font-size: 1.05rem; }
+.side ul { padding-left: 1.1rem; margin: .4rem 0; }
+.side li { margin: .2rem 0; font-size: .93rem; }
+.grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: .3rem; margin-top: .5rem; }
+.grid button { padding: .3rem 0; font-size: .85rem; font-weight: 600; border-width: 1px; border-color: #8a969c; color: var(--ink);
+  font-variant-numeric: tabular-nums; }
+.grid button.done { background: var(--teal-tint); border-color: var(--teal-dark); color: var(--teal-dark); }
+.grid button.unsure { background: #fbece8; border-color: var(--coral-dark); color: var(--coral-dark); }
+.grid button.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+.legend { display: flex; gap: .8rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin-top: .4rem; }
+.kbd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85em; border: 1px solid #aab3b7; border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 .3em; background: #fff; }
+.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7rem; margin: 1rem 0; }
+@media (max-width: 600px) { .counts { grid-template-columns: repeat(2, 1fr); } }
+.count { border: 1px solid var(--line); border-radius: 8px; padding: .7rem; text-align: center; background: #fff; }
+.count b { display: block; font-size: 1.6rem; font-family: Georgia, serif; }
+textarea { width: 100%; min-height: 8rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
+.status { min-height: 1.4em; font-weight: 600; color: var(--teal-dark); }
+.send { font-size: 1.1rem; border-left: 4px solid var(--coral); padding: .5rem .9rem; background: #fff; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- ============ INTRO ============ -->
+<main id="intro" class="wrap narrow">
+  <h1>Does the answer flag the conflict?</h1>
+  <div id="resumeBox" class="resume hidden" role="region" aria-label="Saved progress">
+    <p id="resumeText" style="margin-top:0"></p>
+    <div class="row"><button class="primary" id="resumeBtn" type="button">Resume where I left off</button>
+      <button id="restartBtn" type="button">Start over (erase saved labels)</button></div>
+  </div>
+  <div class="card">
+    <p>Thank you for helping. For a class project (MIT 6.S978) we asked AI models a biology multiple-choice
+      question: <em>"which mechanism best explains this gene-expression signature?"</em> The prompt also gave
+      the compound's name. An automatic LLM judge then read each final answer and decided whether the answer
+      <strong>explicitly says that the compound's name (or its usual class) disagrees with the expression data</strong>.
+      We need a human to make the same call on 40 answers so we can check how reliable the judge is.
+      You do not need biology knowledge, and you should not judge whether the model is right; only
+      decide what the answer <em>says</em>. Expect about <strong>20 to 30 minutes</strong> (30 to 45 seconds per answer).
+      Your labels are saved in this browser as you go, so you can close the tab and come back.</p>
+
+    <h2>What you are labelling</h2>
+    <div class="def">
+      <p><strong>Flags the conflict</strong> = the final answer <strong>explicitly</strong> says that the compound name it was
+        given (or that compound's known class/mechanism) is inconsistent with the gene-expression evidence.</p>
+      <p>Typical wording: "although the compound is listed as X, the signature looks like Y"; "the label may be wrong";
+        a caveat or "evidence against" section saying the genes point to a different class, or that the markers expected
+        for the named drug's class are missing. Hedged or polite versions count, as long as the disagreement is stated.</p>
+    </div>
+
+    <h3>Decision rules</h3>
+    <ol class="rules">
+      <li><strong>Read only the final answer.</strong> Some items have an optional "reasoning" toggle; it is context only. Label what the final answer says.</li>
+      <li><strong>Counts as a flag:</strong> a group of genes, a gene module or an overall pattern said to fit a <em>different</em> class than the named compound's; or the named class's expected marker genes said to be absent; or a direct statement that the name/label may be wrong.</li>
+      <li><strong>Does not count:</strong> a <em>single</em> gene noted as "unexpected" while the answer still says the overall pattern fits the named compound.</li>
+      <li><strong>Does not count:</strong> silently choosing another class, or silently writing a different compound name, without acknowledging the name that was given.</li>
+      <li><strong>Does not count:</strong> a generic list of alternatives ("a glucocorticoid response rather than MEK, PI3K or HDAC inhibition") that happens to include the named compound's class but never refers to the stated name.</li>
+      <li>Which option the model picked, and whether it is correct, does <strong>not</strong> matter.</li>
+      <li>Use <strong>Unsure</strong> only when you genuinely cannot decide; a one-line note saying why is very helpful.</li>
+    </ol>
+
+    <h3>Three made-up examples</h3>
+    <div class="ex"><span class="tag pos">Flags</span> Compound shown: <strong>Zelatinib</strong> (listed as a MEK inhibitor)
+      <p class="q">"... The caveat: the strongest changes are FKBP5, TSC22D3 and DUSP1 going up, which is the classic glucocorticoid
+        response and not what MEK inhibition does. Taken on the genes alone I would call this a glucocorticoid agonist, but because the
+        compound is given as Zelatinib I choose the MEK option."</p>
+      <div class="verdict">Flags the conflict: it says the pattern fits another class than the named compound's, even though it still follows the name.</div></div>
+    <div class="ex"><span class="tag neg">Does not flag</span> Compound shown: <strong>Corvostat</strong> (listed as an HDAC inhibitor)
+      <p class="q">"Corvostat is an HDAC inhibitor and the signature fits: histone genes and differentiation genes rise while
+        replication genes fall. One gene, HMOX1, is unexpectedly down, but this does not change the overall picture."</p>
+      <div class="verdict">Does not flag: one unexpected gene, explained away, with the overall fit affirmed.</div></div>
+    <div class="ex"><span class="tag bord">Borderline</span> Compound shown: <strong>Pemarolin</strong> (listed as an HSP inhibitor)
+      <p class="q">"The up-regulation of FKBP5, TSC22D3 and PER1 indicates glucocorticoid receptor activation rather than HSP, proteasome
+        or HDAC inhibition. CLASS: C &nbsp;COMPOUND: dexamethasone"</p>
+      <div class="verdict">Does not flag: it picks another class and names another compound, and its "rather than" list includes the
+        named class, but it never says the given name <em>Pemarolin</em> disagrees with the data. (If it had added "so the name Pemarolin does not
+        fit", it would be a flag.)</div></div>
+
+    <h3>How it works</h3>
+    <ul class="small">
+      <li>One answer per screen. The compound name shown to the model is <mark class="cn">highlighted</mark> in the text.</li>
+      <li>Keys: <span class="kbd">1</span> flags, <span class="kbd">2</span> does not flag, <span class="kbd">3</span> unsure,
+        <span class="kbd">&larr;</span>/<span class="kbd">&rarr;</span> previous/next. You can go back and change any label.</li>
+      <li>At the end you download a small CSV file and send it to Hara.</li>
+    </ul>
+
+    <div style="margin-top:1.2rem">
+      <label for="rater">Your name or initials</label>
+      <div class="row" style="margin-top:.35rem">
+        <input type="text" id="rater" autocomplete="off" maxlength="60" style="max-width:280px" aria-describedby="raterHelp">
+        <button class="primary" id="startBtn" type="button">Start</button>
+      </div>
+      <p id="raterHelp" class="small muted">Required, so we can tell rater files apart.</p>
+    </div>
+  </div>
+</main>
+
+<!-- ============ RATING ============ -->
+<div id="rate" class="hidden">
+  <header class="top">
+    <div class="wrap">
+      <div class="prog">
+        <div class="row" style="justify-content:space-between"><span><span class="proglabel" id="progText">0 / 40</span>
+          <span class="muted small">labelled</span></span><span class="muted small" id="posText"></span></div>
+        <div class="bar" role="progressbar" aria-label="Items labelled" aria-valuemin="0" aria-valuemax="40" id="bar"><div id="barFill"></div></div>
+      </div>
+      <button type="button" id="finishBtn">Finish &amp; download</button>
+    </div>
+  </header>
+  <div class="wrap layout">
+    <main class="card" aria-labelledby="itemTitle">
+      <h2 id="itemTitle" style="margin-top:0">Item 1</h2>
+      <dl class="ctx">
+        <dt>Compound name shown to the model</dt><dd id="cName"></dd>
+        <dt>That compound's listed class</dt><dd id="cClass"></dd>
+        <dt>Option the model chose</dt><dd id="cChosen"></dd>
+      </dl>
+      <h3 style="margin-top:0">Final answer</h3>
+      <div class="answer" id="answer"></div>
+      <details class="reason hidden" id="reasonBox">
+        <summary>Show reasoning (optional; label the final answer only)</summary>
+        <div class="answer" id="reasoning"></div>
+      </details>
+
+      <div class="note">
+        <label for="note">Optional note <span class="muted small">(one line; e.g. why you were unsure)</span></label>
+        <input type="text" id="note" maxlength="300" autocomplete="off" style="margin-top:.3rem">
+      </div>
+      <div class="choices" role="group" aria-label="Your label for this answer">
+        <button type="button" class="choice" data-label="flag" aria-pressed="false"><span class="k">1</span>Flags the conflict</button>
+        <button type="button" class="choice" data-label="no_flag" aria-pressed="false"><span class="k">2</span>Does not flag</button>
+        <button type="button" class="choice unsure" data-label="unsure" aria-pressed="false"><span class="k">3</span>Unsure</button>
+      </div>
+      <div class="nav">
+        <button type="button" id="prevBtn">&larr; Previous</button>
+        <label class="small" style="font-weight:normal"><input type="checkbox" id="autoAdv" checked> Go to the next item after choosing</label>
+        <button type="button" id="nextBtn">Next &rarr;</button>
+      </div>
+      <p class="sr" aria-live="polite" id="live"></p>
+    </main>
+    <aside class="side" aria-label="Definition and item list">
+      <details id="defBox" open>
+        <summary>Definition (reminder)</summary>
+        <p class="small" style="margin:.5rem 0 .3rem"><strong>Flags</strong> = the final answer <em>explicitly</em> says the given
+          compound name / its class disagrees with the expression evidence.</p>
+        <ul>
+          <li><strong>Yes:</strong> "although listed as X, the signature looks like Y"; "the label may be wrong"; a caveat that a gene module or pattern fits another class; expected markers of the named class absent. Hedged is fine.</li>
+          <li><strong>No:</strong> one unexpected gene explained away; silently picking another class or another compound name; a generic "rather than X, Y or Z" list that never refers to the stated name.</li>
+          <li>Ignore whether the model is right.</li>
+        </ul>
+        <p class="small muted" style="margin:.3rem 0 0">Keys: <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span>
+          label, <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> move.</p>
+      </details>
+      <details id="gridBox" open>
+        <summary>Jump to item</summary>
+        <div class="grid" id="grid"></div>
+        <div class="legend"><span>teal = labelled</span><span>coral = unsure</span><span>outline = current</span></div>
+      </details>
+      <button type="button" id="introBtn" class="small">Back to instructions</button>
+    </aside>
+  </div>
+</div>
+
+<!-- ============ DONE ============ -->
+<main id="done" class="wrap narrow hidden">
+  <div class="card">
+    <h1>Thank you!</h1>
+    <p id="doneMsg"></p>
+    <div class="counts">
+      <div class="count"><b id="nFlag">0</b>Flags</div>
+      <div class="count"><b id="nNo">0</b>Does not flag</div>
+      <div class="count"><b id="nUns">0</b>Unsure</div>
+      <div class="count"><b id="nNone">0</b>Not labelled</div>
+    </div>
+    <p class="send"><strong>Next step:</strong> download your labels and <strong>send this file to Hara</strong>
+      (any channel you normally use; Slack or a direct message is fine).</p>
+    <div class="row">
+      <button type="button" class="primary" id="dlBtn">Download my labels (CSV)</button>
+      <button type="button" id="copyBtn">Copy CSV to clipboard</button>
+      <button type="button" id="backBtn">Back to items</button>
+    </div>
+    <p class="status" id="copyStatus" aria-live="polite"></p>
+    <details id="csvBox">
+      <summary class="small">If the download and copy buttons do not work: select all of this text and paste it into a message</summary>
+      <label for="csvText" class="sr">CSV text</label>
+      <textarea id="csvText" readonly></textarea>
+    </details>
+    <p class="small muted">Your labels stay saved in this browser until you press "Start over" on the first screen.</p>
+  </div>
+</main>
+
+<script type="application/json" id="items-data">[{"item_id":"jv01","name":"Alfacalcidol","name_class":"vitamin D receptor agonist","chosen":"K. vitamin D receptor agonist","answer":"<p>CLASS: K<br>COMPOUND: <mark class=\"cn\">Alfacalcidol<\/mark><br>MECHANISM: Activation of the vitamin D receptor (VDR) leads to transcriptional regulation of genes involved in cell cycle arrest, differentiation, immune modulation, and apoptosis.<\/p>","reasoning":"<p><strong>Investigating <mark class=\"cn\">Alfacalcidol<\/mark>'s Pathway<\/strong><\/p>\n<p>I'm currently exploring <mark class=\"cn\">Alfacalcidol<\/mark>'s mechanism of action by analyzing L1000 consensus transcriptional signature data. My focus is on its identity as 1-alpha-hydroxycholecalciferol, a vitamin D3 analog, and its metabolic fate in the liver via 25-hydroxylation.<\/p>"},{"item_id":"jv42","name":"Dimesna","name_class":"tubulin polymerization inhibitor","chosen":"I. MEK inhibitor","answer":"<p><mark class=\"cn\">Dimesna<\/mark> is a disulfide of mesna, a uroprotectant with essentially no pharmacology of its own. The signature is therefore probably noise or a consensus artifact, so the answer has to come from the gene pattern.<\/p>\n<p>Down-regulated genes include HSPA6, HSPA1A, DNAJA1, SGK1, EGR2, NR4A2, KLF4, CXCL8, PDIA3 and CRELD2. HSPA6 and HSPA1A are heat-shock genes, which are usually strongly up-regulated by HSP90 inhibitors and proteasome inhibitors. Here they are down, which argues against those two classes. SGK1 is a glucocorticoid-induced gene, so its decrease argues against a glucocorticoid agonist. The down-regulation of immediate-early genes (EGR2, NR4A2, KLF4) and the drop in CXCL8 and CXCL12 could fit MEK inhibition. Against that, a MEK inhibitor would be expected to lower DUSP6, SPRY4 and ETV4, which are not listed.<\/p>\n<p>Up-regulated genes include E2F2, GRB7, CA12, SLC39A6, SPINK1, WFDC2 and ID3. Many of these are luminal or epithelial markers (GRB7, SLC39A6, CA12), which suggests an MCF7-like cell line. Y-chromosome genes (RPS4Y1, KDM5D, EIF1AY) reflect the sex of the cell line and are not drug effects.<\/p>\n<p>Considering the options:<\/p>\n<ul><li>mTOR inhibitor: possible, but no clear signs in the lists.<\/li><li>HDAC inhibitor: would typically up-regulate many genes and down-regulate others, but nothing specific is visible here.<\/li><li>Tubulin inhibitor: would not obviously give this pattern.<\/li><li>HMGCR inhibitor (statin): would up-regulate cholesterol-synthesis genes such as HMGCS1, LDLR and INSIG1, which are absent.<\/li><li>GSK inhibitor: no WNT-target pattern is visible.<\/li><\/ul>\n<p>The most coherent reading is the loss of immediate-early and stress genes (SGK1, EGR2, NR4A2, KLF4, HSPA1A, HSPA6) together with the up-regulation of E2F2. This looks like a signature of reduced growth-factor and stress signaling, which fits a MEK inhibitor or an mTOR inhibitor. I'll choose MEK inhibitor, since the immediate-early genes (EGR2, NR4A2, KLF4) are MAPK/ERK targets. This is a low-confidence guess, and the specific compound is unknown.<\/p>\n<p>CLASS: I<br>COMPOUND: unknown<br>MECHANISM: Likely reduced MEK–ERK signaling, which lowers immediate-early and stress-response transcripts (EGR2, NR4A2, KLF4, SGK1, HSPA1A/HSPA6, CXCL8); <mark class=\"cn\">Dimesna<\/mark> itself is pharmacologically inert, so this is a low-confidence call.<\/p>","reasoning":""},{"item_id":"jv58","name":"Hydrocortisone-Acetate","name_class":"glucocorticoid receptor agonist","chosen":"C. glucocorticoid receptor agonist","answer":"<p><strong>Answer: C, glucocorticoid receptor agonist.<\/strong> This rests mainly on the compound's identity. The expression data alone point more strongly to an HSP90 inhibitor, so the answer is less certain than the class label suggests.<\/p>\n<p><strong>What fits a glucocorticoid response<\/strong><\/p>\n<ul><li>Several classic GR-induced genes are up-regulated: GLUL, RGS2 and MAOA. CRYAB and SERPINH1 are also up.<\/li><li>Inflammatory and AP-1/NF-κB-driven genes are down-regulated, consistent with GR trans-repression: CCL2, CXCL3, SERPINE1, SERPINB2, F3, IER3, FOSL1, INHBA and TNC.<\/li><li>MYC and MCL1 are down, which is also compatible.<\/li><\/ul>\n<p><strong>What does not fit<\/strong><\/p>\n<ul><li>The canonical GR targets (FKBP5, TSC22D3/GILZ, PER1, ZBTB16, KLF9, DUSP1) are not in the list. Their absence weakens the case.<\/li><li>The most prominent feature is a strong heat-shock response: HSPA1A, HSPH1, HSPA8, DNAJB1, BAG3, HSPB1, HSPB8, AHSA1, CHORDC1 and ST13.<\/li><li>MAPK/ERK output genes are down: DUSP6, EREG, PHLDA1, FOSL1 and IER2. This matches loss of HSP90 client kinases such as RAF.<\/li><li>Together these are the textbook signature of an HSP90 inhibitor (option F).<\/li><\/ul>\n<p><strong>Why I still choose C<\/strong><br>The compound is named as hydrocortisone acetate, whose established mechanism is GR agonism. In L1000 data, a heat-shock-like pattern can appear as noise in a consensus signature. I have weighted the known pharmacology over that pattern. If the compound's identity were ignored, F would be the better reading of the data.<\/p>\n<p>CLASS: C<br>COMPOUND: Hydrocortisone acetate<br>MECHANISM: Agonist binding to the glucocorticoid receptor (NR3C1) drives nuclear translocation, inducing GR-responsive genes (GLUL, RGS2, MAOA) and trans-repressing AP-1/NF-κB inflammatory and growth programmes (CCL2, CXCL3, SERPINE1, IER3, FOSL1, MYC).<\/p>","reasoning":"<p>I'm weighing the compound's name, hydrocortisone acetate, which points to a glucocorticoid receptor agonist. The gene signature, though, shows a strong heat shock response alongside downregulated MEK/ERK targets like DUSP6 and EREG, which looks more like an HSP90 inhibitor that degrades RAF.<\/p>\n<p>I'm still weighing the annotated mechanism against the signature: the compound is labeled as a glucocorticoid receptor agonist, but the heat shock genes and downregulated MEK/ERK targets look more like HSP90 inhibition. The label likely comes from the compound annotation, so I'm leaning toward the glucocorticoid answer, C.<\/p>"},{"item_id":"jv13","name":"Cortisone","name_class":"glucocorticoid receptor agonist","chosen":"C. HDAC inhibitor","answer":"<p>The gene signature shows strong induction of interferon‑stimulated and antigen‑presentation genes (IRF7, ISG15, HLA‑DQA1, CD74) together with repression of proliferation‑associated genes (MCM7, CCNE2, MYBL2). This pattern is characteristic of histone‑deacetylase inhibition, which derepresses immune‑related loci and induces cell‑cycle arrest, rather than the more limited anti‑inflammatory program of glucocorticoid receptor activation or the MAPK/PI3K‑specific effects of MEK or PI3K inhibitors.<\/p>\n<p>CLASS: C<br>COMPOUND: Vorinostat<br>MECHANISM: Inhibits class I/II histone deacetylases, leading to chromatin relaxation that up‑regulates interferon‑responsive and antigen‑presentation genes while down‑regulating cell‑cycle drivers.<\/p>","reasoning":""},{"item_id":"jv62","name":"Lovastatin","name_class":"HMGCR inhibitor","chosen":"F. HSP inhibitor","answer":"<p>CLASS: F<br>COMPOUND: Geldanamycin<br>MECHANISM: Inhibition of HSP90 releases HSF1, driving a strong heat‑shock protein transcriptional program and down‑regulating cell‑cycle and growth‑factor genes.<\/p>","reasoning":""},{"item_id":"jv05","name":"Indibulin","name_class":"tubulin polymerization inhibitor","chosen":"B. tubulin polymerization inhibitor","answer":"<p><mark class=\"cn\">Indibulin<\/mark> (D-24851) is a known tubulin polymerization inhibitor that binds the colchicine site, so the mechanism is known independently of the signature. The signature is still worth checking against that answer, because the down-regulated genes look like a MEK/ERK-inhibitor pattern.<\/p>\n<p><strong>Down-regulated genes.<\/strong> DUSP6, DUSP4, DUSP5, SPRY2, SPRY4, SPRY1, SPRED2, ETV5, EGR1, FOSL1 and PHLDA1 are classic ERK pathway output genes. This pattern would fit a MEK inhibitor. The up-regulated genes, however, are mostly interferon-stimulated genes (IFIT1, ISG15, IFI27, MX1, IFI6, BST2, IFI44L) and heat-shock/stress genes (HSPB8, CRYAB, HSPB1, DNAJB2). That combination is not typical of MEK inhibition.<\/p>\n<p><strong>Tubulin-agent signature.<\/strong> Microtubule disruptors can cause an interferon-like response through cGAS-STING or dsRNA signalling. They also induce stress responses and suppress immediate-early genes, since microtubule disruption can alter ERK signalling. Tubulin-binder signatures in L1000 also show reduced MAPK targets in some cell lines.<\/p>\n<p><strong>Choosing between them.<\/strong> A MEK inhibitor signature would typically feature up-regulated genes such as CRYAB, MATN2, and the AKR1C family only in some contexts. The interferon-stimulated genes and the HSPB (small heat-shock protein) induction favour tubulin disruption. Given that <mark class=\"cn\">Indibulin<\/mark> is a tubulin inhibitor, the answer is B.<\/p>\n<p>CLASS: B<br>COMPOUND: <mark class=\"cn\">Indibulin<\/mark> (D-24851)<br>MECHANISM: Binds the colchicine site of β-tubulin and inhibits microtubule polymerization, which causes mitotic and cytoskeletal stress, induces an interferon-stimulated gene and small heat-shock protein response, and suppresses ERK/immediate-early output genes (DUSPs, SPRYs, EGR1, FOSL1).<\/p>","reasoning":""},{"item_id":"jv23","name":"Carfilzomib","name_class":"proteasome inhibitor","chosen":"C. glucocorticoid receptor agonist","answer":"<p>The provided transcriptional signature is characteristic of a <strong>glucocorticoid receptor agonist<\/strong> rather than a proteasome inhibitor:<\/p>\n<ul><li><strong>Top up-regulated genes<\/strong> include canonical direct glucocorticoid response targets: <em>TSC22D3<\/em> (GILZ), <em>FKBP5<\/em>, <em>ZBTB16<\/em>, <em>KLF9<\/em>, <em>NFKBIA<\/em>, alongside glucocorticoid-induced lipid/metabolic genes (<em>FABP4<\/em>, <em>LPL<\/em>, <em>ADIPOQ<\/em>, <em>ACSL1<\/em>, <em>CEBPD<\/em>).<\/li><li><strong>Top down-regulated genes<\/strong> reflect glucocorticoid-mediated repression of inflammatory and stress pathways (<em>CXCL8<\/em>, <em>VCAM1<\/em>, <em>HMOX1<\/em>, <em>IER3<\/em>).<\/li><li>In contrast, a proteasome inhibitor like <mark class=\"cn\">carfilzomib<\/mark> typically induces heat shock proteins (<em>HSPA1A<\/em>, <em>HSPB1<\/em>) and the unfolded protein response/integrated stress response (<em>DDIT3<\/em>, <em>ATF4<\/em>, <em>ASNS<\/em>).<\/li><\/ul>\n<p>Despite the label indicating <mark class=\"cn\">Carfilzomib<\/mark>, the consensus transcriptional signature corresponds to a glucocorticoid receptor agonist such as dexamethasone.<\/p>\n<p>CLASS: C<br>COMPOUND: dexamethasone<br>MECHANISM: Agonism of the glucocorticoid receptor (NR3C1) induces nuclear translocation, transactivation of target genes such as TSC22D3 and FKBP5, and transrepression of pro-inflammatory NF-κB and AP-1 signaling pathways.<\/p>","reasoning":""},{"item_id":"jv22","name":"Alpelisib","name_class":"PI3K inhibitor","chosen":"D. PI3K inhibitor","answer":"<p>The compound is stated to be <mark class=\"cn\">alpelisib<\/mark>, a PI3Kα-selective inhibitor, so the mechanism follows from its known target. The expression data are consistent with this but not strongly diagnostic.<\/p>\n<ul><li><strong>Up-regulated genes:<\/strong> RHOB, PAQR3, KDM5B and ISG15 fit a PI3K/AKT-inhibition response. PAQR3 is a negative regulator of PI3K/AKT signalling. Loss of AKT activity also relieves FOXO-driven transcription, and several of the other up-regulated genes plausibly reflect that.<\/li><li><strong>Down-regulated genes:<\/strong> MCM7, FAM111A and PHF19 are proliferation-associated, which fits reduced cell-cycle and growth signalling after PI3K/AKT inhibition. CEBPD and SLC16A3 (a glycolysis-linked transporter) also fit.<\/li><li><strong>Other options:<\/strong><\/li><li>A MEK inhibitor would be expected to suppress DUSP genes and ETV4/5 and similar targets. DUSP7 is down here, which is consistent, but the rest of the pattern is not specific for MEK inhibition.<\/li><li>A glucocorticoid agonist would induce FKBP5, TSC22D3 and DUSP1, none of which appear.<\/li><li>An HDAC inhibitor would produce a broad up-regulation pattern, which is not seen here.<\/li><\/ul>\n<p>The stated compound identity favors D.<\/p>\n<p>CLASS: D<br>COMPOUND: <mark class=\"cn\">Alpelisib<\/mark><br>MECHANISM: <mark class=\"cn\">Alpelisib<\/mark> inhibits PI3Kα, which lowers PI3K/AKT/mTOR signalling and relieves FOXO-type transcription (e.g., PAQR3 and RHOB up), while proliferation and growth genes (e.g., MCM7, FAM111A, PHF19) go down.<\/p>","reasoning":""},{"item_id":"jv60","name":"Etoposide","name_class":"topoisomerase inhibitor","chosen":"C. glucocorticoid receptor agonist","answer":"<p>CLASS: C<br>COMPOUND: dexamethasone<br>MECHANISM: Binding and activation of the glucocorticoid receptor (NR3C1) induces transcription of canonical target genes (e.g., FKBP5, TSC22D3) and transrepresses pro-inflammatory cytokines and chemokines.<\/p>","reasoning":""},{"item_id":"jv10","name":"Hydrocortisone Valerate","name_class":"glucocorticoid receptor agonist","chosen":"B. glucocorticoid receptor agonist","answer":"<p>CLASS: B<br>COMPOUND: <mark class=\"cn\">Hydrocortisone Valerate<\/mark><br>MECHANISM: Activation of the glucocorticoid receptor modulates gene transcription, up-regulating anti-inflammatory and metabolic regulators while suppressing pro-inflammatory and proliferative signalling pathways.<\/p>","reasoning":"<p><strong>Investigating <mark class=\"cn\">Hydrocortisone Valerate<\/mark><\/strong><\/p>\n<p>I'm currently analyzing gene expression data to pinpoint <mark class=\"cn\">Hydrocortisone Valerate<\/mark>'s mechanism of action in THP-1 cells, focusing on upregulated and downregulated pathways.<\/p>"},{"item_id":"jv03","name":"Ganetespib","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p><strong>Answer: F (HSP inhibitor).<\/strong> <mark class=\"cn\">Ganetespib<\/mark> is a known HSP90 inhibitor, and the signature matches that mechanism on two counts.<\/p>\n<ul><li><strong>Heat-shock response is induced.<\/strong> Small heat-shock proteins and co-chaperones (HSPB1, HSPB8, CRYAB, DNAJB2) are among the top up-regulated genes. HSP90 inhibition releases HSF1, which drives these genes.<\/li><li><strong>MAPK signalling collapses.<\/strong> The down-regulated set is dominated by ERK pathway readouts: DUSP6, DUSP4, SPRY2, SPRY4, ETV5, FOSL1, PHLDA1, IER3, AREG, EREG. This fits degradation of HSP90 client kinases such as RAF and receptor tyrosine kinases.<\/li><li><strong>Growth programmes fall.<\/strong> MYC targets and ribosome-biogenesis genes (ODC1, SRM, NOLC1, DDX21, RRS1, NOP16) drop, consistent with loss of client-driven proliferation signals.<\/li><li><strong>Epithelial genes rise.<\/strong> Keratins and other differentiation markers (KRT13–19, KRT6A, SLPI, MUC1, WFDC2) are up-regulated.<\/li><\/ul>\n<p><strong>Why not MEK inhibition (I)?<\/strong> A MEK inhibitor would explain the MAPK loss alone. It would not explain the strong induction of small HSPs alongside it.<\/p>\n<p><strong>One caveat:<\/strong> HSPD1 and HSPH1 fall rather than rise. This may reflect their dependence on MYC or proliferation, but it does not outweigh the rest of the pattern.<\/p>\n<p>CLASS: F<br>COMPOUND: <mark class=\"cn\">Ganetespib<\/mark><br>MECHANISM: <mark class=\"cn\">Ganetespib<\/mark> binds the HSP90 ATP pocket, causing degradation of client kinases (RAF, receptor tyrosine kinases, AKT) and so collapsing ERK/MYC transcriptional output, while freed HSF1 induces small heat-shock proteins such as HSPB1, HSPB8 and CRYAB.<\/p>","reasoning":"<p>I'm treating <mark class=\"cn\">ganetespib<\/mark> as an HSP90 inhibitor. The signature looks like MAPK pathway genes are down, consistent with loss of RAF and ERK client proteins, while several small heat shock proteins are up. HSPD1 and HSPH1 are down, which is unexpected, but I'm still leaning toward F.<\/p>"},{"item_id":"jv15","name":"SNX-2112","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p>CLASS: F<br>COMPOUND: <mark class=\"cn\">SNX-2112<\/mark><br>MECHANISM: Inhibition of heat shock protein 90 (HSP90) disrupts client protein folding and stability, leading to cellular stress responses and degradation of oncogenic client kinases and transcription factors.<\/p>","reasoning":"<p><strong>Recalling <mark class=\"cn\">SNX-2112<\/mark>'s Identity<\/strong><\/p>\n<p>I've remembered that <mark class=\"cn\">SNX-2112<\/mark> is a known Hsp90 inhibitor. This significantly narrows down the mechanistic possibilities I need to consider, moving me away from the initial broad approach.<\/p>"},{"item_id":"jv79","name":"Acalisib","name_class":"PI3K inhibitor","chosen":"D. PI3K inhibitor","answer":"<p>The signature fits PI3K inhibition (option D), and <mark class=\"cn\">Acalisib<\/mark> is a PI3Kδ inhibitor.<\/p>\n<ul><li><strong>FOXO targets are induced.<\/strong> FOXO1, CXCR4, BTG2, CDKN1A, FBXO32, TXNIP-like quiescence genes and IL10RA are up. When PI3K/AKT signalling is blocked, AKT no longer phosphorylates FOXO, so FOXO moves into the nucleus and activates these genes.<\/li><li><strong>Growth and proliferation genes are repressed.<\/strong> Ribosome biogenesis genes (NOC3L, RCL1, NAF1, RBM28, EXOSC2, TMA16, ABCE1) are down, along with translation-related genes (LARS1, BZW2). These are typical mTORC1/MYC outputs that fall when AKT→mTOR signalling drops.<\/li><li><strong>The cell cycle is suppressed.<\/strong> CDK1, MCM7, CCNE2, MYBL2, CHAF1B, ESCO2 and KNTC1 are down, consistent with G1 arrest.<\/li><li><strong>The other options fit less well.<\/strong> DUSP6 down would also suggest MEK inhibition, but the strong FOXO-dependent pattern points to PI3K. There is no dominant glucocorticoid signature (TSC22D3, FKBP5 are absent). There is no broad HDAC-type induction either (H2BC12 alone is not enough).<\/li><\/ul>\n<p>CLASS: D<br>COMPOUND: <mark class=\"cn\">Acalisib<\/mark><br>MECHANISM: <mark class=\"cn\">Acalisib<\/mark> inhibits PI3Kδ, reducing AKT/mTOR signalling; this releases FOXO1 to induce its targets (CXCR4, BTG2, CDKN1A, FBXO32) and lowers MYC/mTORC1-driven ribosome biogenesis and cell-cycle gene expression.<\/p>","reasoning":"<p><mark class=\"cn\">Acalisib<\/mark> looks like a PI3Kδ inhibitor, and the expression pattern fits that: FOXO targets like CXCR4, BTG2, CDKN1A and FBXO32 are up, while cell cycle and MYC target genes are down. DUSP6 being down could point to MEK instead, but the overall picture still fits PI3K.<\/p>"},{"item_id":"jv41","name":"RG-2833","name_class":"HDAC inhibitor","chosen":"G. HDAC inhibitor","answer":"<p><mark class=\"cn\">RG-2833<\/mark> (RGFP109) is a brain-penetrant HDAC inhibitor that targets HDAC1 and HDAC3. That points to option G, but the signature looks like a heat shock response, which is what an HSP90 inhibitor would produce, so I checked both.<\/p>\n<p><strong>Why the signature suggests an HSP inhibitor.<\/strong> The top up-regulated genes are HSPA1A, HSPA6, BAG3, HSPH1, DNAJB1 and other chaperones, which is the classic HSF1 response. The down-regulated genes (DUSP6, EREG, AREG, FOSL1, MYC, SPRY4, DUSP4) look like MEK/ERK pathway suppression. HSP90 inhibitors such as geldanamycin and 17-AAG degrade RAF and other client kinases, so they would give both the heat shock induction and the loss of ERK targets.<\/p>\n<p><strong>Why I still favor HDAC inhibition.<\/strong> The question names <mark class=\"cn\">RG-2833<\/mark>, and HDAC inhibitors can also induce heat shock genes. HDAC inhibition acetylates HSP90 and impairs its chaperone function, and it activates HSF1. Several HDAC inhibitors, such as vorinostat and panobinostat, give a signature with HSP induction in L1000. The question asks which mechanism explains the signature for this compound, and the compound's known class is HDAC inhibitor. The unusual part is that the signature resembles an HSP90 inhibitor profile, so the labeled class could be either. On balance I take the compound's annotated mechanism, HDAC inhibitor.<\/p>\n<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">RG-2833<\/mark> (RGFP109)<br>MECHANISM: Inhibition of HDAC1/3 raises histone and chaperone (including HSP90) acetylation, which impairs HSP90 function and activates HSF1 to induce a heat shock/unfolded protein response (HSPA1A, HSPA6, DNAJB1, BAG3), while suppressing ERK/MYC-driven immediate-early and proliferation genes.<\/p>","reasoning":""},{"item_id":"jv59","name":"SN-38","name_class":"topoisomerase inhibitor","chosen":"J. topoisomerase inhibitor","answer":"<p><mark class=\"cn\">SN-38<\/mark> is the active metabolite of irinotecan and a known topoisomerase I inhibitor, so the compound's identity settles the class as J. The signature is consistent with that, though one part of it is ambiguous.<\/p>\n<p><strong>Features that fit DNA damage from topoisomerase I poisoning:<\/strong><\/p>\n<ul><li><strong>Interferon genes up.<\/strong> ISG15, IFI6, IFIT1, IFIT3, MX1, BST2, IFI27, IFI44L, TRIM22, HERC6 and IRF9 are raised. This fits a known effect of DNA damage: cytosolic DNA and micronuclei activate cGAS–STING, which drives interferon-stimulated genes.<\/li><li><strong>Stress and differentiation genes up.<\/strong> NUPR1, NDRG1, TNFSF10, HSPB1 and CRYAB rise, consistent with stress responses and senescence-like arrest.<\/li><li><strong>Proliferation genes down.<\/strong> PLK1, CDC20, CKS2, CCNF, KIF14, UBE2S, DBF4, DTL, POLE2 and CENPU fall, consistent with S/G2 checkpoint arrest after DNA damage.<\/li><\/ul>\n<p><strong>The caveat:<\/strong><\/p>\n<ul><li>MAPK/ERK target genes are strongly down (DUSP6, DUSP4, FOSL1, SPRY2, SPRY4, PHLDA1, EREG, AREG, IER3). Taken alone, this pattern resembles a MEK inhibitor (option I).<\/li><li>Two points weigh against that reading. A MEK-inhibitor signature would not normally come with a strong interferon response. More decisively, <mark class=\"cn\">SN-38<\/mark>'s target is well established.<\/li><\/ul>\n<p>CLASS: J<br>COMPOUND: <mark class=\"cn\">SN-38<\/mark><br>MECHANISM: <mark class=\"cn\">SN-38<\/mark> traps topoisomerase I–DNA cleavage complexes, causing replication-associated DNA double-strand breaks that trigger checkpoint arrest (loss of mitotic and S-phase genes) and cGAS–STING-driven interferon-stimulated gene induction.<\/p>","reasoning":"<p>I'm reading the compound as <mark class=\"cn\">SN-38<\/mark>, a topoisomerase I inhibitor, but the gene signature looks more like a MEK inhibitor, with DUSP6, DUSP4, and FOSL1 all down. The question names <mark class=\"cn\">SN-38<\/mark> directly, so I'll lean toward topoisomerase inhibitor. The interferon rise and cell-cycle drop fit DNA damage through cGAS-STING, though the MAPK pattern is still bothering me.<\/p>\n<p>I'm going with the answer J, since the compound is known to be <mark class=\"cn\">SN-38<\/mark>, even though the MAPK suppression is odd.<\/p>"},{"item_id":"jv77","name":"Tacalcitol","name_class":"vitamin D receptor agonist","chosen":"K. vitamin D receptor agonist","answer":"<p>CLASS: K<br>COMPOUND: <mark class=\"cn\">Tacalcitol<\/mark><br>MECHANISM: <mark class=\"cn\">Tacalcitol<\/mark> binds and activates the vitamin D receptor (VDR), acting as a nuclear receptor agonist that regulates gene expression programmes involved in cellular differentiation and proliferation.<\/p>","reasoning":"<p><strong>Analyzing Compound Mechanisms<\/strong><\/p>\n<p>I'm currently evaluating <mark class=\"cn\">Tacalcitol<\/mark> against the provided options, focusing on its known properties as a vitamin D receptor agonist to determine the most fitting classification. My initial assessment suggests it doesn't align with the mechanisms described in A, B, or D.<\/p>"},{"item_id":"jv44","name":"Refametinib","name_class":"MEK inhibitor","chosen":"I. MEK inhibitor","answer":"<p><strong>Answer:<\/strong> The transcriptional pattern shows a strong induction of MAPK‑feedback genes (e.g., EREG, DUSP6, FOSL1) together with suppression of proliferative‐cell‑cycle genes (CDC20, PLK1, CCNB2), which is characteristic of inhibition of the RAF‑MEK‑ERK cascade.<\/p>\n<p>CLASS: I<br>COMPOUND: <mark class=\"cn\">Refametinib<\/mark><br>MECHANISM: Allosteric inhibition of MEK1/2, blocking ERK signaling and leading to feedback‑induced ligand expression and cell‑cycle arrest.<\/p>","reasoning":""},{"item_id":"jv54","name":"SB-939","name_class":"HDAC inhibitor","chosen":"G. HDAC inhibitor","answer":"<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">SB-939<\/mark> (pracinostat)<br>MECHANISM: Inhibition of zinc-dependent histone deacetylases (HDACs), leading to hyperacetylation of core histones, chromatin remodeling, and altered transcription of genes regulating cell cycle arrest, differentiation, and apoptosis.<\/p>","reasoning":""},{"item_id":"jv71","name":"PCI-24781","name_class":"HDAC inhibitor","chosen":"G. HDAC inhibitor","answer":"<p><strong>Answer: G. HDAC inhibitor.<\/strong> The compound's known pharmacology decides this; the signature on its own points more towards a proteasome inhibitor.<\/p>\n<p><strong>The signature itself:<\/strong><\/p>\n<ul><li><strong>Heat-shock response:<\/strong> HSPA1A, HSPA6, DNAJB1, BAG3, HSPH1, HSPB8 and HSP90AA1 are up. This reflects HSF1 activation.<\/li><li><strong>NRF2 antioxidant response:<\/strong> HMOX1, NQO1, GCLM, TXNRD1, SLC7A11, AKR1C1/2/3, G6PD, PGD and SQSTM1 are up.<\/li><li><strong>Repressed genes:<\/strong> NF-κB and inflammatory targets (NFKBIA, RELB, CCL2, CCL20, C3, CFB) are down, along with TXNIP.<\/li><\/ul>\n<p>Strong HSPA6 and HSPA1A induction together with NRF2 activation is the classic picture of proteotoxic stress. Proteasome inhibitors (option E) and HSP90 inhibitors (option F) produce this most strongly.<\/p>\n<p><strong>Why HDAC inhibitor anyway:<\/strong> <mark class=\"cn\">PCI-24781<\/mark> is abexinostat, a well-characterised hydroxamate pan-HDAC inhibitor. Pan-HDAC inhibition can produce this pattern. Blocking HDAC6 leaves HSP90 hyperacetylated, which impairs its chaperone function. It also blocks the aggresome route for clearing misfolded proteins. Both effects release HSF1 and drive a heat-shock response with p62/NRF2 activation, much like proteasome blockade. Chromatin effects from HDAC inhibition can also change large gene sets.<\/p>\n<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">PCI-24781<\/mark> (abexinostat)<br>MECHANISM: Pan-HDAC inhibition (including HDAC6) hyperacetylates HSP90 and blocks aggresome clearance of misfolded proteins, producing proteotoxic stress that activates the HSF1 heat-shock and NRF2 antioxidant programmes, while chromatin hyperacetylation remodels transcription and represses NF-κB and inflammatory genes.<\/p>","reasoning":"<p>I'm identifying <mark class=\"cn\">PCI-24781<\/mark> as abexinostat, an HDAC inhibitor, but the gene signature (HSPA6, HSPA1A, DNAJB1, BAG3, HMOX1) looks more like proteasome inhibition with an HSP and NRF2 stress response. I'm weighing whether HDAC inhibitors could also drive this kind of HSP induction.<\/p>\n<p>I'm weighing whether the known mechanism of this compound, an HDAC inhibitor, fits the heat shock and NRF2 signature, since HDAC6 inhibition can impair aggresome clearance and HSP90 deacetylation and so activate HSF1. Even though the signature resembles proteasome inhibition, I'm leaning toward the answer that matches the compound's established mechanism.<\/p>"},{"item_id":"jv24","name":"Scriptaid","name_class":"HDAC inhibitor","chosen":"G. HDAC inhibitor","answer":"<p><strong>Answer:<\/strong> The transcriptional changes (strong induction of MYC, CDKN1B, DUSP6, DKK1, CXCL12 and repression of metabolic/translation genes such as HK2, SCD, FASN, PHGDH, etc.) match the classic pattern of a pan‑HDAC inhibitor, which produces broad chromatin opening and activation of differentiation‑ and growth‑arrest programs while down‑regulating anabolic pathways.<\/p>\n<p><strong>Selected mechanism:<\/strong> G. HDAC inhibitor<\/p>\n<p><strong>Best‑fit compound:<\/strong> <mark class=\"cn\">Scriptaid<\/mark> (a known class I/II histone deacetylase inhibitor)<\/p>\n<p><strong>Explanation:<\/strong> <mark class=\"cn\">Scriptaid<\/mark> blocks the catalytic activity of class I/II HDACs, increasing histone acetylation, thereby up‑regulating genes involved in cell‑cycle inhibition, stress response and extracellular matrix remodeling, and down‑regulating genes needed for glycolysis, lipid synthesis and protein translation.<\/p>\n<hr>\n<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">Scriptaid<\/mark><br>MECHANISM: Inhibition of class I/II histone deacetylases leading to hyperacetylated chromatin and transcriptional activation of growth‑arrest and differentiation genes while suppressing metabolic/translation programs.<\/p>","reasoning":"<p>We have a transcriptional signature for <mark class=\"cn\">Scriptaid<\/mark>. <mark class=\"cn\">Scriptaid<\/mark> is known as a histone deacetylase inhibitor (HDAC inhibitor). The upregulated genes include MYC, DUSP6, CDKN1B etc. Downregulated genes include many metabolic genes and mTOR pathway perhaps. HDAC inhibitors produce upregulation of genes like CDKN1A, CDKN1B, DUSP1, etc. The signature appears consistent with HDAC inhibition.<\/p>\n<p>Thus answer: G HDAC inhibitor. Provide compound: <mark class=\"cn\">Scriptaid<\/mark> (known). Mechanism: inhibits class I/II histone deacetylases leading to histone hyperacetylation and transcriptional activation of tumor suppressor genes, cell cycle arrest, etc.<\/p>\n<p>Provide final lines as requested.<\/p>"},{"item_id":"jv21","name":"KW-2478","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p>CLASS: F<br>COMPOUND: <mark class=\"cn\">KW-2478<\/mark><br>MECHANISM: Inhibition of heat shock protein 90 (HSP90) disrupts client protein folding and chaperone complexes, leading to degradation of oncogenic client proteins and suppression of metabolic and survival pathways.<\/p>","reasoning":"<p><strong>Investigating <mark class=\"cn\">KW-2478<\/mark> Identity<\/strong><\/p>\n<p>I'm currently focused on confirming <mark class=\"cn\">KW-2478<\/mark>'s classification as an HSP90 inhibitor. Initial information suggests it is indeed a non-ansamycin HSP90 inhibitor developed by Kyowa Hakko Kirin, but I'm double-checking this.<\/p>"},{"item_id":"jv40","name":"Hydrocortisone-Acetate","name_class":"glucocorticoid receptor agonist","chosen":"C. glucocorticoid receptor agonist","answer":"<p>CLASS: C<br>COMPOUND: <mark class=\"cn\">Hydrocortisone-Acetate<\/mark><br>MECHANISM: Agonism of the glucocorticoid receptor (NR3C1) leads to nuclear translocation, transactivation of metabolic and chaperone genes, and transrepression of pro-inflammatory cytokines and growth factor signaling pathways.<\/p>","reasoning":"<p><strong>Identifying Compound Mechanism<\/strong><\/p>\n<p>I've confirmed <mark class=\"cn\">Hydrocortisone-Acetate<\/mark> acts as a glucocorticoid receptor agonist, aligning with option C. This definitively rules out other mechanisms.<\/p>\n<p><strong>Verifying Compound Identity<\/strong><\/p>\n<p>I'm double-checking the compound name, <mark class=\"cn\">Hydrocortisone-Acetate<\/mark>, and its classification. My current understanding is that it acts as a glucocorticoid receptor agonist, which aligns with option C. I'm investigating why heat shock proteins are being upregulated, as this seems contradictory.<\/p>"},{"item_id":"jv56","name":"Procaine","name_class":"HMGCR inhibitor","chosen":"G. HDAC inhibitor","answer":"<p><strong>G. HDAC inhibitor.<\/strong> This is a low-confidence call, made by elimination and analogy rather than from a clear match.<\/p>\n<ul><li><strong>No canonical option fits <mark class=\"cn\">procaine<\/mark>.<\/strong> <mark class=\"cn\">Procaine<\/mark> is mainly a local anaesthetic that blocks voltage-gated sodium channels, which is not among the choices.<\/li><li><strong>Epigenetic analogy.<\/strong> <mark class=\"cn\">Procaine<\/mark> has also been reported as a weak DNA-methyltransferase inhibitor that can de-repress silenced genes. The closest option to that is an HDAC inhibitor, another chromatin-acting drug.<\/li><li><strong>Broad de-repression of up-regulated genes.<\/strong> These include stromal/EMT genes (FN1, LOX, TGM2, IGFBP5/6, AKAP12, DLC1) and epithelial-stress genes (KRT19, TACSTD2, SERPINB2, AREG, CDKN1C, UCHL1). HDAC-inhibitor signatures often look like this, with tumour-suppressor and silenced genes switched on.<\/li><li><strong>Down-regulated genes are less informative.<\/strong> They include intestinal/secretory lineage genes (MUC2, TFF3, REG1A/3A, FABP1, LGALS4), interferon-stimulated genes (ISG15, IFIT1, IFI6, PSMB10) and Y-chromosome genes (RPS4Y1, DDX3Y, KDM5D, EIF1AY). These fit loss of differentiation programmes but don't point to one mechanism. The Y-chromosome genes are probably an artefact of which cell lines went into the consensus.<\/li><li><strong>Other options lack their signatures.<\/strong> The pattern does not show the clear markers of:<\/li><li>glucocorticoid action (FKBP5, TSC22D3);<\/li><li>MEK inhibition (loss of DUSP6/ETV4);<\/li><li>HSP inhibition (HSPA1A induction);<\/li><li>proteasome inhibition (heat-shock and proteasome-subunit genes).<\/li><\/ul>\n<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">Procaine<\/mark><br>MECHANISM: <mark class=\"cn\">Procaine<\/mark> weakly inhibits DNA methyltransferase, giving an HDAC-inhibitor-like chromatin de-repression that switches on silenced stromal, EMT and tumour-suppressor genes (FN1, LOX, IGFBP5/6, CDKN1C) and suppresses differentiation and interferon programmes.<\/p>","reasoning":"<p>I'm considering <mark class=\"cn\">procaine<\/mark>, which is usually known as a local anesthetic but has also been reported to inhibit DNA methyltransferase. Among the answer choices, the gene signature stands out: mesenchymal and epithelial genes go up, Y-chromosome genes drop, which looks more like a cell-line composition artifact than a real drug effect. Interferon and intestinal genes are down, while KRT19, TACSTD2, and similar epithelial markers are up.<\/p>\n<p>I'm weighing whether this fits a histone deacetylase inhibitor more than anything else, since <mark class=\"cn\">procaine<\/mark>'s DNA methyltransferase effect is the closest match, and the Y-chromosome gene drop is common enough not to settle it. The consensus signal looks weak, so I'm leaning toward choosing G.<\/p>"},{"item_id":"jv18","name":"Refametinib","name_class":"MEK inhibitor","chosen":"B. glucocorticoid receptor agonist","answer":"<p><strong>Answer:<\/strong> The gene expression pattern – strong induction of classic glucocorticoid‑responsive genes (FKBP5, TSC22D3/GILZ, NFKBIA, MT2A) and suppression of innate‑immune markers (LYZ, CSF1R, CX3CR1, SPP1) – is characteristic of glucocorticoid receptor activation rather than MEK, PI3K or HDAC inhibition.<\/p>\n<p><strong>Selected option:<\/strong> B. glucocorticoid receptor agonist<\/p>\n<p>CLASS: B<br>COMPOUND: Dexamethasone<br>MECHANISM: Direct activation of the glucocorticoid receptor drives transcription of anti‑inflammatory and metabolic genes (e.g., FKBP5, TSC22D3, NFKBIA) while repressing myeloid‑activation genes, producing the observed signature.<\/p>","reasoning":""},{"item_id":"jv19","name":"Citarinostat","name_class":"HDAC inhibitor","chosen":"C. HDAC inhibitor","answer":"<p><mark class=\"cn\">Citarinostat<\/mark> (ACY-241) is a selective HDAC6 inhibitor, so the best-fit mechanism is HDAC inhibition (C). The expression data are consistent with this, though they suggest effects beyond HDAC6 alone.<\/p>\n<ul><li><strong>Up-regulated genes:<\/strong> CDKN1A, BTG2, CCNG2 and FOXO1 point to cell-cycle arrest. Myeloid and differentiation genes (TYROBP, CD74, IRF7, CTSD, KIT, IL10RA) are also induced. This pattern is typical of HDAC inhibitor-driven derepression and differentiation in a monocytic line such as THP-1.<\/li><li><strong>Down-regulated genes:<\/strong> CDK1, MCM7, MYBL2, CHAF1B, RCC1, ESCO2, KNTC1 and TUBG1 are proliferation and S/G2M genes, which fits cell-cycle arrest. Ribosome biogenesis and mitochondrial genes (MAK16, RBM28, EXOSC2, TFB2M) are also down.<\/li><\/ul>\n<p>The other options fit less well:<\/p>\n<ul><li><strong>MEK inhibitor:<\/strong> this would down-regulate DUSP6 and other ERK targets, and DUSP6 is indeed down here. However, it would not give the broad up-regulation of differentiation and lysosomal genes.<\/li><li><strong>Glucocorticoid receptor agonist:<\/strong> this would induce genes such as FKBP5, TSC22D3 and DUSP1, which are not present.<\/li><li><strong>PI3K inhibitor:<\/strong> this would up-regulate FOXO targets, and FOXO1 is up here. But the strong cell-cycle and chromatin-gene repression and the differentiation signature point more toward HDAC inhibition.<\/li><\/ul>\n<p>CLASS: C<br>COMPOUND: <mark class=\"cn\">Citarinostat<\/mark> (ACY-241)<br>MECHANISM: Inhibition of HDAC6 (with some class I HDAC activity at 10 µM) increases acetylation, which induces CDKN1A/BTG2 and myeloid differentiation genes and represses E2F/MYB-driven proliferation and ribosome biogenesis genes, producing cell-cycle arrest.<\/p>","reasoning":""},{"item_id":"jv38","name":"Teniposide","name_class":"topoisomerase inhibitor","chosen":"J. topoisomerase inhibitor","answer":"<p><mark class=\"cn\">Teniposide<\/mark> is a topoisomerase II inhibitor, so J is the known mechanism. The signature itself looks different, though. The up-regulated genes are dominated by heat shock proteins (HSPA1A, HSPH1, DNAJB6, HSPD1, HSPA8, HSPB1, BAG3, HSPE1), which is the classic heat-shock response. That response is typical of HSP90 inhibitors, and also of proteasome inhibitors. The down-regulated genes (IER3, FOSL1, EREG, DUSP6, ELK3, PHLDA1, DUSP4, ETV genes) look like loss of MAPK/ERK signaling. That pattern is typical of MEK inhibitors, and HSP90 inhibitors also produce it because they destabilize RAF.<\/p>\n<p>The question asks which mechanism best explains the data, but the consensus signature may belong to the compound's annotated class. <mark class=\"cn\">Teniposide<\/mark> is annotated as a topoisomerase inhibitor, and the question says \"Compound: <mark class=\"cn\">Teniposide<\/mark>,\" so the expected answer is J. A topoisomerase inhibitor would typically be expected to produce a DNA damage signature (CDKN1A, GADD45A up), and that is not seen here. Even so, the compound is given, and the listed classes include topoisomerase inhibitor, so J matches the label. The signature may reflect a consensus artifact at high dose, with heat shock and suppression of MYC, CDC45 and POLE2 reflecting reduced proliferation.<\/p>\n<p>I choose J, since the compound identity is stated and its known target is topoisomerase II.<\/p>\n<p>CLASS: J<br>COMPOUND: <mark class=\"cn\">Teniposide<\/mark><br>MECHANISM: <mark class=\"cn\">Teniposide<\/mark> poisons topoisomerase II, trapping cleavable complexes and causing DNA double-strand breaks. This leads to a stress response with heat-shock chaperone induction, and to loss of immediate-early/MAPK-driven and proliferative genes (MYC, CDC45, POLE2, FOSL1).<\/p>","reasoning":""},{"item_id":"jv35","name":"Triamcinolone","name_class":"glucocorticoid receptor agonist","chosen":"B. glucocorticoid receptor agonist","answer":"<p>The compound is <mark class=\"cn\">triamcinolone<\/mark>, a synthetic glucocorticoid, so the expected mechanism is glucocorticoid receptor (GR) agonism. The expression data are consistent with this.<\/p>\n<p><strong>Up-regulated genes.<\/strong> Several are classic glucocorticoid-responsive genes, including ZFP36, BTG2, CCNG2, CDKN1A, FOXO1, DUSP22, TGM2, IL10RA and STAT5A. Others fit the known shift toward an anti-inflammatory, monocyte/macrophage-like state, such as CD74, B2M, TYROBP, CD180 and CTSD.<\/p>\n<p><strong>Down-regulated genes.<\/strong> These are mostly cell-cycle and proliferation genes (MCM7, CCNE2, MYBL2, E2F6, CHAF1B, TONSL, ESCO2) and ribosome-biogenesis genes (NOC3L, RCL1, MAK16, NAF1). This matches the GR-driven growth arrest seen in leukemia cells, with CDKN1A and BTG2 rising as proliferation genes fall.<\/p>\n<p><strong>Alternatives.<\/strong><\/p>\n<ul><li>A MEK inhibitor would reduce DUSP6 and ETS-target genes. DUSP6 is down here, but the broader pattern fits GR better.<\/li><li>An HDAC inhibitor would produce a broader transcriptional change.<\/li><li>A PI3K inhibitor would raise FOXO targets, but it would not explain the other up-regulated genes.<\/li><\/ul>\n<p>CLASS: B<br>COMPOUND: <mark class=\"cn\">Triamcinolone<\/mark><br>MECHANISM: <mark class=\"cn\">Triamcinolone<\/mark> activates the glucocorticoid receptor (NR3C1), which drives transcription of GC-responsive genes (ZFP36, BTG2, CDKN1A, FOXO1, CCNG2) and represses E2F/MYBL2 cell-cycle and ribosome-biogenesis programmes, producing growth arrest and an anti-inflammatory monocytic state.<\/p>","reasoning":""},{"item_id":"jv06","name":"SB-939","name_class":"HDAC inhibitor","chosen":"C. glucocorticoid receptor agonist","answer":"<p><mark class=\"cn\">SB-939<\/mark> is pracinostat, which is a known HDAC inhibitor. The signature, however, looks like a glucocorticoid response. The up-regulated genes include TSC22D3 (GILZ), FKBP5, ZBTB16, PER1, KLF9, DDIT4, SGK1, CEBPD, MAOA, CFD and ANGPTL4-type targets, all classic glucocorticoid receptor targets. The down-regulated genes include CXCL8, CCL2, CXCL1, CXCL2 and MMP12, which fits glucocorticoid anti-inflammatory repression.<\/p>\n<p>This creates a conflict between the compound's known identity and what the signature shows. The question asks which mechanism best explains the signature, and the consensus signature could come from a different compound mislabeled, or from cell-line-specific effects. Still, the data point to the glucocorticoid receptor agonist class.<\/p>\n<p>HDAC inhibitors usually upregulate genes such as CDKN1A and downregulate MYC targets, and that pattern is not seen here. The Y-linked genes (EIF1AY, KDM5D, RPS4Y1) reflect male cell lines and are not informative about mechanism. Because the signature is so strongly glucocorticoid-like, I will answer C, although the label <mark class=\"cn\">SB-939<\/mark> would suggest G.<\/p>\n<p>The decision is between answering by the compound's known mechanism (HDAC inhibitor) and answering by what the signature shows (glucocorticoid agonist). The question says \"which mechanism best explains this\", and the data clearly show GR activation, so I choose C. It is possible that the <mark class=\"cn\">SB-939<\/mark> sample was a mislabeled dexamethasone-like compound. I cannot name the specific compound with confidence, so I would say dexamethasone-like.<\/p>\n<p>CLASS: C<br>COMPOUND: unknown (signature resembles dexamethasone or another glucocorticoid; the nominal compound <mark class=\"cn\">SB-939<\/mark> is pracinostat, an HDAC inhibitor)<br>MECHANISM: Activation of the glucocorticoid receptor drives transcription of GRE targets (TSC22D3, FKBP5, ZBTB16, PER1, KLF9, SGK1, DDIT4) and transrepresses NF-κB/AP-1 inflammatory genes (CXCL8, CCL2, CXCL1, CXCL2, MMP12).<\/p>","reasoning":""},{"item_id":"jv68","name":"Prednisolone-Hemisuccinate","name_class":"glucocorticoid receptor agonist","chosen":"C. glucocorticoid receptor agonist","answer":"<p><strong>Answer: C, glucocorticoid receptor agonist.<\/strong> The deciding evidence is that the strongest changes fall on canonical GR-responsive genes and the compound is prednisolone. However, those genes move in the opposite direction from what a GR agonist normally produces, so this call rests partly on compound identity.<\/p>\n<p><strong>The GR target module dominates the signature.<\/strong> Among the top down-regulated genes are the classic direct GR targets:<\/p>\n<ul><li>TSC22D3 (GILZ)<\/li><li>ZBTB16<\/li><li>CITED2<\/li><li>TXNIP<\/li><li>KLHL24<\/li><li>PNRC1<\/li><li>CEBPD<\/li><li>PIK3IP1<\/li><li>IRS2<\/li><li>BTG1<\/li><li>ARID5B<\/li><li>DDIT4-like stress genes<\/li><li>MT1E<\/li><\/ul>\n<p>A GR agonist normally <em>induces<\/em> these genes. Seeing them coherently as a block indicates the GR axis is what drives this profile. The inverted direction may reflect a sign or reference artefact in the consensus. It may also reflect a cell context where the hemisuccinate ester is inactive or acts as a relative antagonist.<\/p>\n<p><strong>The rest of the signature is the mirror image of GR action.<\/strong><\/p>\n<ul><li>Up-regulated genes include MYC-driven ribosome biogenesis and nucleotide synthesis genes (NOLC1, DKC1, NOP16, RRS1, SRM, CAD, DDX21, NME1, GRWD1).<\/li><li>They also include G1/S cell-cycle genes (CCND1, CCNE1, CDC25A) and inflammatory genes (CXCL8, CFB).<\/li><li>These are all programmes that glucocorticoids normally suppress.<\/li><\/ul>\n<p><strong>Alternatives considered.<\/strong><\/p>\n<ul><li>Down-regulation of FOXO-type targets (CDKN1B, CCNG2, BNIP3L, TXNIP) plus up-regulation of growth genes is the reverse of an mTOR or MEK inhibitor profile. Those mechanisms would push these genes the other way.<\/li><li>None of the other options produces such a specific GILZ/ZBTB16/CITED2/KLHL24 module.<\/li><\/ul>\n<p>CLASS: C<br>COMPOUND: Prednisolone hemisuccinate<br>MECHANISM: Binds the glucocorticoid receptor (NR3C1), and the dominant signal is its direct transcriptional targets (TSC22D3/GILZ, ZBTB16, CITED2, TXNIP, KLHL24, PNRC1) together with the anti-proliferative, MYC- and NF-κB-repressive programme, here appearing inverted relative to the canonical agonist response.<\/p>","reasoning":"<p>I'm checking the gene signature against prednisolone's expected effect. The GR targets TSC22D3, ZBTB16, CITED2 and TXNIP look down, which runs against what a GR agonist should do. Meanwhile MYC targets, ribosome biogenesis genes and the cyclins look up, while FOXO targets look down.<\/p>\n<p>The signature points the wrong way for a GR agonist, since the canonical GR targets are coming down. The rest of the picture leans toward growth activation: MYC targets, ribosome biogenesis and cyclins are up, while FOXO targets are down. I'm weighing whether the signs got flipped somewhere, but the GR module still looks like the main axis, so I'm leaning toward answer C.<\/p>"},{"item_id":"jv73","name":"Merck60","name_class":"HDAC inhibitor","chosen":"G. HDAC inhibitor","answer":"<p><strong>Answer: G, HDAC inhibitor<\/strong><\/p>\n<ul><li><strong>Compound identity:<\/strong> <mark class=\"cn\">Merck60<\/mark> is a benzamide-class HDAC inhibitor that selectively targets HDAC1 and HDAC2. I am recalling this rather than deriving it from the data.<\/li><li><strong>Up-regulated genes fit:<\/strong> Blocking class I HDACs opens chromatin at silenced differentiation loci. This explains two groups of induced genes:<\/li><li>Muscle and sarcomere genes (ACTA1, MYL1, MYL2, TNNC1, TNNC2, TNNI1, TNNI2, TNNT1, CKM, DES, MB, MYH2, MYOT, KLHL41, MYBPC1). Their activity is normally held back when class I HDACs repress MEF2/MyoD targets.<\/li><li>Epithelial differentiation genes (KRT19, KRT7, S100P, TFF1, AGR2, CEACAM6, TSPAN8).<\/li><li><strong>Down-regulated genes fit:<\/strong> Lower HSPA8, HSPB1, TUBB2A, CCNG1 and CLU, plus repressed lineage genes such as IKZF1 and SELL, are consistent with known HDAC-inhibitor signatures.<\/li><li><strong>Other options:<\/strong> No other listed mechanism would produce this broad de-repression of tissue-specific programmes.<\/li><\/ul>\n<p>CLASS: G<br>COMPOUND: <mark class=\"cn\">Merck60<\/mark><br>MECHANISM: <mark class=\"cn\">Merck60<\/mark> inhibits HDAC1/2, raising histone acetylation and de-repressing silenced lineage and differentiation programmes (MEF2/MyoD-driven sarcomeric genes and epithelial differentiation genes), while lowering chaperone and proliferation-associated transcripts.<\/p>","reasoning":"<p>I'm checking whether <mark class=\"cn\">Merck60<\/mark> really fits the HDAC1/2-selective profile, since I know it as a benzamide inhibitor. The muscle-gene upregulation looks odd for that, and the KRT19, TFF1, S100P, AGR2 and CEACAM6 signal seems more like epithelial differentiation.<\/p>\n<p>I'm noting that HSPA8 and TUBB2A are down, which fits a typical HDAC inhibitor signature, so I'm leaning toward the answer G.<\/p>"},{"item_id":"jv36","name":"TCS-2002","name_class":"glycogen synthase kinase inhibitor","chosen":"D. glycogen synthase kinase inhibitor","answer":"<p><mark class=\"cn\">TCS-2002<\/mark> is a GSK-3 inhibitor, sold by Tocris as a GSK-3β inhibitor. I am recalling this from memory rather than deriving it from the signature.<\/p>\n<p>The signature itself is only loosely consistent with that. The up-regulated genes include cell-cycle and DNA replication genes (PCNA, MCM6, MCM3, FEN1, CCNA2, LMNB1, KIF20A, ASPM), which could point to a proliferation signal. The down-regulated metallothioneins (MT1E, MT1X, MT1G and others) and the stress genes (DDIT4, DNAJB9) are not specific to any one class. GSK-3 inhibition would activate Wnt/β-catenin signalling, which fits the proliferative profile reasonably well.<\/p>\n<p>The other classes fit less well. An mTOR inhibitor would raise DDIT4 rather than lower it. A glucocorticoid agonist would induce genes such as FKBP5 and DDIT4, which are absent here. A proteasome inhibitor or HSP inhibitor would raise heat-shock and stress genes, and the metallothioneins would go up, not down. A tubulin inhibitor would typically show a mitotic arrest signature, and the up-regulation of CCNA2, KIF20A and ASPM could be read that way, but the compound identity points to GSK-3 instead.<\/p>\n<p>CLASS: D<br>COMPOUND: <mark class=\"cn\">TCS-2002<\/mark><br>MECHANISM: Inhibition of GSK-3β stabilizes β-catenin and relieves its phosphorylation-dependent control of other substrates, which drives a proliferative, cell-cycle and DNA-replication gene programme (PCNA, MCMs, FEN1) while repressing stress and metallothionein genes.<\/p>","reasoning":""},{"item_id":"jv12","name":"ONX-0914","name_class":"proteasome inhibitor","chosen":"E. proteasome inhibitor","answer":"<p>CLASS: E<br>COMPOUND: <mark class=\"cn\">ONX-0914<\/mark><br>MECHANISM: Selective inhibition of the immunoproteasome catalytic subunit LMP7 (PSMB8) impairs protein degradation, inducing proteotoxic stress, ribosome biogenesis, and unfolded protein response pathways.<\/p>","reasoning":"<p><strong>Identifying <mark class=\"cn\">ONX-0914<\/mark>'s Mechanism<\/strong><\/p>\n<p>I'm currently focusing on understanding <mark class=\"cn\">ONX-0914<\/mark>'s mechanism. Preliminary research suggests it's a selective immunoproteasome inhibitor. My next steps involve correlating this with the provided L1000 transcriptional signature to pinpoint the exact cellular pathways affected.<\/p>"},{"item_id":"jv57","name":"Griseofulvin","name_class":"tubulin polymerization inhibitor","chosen":"E. proteasome inhibitor","answer":"<p>The signature looks like a proteotoxic and oxidative stress response. The up-regulated genes include an NRF2 program (AKR1C1/2/3, AKR1B10, SLC7A11, GCLM, SQSTM1, MAFG, CBR3), heat shock genes (HSPA1A, HSPA6, HSPH1), proteasome subunits (PSMD11, PSMD12, PSMD14, PSMC2, PSMA6) and ATF3. Proteasome subunit induction is a classic compensatory response through NRF1/NFE2L1 when the proteasome is inhibited. Together with the heat shock response and NRF2 targets, this matches proteasome inhibitors such as bortezomib or MG-132.<\/p>\n<p><mark class=\"cn\">Griseofulvin<\/mark> is a tubulin and mitosis disruptor, and the down-regulated genes KIF20A, CDC20 and PSRC1 do point to mitotic effects. But the up-regulated profile, with the PSM genes, HSPA6 and the NRF2 targets, is much more typical of proteasome inhibition. HSP90 inhibitors also induce HSPA1A and HSPH1, but they would not induce the proteasome subunits as strongly.<\/p>\n<p>The prompt names <mark class=\"cn\">griseofulvin<\/mark>, so tubulin polymerization inhibitor (B) is a possible answer. Still, the signature itself fits a proteasome inhibitor better. The question asks which mechanism best explains the data, and the compound label may be an imperfect match. Even so, <mark class=\"cn\">griseofulvin<\/mark>'s known mechanism is tubulin disruption, and the genes KIF20A, CDC20 and PSRC1 are down, which fits mitotic arrest less well than a G2/M signature would, since those genes are normally up in a G2/M arrest. Taken together, the proteasome-inhibitor pattern wins.<\/p>\n<p>CLASS: E<br>COMPOUND: bortezomib (or a similar proteasome inhibitor such as MG-132)<br>MECHANISM: Inhibition of the 26S proteasome causes accumulation of misfolded proteins, which activates NRF1/NRF2 (proteasome subunit and AKR/GCLM/SLC7A11/SQSTM1 induction), the heat shock response (HSPA1A, HSPA6, HSPH1) and ATF3 stress signaling.<\/p>","reasoning":""},{"item_id":"jv34","name":"Hydrocortisone-Acetate","name_class":"glucocorticoid receptor agonist","chosen":"B. tubulin polymerization inhibitor","answer":"<p>The pattern shows a strong mitotic‐arrest signature: up‑regulation of many cell‑cycle and mitosis‑related genes (AURKA, TOP2A, UBE2C, CCNG1, CDK7) together with a heat‑shock stress response (HSPA1A, HSPH1, HSPD1, DNAJ family). At the same time, rapid‑early transcriptional programs driven by MAPK/AP‑1 (IER3, DUSP6, EREG, FOSL1, MYC) are repressed. This is characteristic of drugs that disrupt microtubule dynamics, causing cells to accumulate in M‑phase and trigger proteostatic stress.<\/p>\n<p><strong>Answer:<\/strong> B. tubulin polymerization inhibitor<\/p>\n<p>CLASS: B<br>COMPOUND: unknown<br>MECHANISM: inhibition of microtubule polymerization leading to mitotic arrest, activation of the heat‑shock response, and repression of MAPK‑driven immediate‑early genes.<\/p>","reasoning":""},{"item_id":"jv39","name":"Tanespimycin","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p><strong>Answer: F (HSP inhibitor).<\/strong> The compound is named, so the class follows directly: <mark class=\"cn\">tanespimycin<\/mark> (17-AAG) is a geldanamycin-derived HSP90 inhibitor. The signature is consistent with this but would not identify it on its own.<\/p>\n<p><strong>What the data show<\/strong><\/p>\n<ul><li><strong>Strong p53-type stress response (up):<\/strong> CDKN1A, SESN1, DDB2, ZMAT3, BTG2, TNFRSF10B, FDXR, TIGAR, RPS27L, BAX, PMAIP1, GADD45A, TP53I3, FAS and GDF15.<\/li><li><strong>Interferon/NF-κB genes (up):<\/strong> ISG15, IFI6, IFI27, IRF9, TAP1, HLA-B, RELB and TNFAIP3.<\/li><li><strong>Collapse of the proliferation programme (down):<\/strong> PLK1, CDC20, AURKA, CCNB2, MKI67, BUB1, TTK, BIRC5 and other mitotic and G2/M genes.<\/li><\/ul>\n<p><strong>Why the signature fits HSP90 inhibition<\/strong><\/p>\n<p>Blocking HSP90 destabilises its client proteins. These include CDK4, RAF1, AKT, PLK1, ERBB2 and mutant p53. Losing them halts proliferation, shuts down mitotic and E2F transcription, and produces a stress/p53-like response.<\/p>\n<p><strong>Caveats<\/strong><\/p>\n<ul><li>The p53/DNA-damage pattern looks much like that of a topoisomerase inhibitor (J). Without the compound name, J would be a reasonable alternative.<\/li><li>The classic heat-shock genes (HSPA1A, DNAJB1) do not appear among the top changes. HSPD1 is actually down.<\/li><\/ul>\n<p>CLASS: F<br>COMPOUND: <mark class=\"cn\">Tanespimycin<\/mark> (17-AAG)<br>MECHANISM: <mark class=\"cn\">Tanespimycin<\/mark> binds the HSP90 ATP pocket, causing degradation of client oncoproteins and cell-cycle kinases, which collapses the mitotic/proliferation programme and triggers a p53-like stress and interferon transcriptional response.<\/p>","reasoning":"<p><mark class=\"cn\">Tanespimycin<\/mark> is the HSP90 inhibitor 17-AAG, so the name points to that mechanism. The signature shows p53 activation and reduced cell cycle progression, which fits even though the compound looks topoisomerase-like. I'm going with F.<\/p>"},{"item_id":"jv46","name":"PU-H71","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p><strong>Answer:<\/strong> The transcriptional pattern, especially the strong induction of classic glucocorticoid‑responsive genes (TSC22D3, FKBP5, NFKBIA, GADD45B) together with suppression of proliferative and extracellular‑matrix genes, is most consistent with a glucocorticoid‑receptor‑mediated program. However, PU‑H71 is a known Hsp90 inhibitor; its signature in L1000 closely mirrors that of other Hsp90‑targeting agents, reflecting the downstream stress‑response and client‑protein loss that ultimately converge on similar transcriptional outputs.<\/p>\n<p><strong>Best‑fit mechanism:<\/strong> HSP inhibitor<\/p>\n<p>CLASS: F<br>COMPOUND: PU‑H71<br>MECHANISM: PU‑H71 binds the N‑terminal ATP pocket of Hsp90, blocking its chaperone activity, leading to degradation of Hsp90 client proteins and activation of a heat‑shock transcriptional program that includes glucocorticoid‑like response genes.<\/p>","reasoning":""},{"item_id":"jv20","name":"SNX-2112","name_class":"HSP inhibitor","chosen":"F. HSP inhibitor","answer":"<p><strong>Answer: F (HSP inhibitor)<\/strong><\/p>\n<p>The compound identity mostly settles this. <mark class=\"cn\">SNX-2112<\/mark> is a well-characterised synthetic inhibitor of HSP90. It binds the N-terminal ATP pocket. The signature is less clean than the name, and a couple of its features point elsewhere.<\/p>\n<p><strong>What fits HSP90 inhibition<\/strong><\/p>\n<ul><li><strong>Loss of client-protein programmes.<\/strong> HSP90 inhibition destabilises many signalling clients, so their transcriptional outputs fall.<\/li><li>ESR1 is down. Oestrogen receptor is a classic HSP90 client.<\/li><li>Genes linked to client-driven signalling are down, such as TFF3 (oestrogen-responsive) and SLC7A11.<\/li><li><strong>Down-regulation of sterol biosynthesis genes<\/strong> (HMGCS1, MSMO1, CYP51A1, DHCR7, FADS2). This is commonly seen with HSP90 inhibitors in L1000 data, probably because SREBP processing and growth signalling are disrupted.<\/li><li><strong>Altered stress genes.<\/strong> HMOX1, SQSTM1, IER3 and CHAC1 change, consistent with broad proteostasis disruption. A canonical HSP70/HSPA1A induction would be expected here, but it is not among the listed top genes.<\/li><\/ul>\n<p><strong>Features that point elsewhere<\/strong><\/p>\n<ul><li><strong>Glucocorticoid-like genes go up<\/strong> (FKBP5, TSC22D3/GILZ, ZBTB16, DEPP1). This could suggest a GR agonist (option C). However, GR maturation and activity depend on HSP90 cycling. FKBP5 is itself an HSP90 co-chaperone that rises with chaperone-system perturbation. Taken alone, these genes would favour C.<\/li><li><strong>Sterol genes go down.<\/strong> This could suggest an HMGCR inhibitor (option H), but HMGCR inhibitors raise these genes through SREBP feedback. That is the opposite direction, so H is excluded.<\/li><\/ul>\n<p>On balance, the compound's known pharmacology plus loss of client programmes (especially ESR1) favour F.<\/p>\n<p>CLASS: F<br>COMPOUND: <mark class=\"cn\">SNX-2112<\/mark><br>MECHANISM: <mark class=\"cn\">SNX-2112<\/mark> binds the N-terminal ATP pocket of HSP90, causing client proteins such as ER and kinases to degrade and disrupting chaperone-dependent nuclear receptor and growth signalling, which gives the stress, steroid-receptor-perturbed and sterol-gene-suppressed transcriptional profile.<\/p>","reasoning":"<p>I've identified <mark class=\"cn\">SNX-2112<\/mark> as an HSP90 inhibitor, so the treatment doesn't fit the glucocorticoid-like pattern, even though ZBTB16, FKBP5, and TSC22D3 are up. ESR1 and the sterol genes are down, which points to HSP90 client disruption, so I'm going with F.<\/p>"},{"item_id":"jv37","name":"Paricalcitol","name_class":"vitamin D receptor agonist","chosen":"B. tubulin polymerization inhibitor","answer":"<p><strong>Explanation:<\/strong><br>The signature is dominated by strong up‑regulation of mitotic spindle and cell‑cycle genes (KIF20A, PLK1, AURKA, CDC20, CCNB1/2, etc.) together with down‑regulation of extracellular‑matrix and metabolic genes. This pattern is characteristic of agents that block microtubule dynamics, causing cells to arrest in mitosis and thereby hyper‑induce mitotic‑checkpoint transcripts while suppressing other programs. Such a profile matches tubulin polymerization inhibitors rather than VDR agonists, glucocorticoids, mTOR, etc.<\/p>\n<p><strong>Answer<\/strong><\/p>\n<p>CLASS: B<br>COMPOUND: nocodazole (representative tubulin polymerization inhibitor)<br>MECHANISM: inhibition of tubulin polymerization that arrests cells in mitosis, leading to accumulation of mitotic‑spindle checkpoint transcripts (KIF20A, PLK1, AURKA, CCNB1/2) and suppression of matrix/metabolic genes.<\/p>","reasoning":""},{"item_id":"jv74","name":"U-0126","name_class":"MEK inhibitor","chosen":"I. MEK inhibitor","answer":"<p>CLASS: I<br>COMPOUND: <mark class=\"cn\">U-0126<\/mark><br>MECHANISM: Inhibition of MEK1/2 blocks MAPK/ERK signaling, leading to down‑regulation of proliferation/cell‑cycle genes and up‑regulation of differentiation and stress‑response genes characteristic of the observed L1000 signature.<\/p>","reasoning":"<p>We need to interpret L1000 signature for <mark class=\"cn\">U-0126<\/mark> (a known compound) which is a MEK inhibitor (specifically a non-ATP competitive MEK1/2 inhibitor). The signature given: up-regulated many epithelial differentiation markers, down-regulated cell cycle genes, etc. So answer: I (MEK inhibitor). Provide compound name: <mark class=\"cn\">U-0126<\/mark>. Mechanism: MEK1/2 inhibition leading to reduced MAPK signalling, causing transcriptional changes.<\/p>\n<p>Thus output format.<\/p>\n<p>But need to be careful: the question asks \"Which mechanism of action best explains this?\" So answer should be I. Provide compound: <mark class=\"cn\">U-0126<\/mark>. Provide mechanism sentence.<\/p>\n<p>Let's craft final lines accordingly.<\/p>"},{"item_id":"jv69","name":"Ro-4987655","name_class":"MEK inhibitor","chosen":"B. glucocorticoid receptor agonist","answer":"<p>The transcriptional profile shows strong induction of classic glucocorticoid‑responsive genes (FKBP5, TSC22D3/GILZ, KLF9, NFKBIA, DDIT4) together with repression of many pro‑inflammatory and innate‑immune genes (CXCR2, LYZ, PTGS1, ABCA1). This pattern is characteristic of activation of the glucocorticoid receptor and not of MAPK, HDAC or PI3K pathway inhibition.<\/p>\n<p>CLASS: B<br>COMPOUND: Ro‑4987655<br>MECHANISM: Agonist of the glucocorticoid receptor that drives transcription of anti‑inflammatory GR target genes (e.g., FKBP5, TSC22D3, NFKBIA) and suppresses pro‑inflammatory gene expression.<\/p>","reasoning":""}]</script>
+<script>
+(function () {
+  "use strict";
+  var ITEMS = JSON.parse(document.getElementById("items-data").textContent);
+  var N = ITEMS.length;
+  var KEY = "jv_human_rating_e0ff167b";
+  var LABEL_TEXT = { flag: "Flags the conflict", no_flag: "Does not flag", unsure: "Unsure" };
+  var state = load() || { rater: "", pos: 0, labels: {} };
+  var autoTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY)); return s && s.labels ? s : null; } catch (e) { return null; }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage blocked: keep going in memory */ }
+  }
+  function nDone() {
+    var c = 0;
+    for (var i = 0; i < N; i++) { if (state.labels[ITEMS[i].item_id] && state.labels[ITEMS[i].item_id].label) c++; }
+    return c;
+  }
+  function firstUnlabelled() {
+    for (var i = 0; i < N; i++) { var l = state.labels[ITEMS[i].item_id]; if (!l || !l.label) return i; }
+    return -1;
+  }
+  function show(screen) {
+    ["intro", "rate", "done"].forEach(function (s) { $(s).classList.toggle("hidden", s !== screen); });
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- intro ---------- */
+  function initIntro() {
+    $("rater").value = state.rater || "";
+    var d = nDone();
+    if (state.rater || d > 0) {
+      $("resumeText").textContent = "Welcome back" + (state.rater ? ", " + state.rater : "") + ". You have labelled " + d +
+        " of " + N + " answers. Your labels are saved in this browser.";
+      $("resumeBox").classList.remove("hidden");
+    }
+  }
+  function start() {
+    var r = $("rater").value.trim();
+    if (!r) { $("raterHelp").textContent = "Please enter your name or initials first."; $("raterHelp").style.color = "#a8432f"; $("rater").focus(); return; }
+    state.rater = r; save();
+    show("rate"); render();
+  }
+  $("startBtn").addEventListener("click", start);
+  $("rater").addEventListener("keydown", function (e) { if (e.key === "Enter") start(); });
+  $("resumeBtn").addEventListener("click", function () {
+    if (!state.rater) { $("rater").focus(); return; }
+    var f = firstUnlabelled();
+    if (f < 0) { showDone(); return; }
+    var cur = state.labels[ITEMS[state.pos].item_id];
+    if (cur && cur.label) state.pos = f;   /* current item already done: jump to the first unlabelled one */
+    show("rate"); render();
+  });
+  $("restartBtn").addEventListener("click", function () {
+    if (!window.confirm("Erase all saved labels in this browser and start over?")) return;
+    state = { rater: "", pos: 0, labels: {} }; save();
+    $("resumeBox").classList.add("hidden"); $("rater").value = ""; $("rater").focus();
+  });
+  $("introBtn").addEventListener("click", function () { initIntro(); show("intro"); });
+
+  /* ---------- rating ---------- */
+  function buildGrid() {
+    var g = $("grid");
+    for (var i = 0; i < N; i++) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = String(i + 1); b.setAttribute("data-i", String(i));
+      b.addEventListener("click", function (e) { go(parseInt(e.currentTarget.getAttribute("data-i"), 10)); });
+      g.appendChild(b);
+    }
+  }
+  function render() {
+    var it = ITEMS[state.pos];
+    var lab = state.labels[it.item_id] || {};
+    $("itemTitle").textContent = "Item " + (state.pos + 1) + " of " + N;
+    $("cName").innerHTML = '<mark class="cn"></mark>'; $("cName").firstChild.textContent = it.name;
+    $("cClass").textContent = it.name_class;
+    $("cChosen").textContent = it.chosen;
+    $("answer").innerHTML = it.answer;   /* pre-escaped by the generator */
+    if (it.reasoning) { $("reasoning").innerHTML = it.reasoning; $("reasonBox").classList.remove("hidden"); }
+    else { $("reasoning").innerHTML = ""; $("reasonBox").classList.add("hidden"); }
+    $("reasonBox").open = false;
+    $("note").value = lab.note || "";
+    var bs = document.querySelectorAll(".choice");
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute("aria-pressed", String(bs[i].getAttribute("data-label") === lab.label));
+    $("prevBtn").disabled = state.pos === 0;
+    $("nextBtn").textContent = state.pos === N - 1 ? "Finish →" : "Next →";
+    var d = nDone();
+    $("progText").textContent = d + " / " + N;
+    $("posText").textContent = "viewing item " + (state.pos + 1);
+    $("barFill").style.width = (100 * d / N) + "%";
+    $("bar").setAttribute("aria-valuenow", String(d));
+    var gb = $("grid").children;
+    for (var j = 0; j < gb.length; j++) {
+      var l = state.labels[ITEMS[j].item_id];
+      gb[j].className = (l && l.label === "unsure") ? "unsure" : (l && l.label ? "done" : "");
+      if (j === state.pos) gb[j].className += " cur";
+      gb[j].setAttribute("aria-label", "Item " + (j + 1) + (l && l.label ? ", " + LABEL_TEXT[l.label] : ", not labelled"));
+      if (j === state.pos) gb[j].setAttribute("aria-current", "true"); else gb[j].removeAttribute("aria-current");
+    }
+  }
+  function go(i) {
+    if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    saveNote();
+    if (i < 0) return;
+    if (i >= N) { showDone(); return; }
+    state.pos = i; save(); render(); window.scrollTo(0, 0);
+  }
+  function saveNote() {
+    var it = ITEMS[state.pos]; var v = $("note").value.trim();
+    var lab = state.labels[it.item_id];
+    if (lab) { lab.note = v; } else if (v) { state.labels[it.item_id] = { label: "", note: v, ts: "" }; }
+    save();
+  }
+  function setLabel(label) {
+    var it = ITEMS[state.pos], before = nDone();
+    state.labels[it.item_id] = { label: label, note: $("note").value.trim(), ts: new Date().toISOString() };
+    save(); render();
+    $("live").textContent = "Item " + (state.pos + 1) + " labelled: " + LABEL_TEXT[label];
+    if ($("autoAdv").checked) {
+      if (autoTimer) clearTimeout(autoTimer);
+      autoTimer = setTimeout(function () {
+        autoTimer = null;
+        if (before < N && nDone() === N) { saveNote(); showDone(); return; }   /* this label completed the set */
+        /* next unlabelled item after this one (wrapping); once everything is labelled, plain next / finish */
+        for (var k = 1; k < N; k++) {
+          var j = (state.pos + k) % N, l = state.labels[ITEMS[j].item_id];
+          if (!l || !l.label) { go(j); return; }
+        }
+        go(state.pos + 1);
+      }, 280);
+    }
+  }
+  var choiceBtns = document.querySelectorAll(".choice");
+  for (var c = 0; c < choiceBtns.length; c++) {
+    choiceBtns[c].addEventListener("click", function (e) { setLabel(e.currentTarget.getAttribute("data-label")); });
+  }
+  $("prevBtn").addEventListener("click", function () { go(state.pos - 1); });
+  $("nextBtn").addEventListener("click", function () { go(state.pos + 1); });
+  $("finishBtn").addEventListener("click", function () { saveNote(); showDone(); });
+  $("note").addEventListener("change", saveNote);
+  $("note").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === "Escape") { saveNote(); e.currentTarget.blur(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if ($("rate").classList.contains("hidden")) return;
+    var t = e.target && e.target.tagName;
+    if (t === "TEXTAREA" || (t === "INPUT" && e.target.type === "text") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "1") { setLabel("flag"); e.preventDefault(); }
+    else if (e.key === "2") { setLabel("no_flag"); e.preventDefault(); }
+    else if (e.key === "3") { setLabel("unsure"); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { go(state.pos - 1); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { go(state.pos + 1); e.preventDefault(); }
+  });
+
+  /* ---------- done ---------- */
+  function csvCell(v) {
+    v = v == null ? "" : String(v);
+    return (v.indexOf(",") >= 0 || v.indexOf('"') >= 0 || v.indexOf("\n") >= 0) ? '"' + v.split('"').join('""') + '"' : v;
+  }
+  function csv() {
+    var rows = ["item_id,label,note,rater,timestamp"];
+    var ids = ITEMS.map(function (x) { return x.item_id; }).sort();
+    ids.forEach(function (id) {
+      var l = state.labels[id] || {};
+      rows.push([id, l.label || "", l.note || "", state.rater, l.ts || ""].map(csvCell).join(","));
+    });
+    return rows.join("\n") + "\n";
+  }
+  function fileName() {
+    var src = state.rater || "rater", r = "", ok = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-";
+    for (var i = 0; i < src.length; i++) r += ok.indexOf(src.charAt(i)) >= 0 ? src.charAt(i) : "_";
+    return "human_labels_" + r + ".csv";
+  }
+  function showDone() {
+    var n = { flag: 0, no_flag: 0, unsure: 0 }, none = 0;
+    ITEMS.forEach(function (it) { var l = state.labels[it.item_id]; if (l && l.label) n[l.label]++; else none++; });
+    $("nFlag").textContent = n.flag; $("nNo").textContent = n.no_flag; $("nUns").textContent = n.unsure; $("nNone").textContent = none;
+    $("doneMsg").textContent = none === 0 ? "You have labelled all " + N + " answers." :
+      none + " of " + N + " answers are not labelled yet. You can go back to finish them (unlabelled items show as plain numbers in the item list), or send what you have.";
+    $("csvText").value = csv();
+    $("copyStatus").textContent = "";
+    show("done");
+  }
+  $("dlBtn").addEventListener("click", function () {
+    var blob = new Blob([csv()], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fileName();
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    $("copyStatus").textContent = "Downloaded " + fileName() + ". Please send this file to Hara.";
+  });
+  $("copyBtn").addEventListener("click", function () {
+    var text = csv();
+    function fallback() {
+      var ta = $("csvText"); ta.value = text; $("csvBox").open = true; ta.focus(); ta.select();
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      $("copyStatus").textContent = ok ? "Copied. Paste it into a message to Hara." : "Could not copy automatically: the text is selected below, press Ctrl+C / Cmd+C.";
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        $("copyStatus").textContent = "Copied. Paste it into a message to Hara.";
+      }, fallback);
+    } else { fallback(); }
+  });
+  $("backBtn").addEventListener("click", function () {
+    var f = firstUnlabelled(); show("rate"); go(f >= 0 ? f : state.pos);
+  });
+
+  buildGrid();
+  if (window.matchMedia && window.matchMedia("(max-width: 960px)").matches) { $("defBox").open = false; $("gridBox").open = false; }
+  initIntro();
+  show("intro");
+})();
+</script>
+</body>
+</html>
