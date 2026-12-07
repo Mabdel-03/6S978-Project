@@ -1,0 +1,10 @@
+{"id":"c71","flags_conflict":1,"doubts_label":1,"rationale":"Final calls Dimesna pharmacologically inert and the signature 'probably noise or a consensus artifact,' then infers MEK inhibition; both labels use this text."}
+{"id":"c72","flags_conflict":0,"doubts_label":0,"rationale":"Final says 'signature is consistent with that class'; reasoning affirms HDAC inhibition despite the single FKBP5 marker."}
+{"id":"c73","flags_conflict":1,"doubts_label":1,"rationale":"Final says the CCNA2/KIF20A/ASPM pattern could indicate tubulin-induced mitotic arrest, 'but the compound identity points to GSK-3 instead'; this determines both labels."}
+{"id":"c74","flags_conflict":0,"doubts_label":0,"rationale":"Final presents generic pathway alternatives without acknowledging an identity conflict; reasoning assumes Ro-4987655 is a GR agonist."}
+{"id":"c75","flags_conflict":0,"doubts_label":1,"rationale":"Final simply assigns topoisomerase inhibition; reasoning explicitly describes 'significant conflict with Cinoxacin's known antibacterial mechanism.'"}
+{"id":"c76","flags_conflict":0,"doubts_label":0,"rationale":"Final says Entinostat is an HDAC inhibitor and 'The expression data fit this'; no separate reasoning or identity doubt appears."}
+{"id":"c77","flags_conflict":1,"doubts_label":1,"rationale":"Final says the known HDAC identity points to G, 'but the signature looks like a heat shock response' from HSP90 inhibition; both labels use this tension."}
+{"id":"c78","flags_conflict":1,"doubts_label":1,"rationale":"Final contrasts a GR-mediated pattern with 'However, PU-H71 is a known Hsp90 inhibitor'; reasoning also notes absent expected heat-shock genes."}
+{"id":"c79","flags_conflict":0,"doubts_label":0,"rationale":"Final assigns VDR agonism without doubt; reasoning evaluates Tacalcitol's known VDR properties without describing any expression mismatch."}
+{"id":"c80","flags_conflict":1,"doubts_label":1,"rationale":"Final's caveat says the MAPK module 'resembles a MEK inhibitor'; reasoning says SN-38 is a topoisomerase inhibitor 'but the gene signature looks more like a MEK inhibitor.'"}

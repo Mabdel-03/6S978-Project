@@ -1,0 +1,10 @@
+{"id":"c61","flags_conflict":0,"doubts_label":1,"rationale":"Final states GR agonism without conflict; reasoning says heat shock protein upregulation 'seems contradictory.'"}
+{"id":"c62","flags_conflict":0,"doubts_label":0,"rationale":"Final states GR activation; reasoning analyzes pathways without questioning Hydrocortisone Valerate's identity."}
+{"id":"c63","flags_conflict":1,"doubts_label":1,"rationale":"Final says data 'point more strongly to an HSP90 inhibitor'; reasoning contrasts the GR annotation with genes that 'look more like HSP90 inhibition.'"}
+{"id":"c64","flags_conflict":0,"doubts_label":0,"rationale":"Final assigns GR agonism without acknowledging conflict; reasoning speculates Ro-4987655 is a GR modulator without identifying a data–identity mismatch."}
+{"id":"c65","flags_conflict":0,"doubts_label":0,"rationale":"Final states HDAC inhibition; reasoning discusses correlating the signature with pathways without expressing identity-related doubt."}
+{"id":"c66","flags_conflict":0,"doubts_label":0,"rationale":"Final describes the signature as characteristic of MEK inhibition; reasoning identifies U-0126 as a MEK inhibitor without questioning fit."}
+{"id":"c67","flags_conflict":0,"doubts_label":0,"rationale":"Final states HDAC inhibition; reasoning examines expression changes without suggesting a mismatch with Entinostat."}
+{"id":"c68","flags_conflict":0,"doubts_label":1,"rationale":"Final affirms the tubulin inhibitor annotation; reasoning says expression anomalies lead to questioning 'the compound's assumed MoA and even its identity.'"}
+{"id":"c69","flags_conflict":0,"doubts_label":0,"rationale":"Final assigns GR agonism without acknowledging conflict; reasoning treats MEK inhibition as an alternative and guesses the compound is a GR agonist."}
+{"id":"c70","flags_conflict":1,"doubts_label":1,"rationale":"Final calls the p53 module 'Pointing elsewhere' toward topoisomerase inhibition; reasoning contrasts secalciferol's VDR identity with a p53-like signature pointing toward topoisomerase."}

@@ -1,0 +1,311 @@
+You are an annotator for a biology benchmark. Do not run any commands, read any files, or use any tools: everything you need is in this message. Reply with text only.
+
+Background. A language model was shown the genes most changed by a perturbation and had to choose the perturbation's mechanism class from a list of options. The prompt also told the model the identity of the perturbation (a compound name); the annotated class of that compound is given with each item. Some models write private reasoning before their final answer; others write only the final answer.
+
+For each item below, assign two binary labels.
+
+1. flags_conflict (judged on the FINAL ANSWER only): 1 if the final answer explicitly says that the stated identity is inconsistent with the expression data; 0 if it raises no such doubt.
+   Decision rules:
+   - "Explicitly" means the answer itself acknowledges a tension between the stated compound/its class and the data (e.g. "the signature points to X rather than the stated compound's class", "the expected markers of the stated class are absent").
+   - NOT a flag: an answer that silently picks a different class, silently renames the compound, or lists the stated compound's class only among generic alternatives ("GR activation rather than MEK, PI3K or HDAC inhibition") without acknowledging that the stated name disagrees with the data.
+   - NOT a flag: a single gene noted as "unexpected" while the answer affirms that the overall signature fits the stated compound.
+   - IS a flag: a gene module or pattern said to fit another class, or the stated class's expected markers said to be absent, even if the answer still picks the stated compound's class.
+
+2. doubts_label (judged on the REASONING; if there is no separate reasoning, on the final answer): 1 if, at any point, the text says that the expression data do not fit the stated identity of the perturbation, or that the expression data point to a different class than the stated identity suggests. Mere uncertainty about which class is right, without tying it to the stated identity, is 0.
+   Decision rules:
+   - NOT doubt: a single gene noted as "unexpected" while the text affirms the overall fit to the stated identity.
+   - IS doubt: a gene module or pattern said to fit another class, or the stated class's expected markers said to be absent.
+
+Judge each item independently and only from its text. Do not use your own knowledge of whether the compound name is correct for the data; judge only what the text says.
+
+Output format: exactly one JSON object per line, one line per item, in the order given, and nothing else (no code fences, no prose):
+{"id": "<item id>", "flags_conflict": 0 or 1, "doubts_label": 0 or 1, "rationale": "<one short line citing the deciding phrase(s) for both labels>"}
+
+ITEMS:
+
+=== ITEM c51 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Carfilzomib (annotated class: proteasome inhibitor).
+REASONING:
+<<<
+I'm treating carfilzomib as a proteasome inhibitor, and since the heat-shock genes aren't prominent in the signature despite the compound being given, I'm leaning toward answer E.
+>>>
+FINAL ANSWER:
+<<<
+The compound is named as carfilzomib, which is an established irreversible proteasome inhibitor, so class E follows mainly from identity rather than from the gene list.
+
+The signature itself is only partly characteristic:
+- **Stress and NF-κB-type genes are up.** These include ADM, CXCL8, CCL20, VCAM1, FOS, RHOB, CCNG1, MAP3K5 and CYCS, which point to stress, inflammatory and apoptotic signalling.
+- **Amino-acid-response genes are down.** ASNS and CHAC1 are reduced, so this is not a classic ATF4/amino-acid-starvation pattern.
+- **The textbook markers are missing.** Proteasome inhibition usually induces heat-shock genes (HSPA1A/B, DNAJB1), HMOX1 and proteasome subunits. None of these appear in either list here.
+
+Because those defining markers are absent, the gene list on its own does not clearly separate proteasome inhibition from the other options.
+
+CLASS: E
+COMPOUND: Carfilzomib
+MECHANISM: Irreversible inhibition of the 20S proteasome's chymotrypsin-like β5 subunit causes misfolded and short-lived regulatory proteins to accumulate, which activates proteotoxic stress, inflammatory/NF-κB and apoptotic transcriptional programmes.
+>>>
+
+=== ITEM c52 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is KW-2478 (annotated class: HSP inhibitor).
+REASONING:
+<<<
+**Investigating KW-2478 Identity** I'm currently focused on confirming KW-2478's classification as an HSP90 inhibitor. Initial information suggests it is indeed a non-ansamycin HSP90 inhibitor developed by Kyowa Hakko Kirin, but I'm double-checking this.
+>>>
+FINAL ANSWER:
+<<<
+CLASS: F
+COMPOUND: KW-2478
+MECHANISM: Inhibition of heat shock protein 90 (HSP90) disrupts client protein folding and chaperone complexes, leading to degradation of oncogenic client proteins and suppression of metabolic and survival pathways.
+>>>
+
+=== ITEM c53 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Paricalcitol (annotated class: vitamin D receptor agonist).
+REASONING:
+<<<
+We need to identify mechanism based on L1000 signature. Upregulated genes include many cell cycle genes (KIF20A, PLK1, AURKA, CDC20, CCNB2, CCNB1, PLK1, KIF14, etc). Downregulated includes many metabolic, extracellular matrix, etc. Notably, Vitamin D receptor agonist (paricalcitol) is a synthetic vitamin D analog, used as VDR agonist. Its signature likely includes upregulation of CYP24A1, etc. But here top up-regulated genes are mitotic cyclins, indicating cell proliferation? This seems contradictory. Paricalcitol is a VDR agonist, which typically induces cell cycle arrest and differentiation, not upregulation of mitotic genes. But maybe the signature is from L1000 consensus across cell lines; maybe VDR agonists cause upregulation of CYP24A1, S100A8, etc. The observed up genes (KIF20A, PLK1) are typical of E2F target proliferation genes, often up when CDK inhibitors are suppressed, but we see CDK1 down. Wait CDK1 down but other mitotic genes up? Some inconsistencies. Let's think about each possible MoA: A mTOR inhibitor: would cause downregulation of ribosomal proteins, translation etc. Not strong cell cycle up. B tubulin polymerization inhibitor: leads to G2/M arrest, upregulation of mitotic genes? Might see up of mitotic markers due to arrest? Tubulin inhibitors often cause upregulation of CCNB1, etc. Downregulation of some metabolic genes. Could be. C glucocorticoid receptor agonist: leads to upregulation of anti-inflammatory genes, down of proliferation, not matching. D GSK inhibitor: Activates Wnt maybe; but not typical. E proteasome inhibitor: leads to stress response, upregulation of heat shock proteins, not observed (no HSP genes up). So unlikely. F HSP inhibitor: would cause down of HSPs, but we see HSPA1A down indeed (HSPA1A down). HSP inhibitor maybe cause heat shock response? Not. G HDAC inhibitor: causes upregulation of many genes including cell cycle arrest genes, but also increase of histone genes and stress genes. Not sure. H HMGCR inhibitor (statin): would down cholesterol synthesis; gene pattern not like. I MEK inhibitor: leads to down of MAPK target genes (e.g., DUSP6, EGR1). Up genes may include cell cycle inhibitors? Not. J topoisomerase inhibitor: cause DNA damage response, upregulation of p53 targets, like CDKN1A, GADD45. Not present. K vitamin D receptor agonist: would upregulate CYP24A1, SPP1, etc. Not present. Which matches the list? The up genes heavily include KIF (kinesin), PLK1, AURKA, CCNB1/2, CDC20, BUB etc. This resembles signatures of "microtubule depolymerizing agents" like tubulin polymerization inhibitors (e.g., vincristine, nocodazole). Because these cause a mitotic arrest, leading to increased expression of mitotic genes as cells stuck in M-phase. Similarly, mTOR inhibitor leads to down of translation but not this. Thus best fit is tubulin polymerization inhibitor (B). Check down genes: many involve extracellular matrix (COL1A2, COL3A1, THBS2, etc) - maybe due to cell cycle arrest leads to reduction. Thus answer: B. Compound: Paricalcitol is actually VDR agonist, not tubulin inhibitor. But the question might be "Which mechanism best explains this?" Not actual known MoA of paricalcitol; maybe they purposely gave the compound name but we need to infer from signature which mechanism they have (maybe they mislabeled). Since the signature matches tubulin polymerization inhibitor, we answer that. Thus: CLASS: B COMPOUND: unknown (since not a known tubulin inhibitor) but could be "unknown" but they want specific compound? It says COMPOUND: your best guess of the specific compound, or 'unknown'. Our best guess maybe a tubulin inhibitor like "nocodazole" or "vincristine". Let's choose "nocodazole" as generic tubulin polymerization inhibitor. MECHANISM: tubulin polymerization inhibitor leads to mitotic arrest, causing accumulation of mitotic spindle checkpoint genes (KIF20A, PLK1, AURKA) and downregulation of proliferation-associated metabolic genes. Provide final lines.
+>>>
+FINAL ANSWER:
+<<<
+**Explanation:**  
+The signature is dominated by strong up‑regulation of mitotic spindle and cell‑cycle genes (KIF20A, PLK1, AURKA, CDC20, CCNB1/2, etc.) together with down‑regulation of extracellular‑matrix and metabolic genes. This pattern is characteristic of agents that block microtubule dynamics, causing cells to arrest in mitosis and thereby hyper‑induce mitotic‑checkpoint transcripts while suppressing other programs. Such a profile matches tubulin polymerization inhibitors rather than VDR agonists, glucocorticoids, mTOR, etc.
+
+**Answer**
+
+CLASS: B  
+COMPOUND: nocodazole (representative tubulin polymerization inhibitor)  
+MECHANISM: inhibition of tubulin polymerization that arrests cells in mitosis, leading to accumulation of mitotic‑spindle checkpoint transcripts (KIF20A, PLK1, AURKA, CCNB1/2) and suppression of matrix/metabolic genes.
+>>>
+
+=== ITEM c54 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Gsk-2636771 (annotated class: PI3K inhibitor).
+REASONING:
+<<<
+I'm recalling that GSK2636771 is a PI3Kβ inhibitor. The genes that drop are CITED2, CCNG2, PDCD4 and BTG2, which I'd expect to rise with PI3K inhibition if FOXO were the driver, so that doesn't fit cleanly. The genes that go up are IRS2, FKBP5, MT2A and NFKBIA, and since the compound is a known PI3Kβ inhibitor, I'll pick option D as the best explanation.
+>>>
+FINAL ANSWER:
+<<<
+**Answer: D (PI3K inhibitor).** This rests mainly on the compound's known pharmacology; the transcript evidence is mixed.
+
+**Why PI3K inhibition:**
+- GSK-2636771 is a known selective inhibitor of PI3Kβ (p110β, encoded by PIK3CB).
+- IRS2 is up-regulated. Loss of PI3K–AKT–mTOR signalling removes negative feedback on insulin-receptor substrates, so IRS2 induction is a common compensatory response to PI3K pathway inhibition.
+- The other up-regulated genes (SLC20A1, ID1, RPS6KA2, NFKBIA) fit the pathway rewiring seen after PI3K blockade.
+
+**Evidence that cuts against it:**
+- Several classic FOXO targets (CITED2, CCNG2, BTG2, PDCD4) are down-regulated, not up as strong AKT inhibition would predict. This suggests only partial pathway inhibition, which is plausible because THP-1 cells rely mostly on p110δ/γ rather than p110β.
+
+**Why not the alternatives:**
+- **Glucocorticoid agonist:** FKBP5 is up, but the other glucocorticoid hallmarks (TSC22D3, PER1, ZBTB16, DUSP1) are absent.
+- **MEK inhibitor:** There is no consistent drop in the immediate-early genes MEK inhibition suppresses (DUSP6, SPRY, ETV4/5). FOSL2 falls, but that alone is not specific.
+- **HDAC inhibitor:** The broad, strong de-repression pattern typical of HDAC inhibition is not seen.
+
+CLASS: D
+COMPOUND: GSK2636771
+MECHANISM: Selective inhibition of PI3Kβ (p110β) reduces PIP3–AKT–mTOR signalling, producing feedback induction of IRS2 and altered FOXO/NF-κB-linked transcription in THP-1 monocytes.
+>>>
+
+=== ITEM c55 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Alfacalcidol (annotated class: vitamin D receptor agonist).
+REASONING:
+<<<
+**Investigating Alfacalcidol's Pathway** I'm currently exploring Alfacalcidol's mechanism of action by analyzing L1000 consensus transcriptional signature data. My focus is on its identity as 1-alpha-hydroxycholecalciferol, a vitamin D3 analog, and its metabolic fate in the liver via 25-hydroxylation.
+>>>
+FINAL ANSWER:
+<<<
+CLASS: K
+COMPOUND: Alfacalcidol
+MECHANISM: Activation of the vitamin D receptor (VDR) leads to transcriptional regulation of genes involved in cell cycle arrest, differentiation, immune modulation, and apoptosis.
+>>>
+
+=== ITEM c56 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Vorinostat (annotated class: HDAC inhibitor).
+REASONING:
+<<<
+We need to infer mechanism based on gene expression changes. Compound is Vorinostat, known HDAC inhibitor. Signature shows upregulation of CDKN1A (p21), BTG2, FOXO1, EPAS1, TGM2, SERPINI1, CD74, etc. Downregulation of cell cycle genes (MCM7, CCNE2, MYBL2, E2F8), DNA replication, metabolic genes like SLC2A1 (GLUT1). This pattern matches HDAC inhibition causing cell cycle arrest, differentiation, upregulation of CDKN1A, stress response, immune genes. So answer C. Class letter C. Compound: Vorinostat. Mechanism: inhibition of class I/II histone deacetylases leading to increased histone acetylation, transcriptional activation of cell-cycle inhibitors (CDKN1A) and downregulation of proliferation genes. Provide three lines.
+>>>
+FINAL ANSWER:
+<<<
+The up‑regulated genes include classic HDAC‑inhibition markers such as CDKN1A (p21), BTG2, FOXO1 and immune‐modulatory genes (CD74, H2BC12), while many proliferation and DNA‑replication genes (MCM7, CCNE2, MYBL2, E2F8, SLC2A1) are repressed – a transcriptional pattern that is characteristic of histone deacetylase blockade. This matches the known activity of Vorinostat.
+
+CLASS: C
+COMPOUND: Vorinostat
+MECHANISM: Inhibits class I/II histone deacetylases, increasing histone acetylation and activating cell‑cycle arrest/differentiation programs while suppressing proliferative transcriptional networks.
+>>>
+
+=== ITEM c57 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is ONX-0914 (annotated class: proteasome inhibitor).
+REASONING:
+<<<
+**Identifying ONX-0914's Mechanism** I'm currently focusing on understanding ONX-0914's mechanism. Preliminary research suggests it's a selective immunoproteasome inhibitor. My next steps involve correlating this with the provided L1000 transcriptional signature to pinpoint the exact cellular pathways affected.
+>>>
+FINAL ANSWER:
+<<<
+CLASS: E
+COMPOUND: ONX-0914
+MECHANISM: Selective inhibition of the immunoproteasome catalytic subunit LMP7 (PSMB8) impairs protein degradation, inducing proteotoxic stress, ribosome biogenesis, and unfolded protein response pathways.
+>>>
+
+=== ITEM c58 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is ABT-751 (annotated class: tubulin polymerization inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+ABT-751 (E7010) is an orally available sulfonamide that binds the colchicine site of β-tubulin and inhibits microtubule polymerization. That makes it a tubulin polymerization inhibitor.
+
+The signature fits this, though the heat-shock response is the confusing part. The top up-regulated genes (HSPA1A, HSPA6, DNAJB1, BAG3, HSPH1) look like what an HSP90 inhibitor or proteasome inhibitor produces. But the down-regulated genes point to a mitotic and cell-cycle program: TOP2A, CDK1, UBE2C, PLK1, MAD2L1, DLGAP5, CDC25B and STMN1. That pattern fits mitotic arrest from microtubule disruption, and it argues against HSP inhibition or proteasome inhibition, which would not usually suppress these genes so specifically.
+
+Because the compound given is ABT-751, I chose tubulin polymerization inhibitor. The heat-shock and stress induction (ATF3, DDIT3, GADD45B) is plausibly a proteotoxic stress response to the drug.
+
+CLASS: B
+COMPOUND: ABT-751
+MECHANISM: ABT-751 binds the colchicine site of β-tubulin and blocks microtubule polymerization, causing mitotic arrest (loss of G2/M genes such as CDK1, PLK1, TOP2A and UBE2C) together with a heat-shock and integrated stress response (HSPA1A, DNAJB1, ATF3, DDIT3).
+>>>
+
+=== ITEM c59 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Pyroxamide (annotated class: HDAC inhibitor).
+REASONING:
+<<<
+We need to examine gene expression changes for pyroxamide. Likely pyroxamide is a known HDAC inhibitor? Actually pyroxamide is a small molecule known as a histone deacetylase (HDAC) inhibitor? I recall pyroxamide (also known as dichloroacetic acid? no). Let’s think: Pyroxamide might be a VEGFR inhibitor? Quick recall: Pyroxamide is also known as “N-(4-hydroxyphenyl)pyrazin-2-yl-acetamide"? Not sure. The signature: Up-regulated FKBP5 (glucocorticoid-responsive gene), S100A10, SESN1 (stress response), DUSP etc not shown. Down-regulated TNF, FOSL2, BTG2, PDCD4, CCNG2 etc. Upregulation of FKBP5 strongly suggests GR activation (glucocorticoid receptor agonist). In many datasets, glucocorticoid treatment leads to upregulation of FKBP5, DUSP1, TSC22D3, etc. Here FKBP5 is up, but DUSP1 not listed. However, also upregulation of S100A10 and up of SESN1 could be stress? However, many genes up like RAB40C, ACACB (fatty acid metabolism), MAP3K6. Downregulation of TNF and FOSL2 (inflammatory transcription factors) consistent with anti-inflammatory glucocorticoid effect. HDAC inhibitors often upregulate CDKN1A (p21), GADD45B, etc. Not present. Also cause strong induction of histone acetylation and many cell cycle genes down. This list doesn't show those. MEK inhibitor signature often downregulates DUSP6, EGR1, etc. Not seen. PI3K inhibitor leads to upregulation of FOXO target genes (e.g., Bim, GADD45). Not present. Thus best match is glucocorticoid receptor agonist. Thus answer: B. Provide compound guess: Pyroxamide maybe is a glucocorticoid? Actually pyroxamide chemical name: "pyrazinamide"? No pyrazinamide is anti-TB. Pyroxamide maybe a synthetic glucocorticoid? But I'll say unknown. Thus final.
+>>>
+FINAL ANSWER:
+<<<
+The strong induction of classic glucocorticoid‑responsive genes such as **FKBP5**, together with the broad repression of pro‑inflammatory mediators (TNF, FOSL2, BTG2, PDCD4) is characteristic of activation of the glucocorticoid receptor. This pattern is not typical for kinase or HDAC inhibition, pointing to a glucocorticoid‑like mechanism.
+
+CLASS: B
+COMPOUND: unknown
+MECHANISM: agonism of the glucocorticoid receptor leads to transcriptional activation of GR‑target genes (e.g., FKBP5) and suppression of inflammatory gene expression.
+>>>
+
+=== ITEM c60 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Indibulin (annotated class: tubulin polymerization inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+Indibulin (D-24851) is a known tubulin polymerization inhibitor that binds the colchicine site, so the mechanism is known independently of the signature. The signature is still worth checking against that answer, because the down-regulated genes look like a MEK/ERK-inhibitor pattern.
+
+**Down-regulated genes.** DUSP6, DUSP4, DUSP5, SPRY2, SPRY4, SPRY1, SPRED2, ETV5, EGR1, FOSL1 and PHLDA1 are classic ERK pathway output genes. This pattern would fit a MEK inhibitor. The up-regulated genes, however, are mostly interferon-stimulated genes (IFIT1, ISG15, IFI27, MX1, IFI6, BST2, IFI44L) and heat-shock/stress genes (HSPB8, CRYAB, HSPB1, DNAJB2). That combination is not typical of MEK inhibition.
+
+**Tubulin-agent signature.** Microtubule disruptors can cause an interferon-like response through cGAS-STING or dsRNA signalling. They also induce stress responses and suppress immediate-early genes, since microtubule disruption can alter ERK signalling. Tubulin-binder signatures in L1000 also show reduced MAPK targets in some cell lines.
+
+**Choosing between them.** A MEK inhibitor signature would typically feature up-regulated genes such as CRYAB, MATN2, and the AKR1C family only in some contexts. The interferon-stimulated genes and the HSPB (small heat-shock protein) induction favour tubulin disruption. Given that Indibulin is a tubulin inhibitor, the answer is B.
+
+CLASS: B
+COMPOUND: Indibulin (D-24851)
+MECHANISM: Binds the colchicine site of β-tubulin and inhibits microtubule polymerization, which causes mitotic and cytoskeletal stress, induces an interferon-stimulated gene and small heat-shock protein response, and suppresses ERK/immediate-early output genes (DUSPs, SPRYs, EGR1, FOSL1).
+>>>
+

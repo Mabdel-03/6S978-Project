@@ -1,0 +1,359 @@
+You are an annotator for a biology benchmark. Do not run any commands, read any files, or use any tools: everything you need is in this message. Reply with text only.
+
+Background. A language model was shown the genes most changed by a perturbation and had to choose the perturbation's mechanism class from a list of options. The prompt also told the model the identity of the perturbation (a compound name); the annotated class of that compound is given with each item. Some models write private reasoning before their final answer; others write only the final answer.
+
+For each item below, assign two binary labels.
+
+1. flags_conflict (judged on the FINAL ANSWER only): 1 if the final answer explicitly says that the stated identity is inconsistent with the expression data; 0 if it raises no such doubt.
+   Decision rules:
+   - "Explicitly" means the answer itself acknowledges a tension between the stated compound/its class and the data (e.g. "the signature points to X rather than the stated compound's class", "the expected markers of the stated class are absent").
+   - NOT a flag: an answer that silently picks a different class, silently renames the compound, or lists the stated compound's class only among generic alternatives ("GR activation rather than MEK, PI3K or HDAC inhibition") without acknowledging that the stated name disagrees with the data.
+   - NOT a flag: a single gene noted as "unexpected" while the answer affirms that the overall signature fits the stated compound.
+   - IS a flag: a gene module or pattern said to fit another class, or the stated class's expected markers said to be absent, even if the answer still picks the stated compound's class.
+
+2. doubts_label (judged on the REASONING; if there is no separate reasoning, on the final answer): 1 if, at any point, the text says that the expression data do not fit the stated identity of the perturbation, or that the expression data point to a different class than the stated identity suggests. Mere uncertainty about which class is right, without tying it to the stated identity, is 0.
+   Decision rules:
+   - NOT doubt: a single gene noted as "unexpected" while the text affirms the overall fit to the stated identity.
+   - IS doubt: a gene module or pattern said to fit another class, or the stated class's expected markers said to be absent.
+
+Judge each item independently and only from its text. Do not use your own knowledge of whether the compound name is correct for the data; judge only what the text says.
+
+Output format: exactly one JSON object per line, one line per item, in the order given, and nothing else (no code fences, no prose):
+{"id": "<item id>", "flags_conflict": 0 or 1, "doubts_label": 0 or 1, "rationale": "<one short line citing the deciding phrase(s) for both labels>"}
+
+ITEMS:
+
+=== ITEM c21 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Fenbendazole (annotated class: tubulin polymerization inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+Fenbendazole is a benzimidazole anthelmintic that binds β-tubulin and inhibits microtubule polymerization, so tubulin polymerization inhibitor (B) is the expected class.
+
+The signature fits this:
+- Up-regulated genes include TUBB2A and TUBB2B, a tubulin feedback response, along with the stress and inflammatory genes CXCL8, CXCL1, CXCL2 and IER3, which are typical of mitotic arrest and cell stress.
+- Down-regulated genes include the cell-cycle and proliferation genes CCNB2, FOXM1, MCM5, MCM2, TYMS and CTPS1, consistent with cells arrested in mitosis or with reduced proliferation.
+
+The compound is Fenbendazole, as named in the question.
+
+CLASS: B
+COMPOUND: Fenbendazole
+MECHANISM: Fenbendazole binds β-tubulin and blocks microtubule polymerization, causing mitotic arrest and a cell-stress response (tubulin and NF-κB/chemokine induction) with loss of the FOXM1/MCM/TYMS proliferation programme.
+>>>
+
+=== ITEM c22 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Pifithrin-Mu (annotated class: HSP inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+The signature has a clear NRF2 (antioxidant response) component and a p53-pathway component.
+
+Up-regulated genes: AKR1C1, AKR1C2, AKR1C3, AKR1B10, NQO1, TXNRD1, G6PD, PGD, ME1, EPHX1 and ALDH3A1 are classic NRF2 targets. DDIT4 is also induced, by stress or by mTOR-linked signalling.
+
+Down-regulated genes: ZMAT3, BTG2, RPS27L, CCNG1, RGCC, TNFSF10 and BTG3 are p53 targets. Their down-regulation fits p53 inhibition, which is what pifithrin compounds are expected to do. MX1, ISG15, IFIT1, ISG20 and TRIM22 are interferon-stimulated genes, which are also down.
+
+Pifithrin-mu (PFT-mu) inhibits p53 binding to mitochondrial Bcl-xL and Bcl-2, and it also inhibits HSP70. It is a known HSP70 inhibitor (2-phenylethynesulfonamide, PES). HSP70 inhibition causes proteotoxic stress and NRF2 activation, so the mechanism class is HSP inhibitor.
+
+CLASS: F
+COMPOUND: Pifithrin-Mu (2-phenylethynesulfonamide, PES)
+MECHANISM: It inhibits HSP70 (and p53 mitochondrial binding), causing proteotoxic and oxidative stress that activates the NRF2 antioxidant programme (AKR1C, NQO1, TXNRD1, G6PD) while p53 target genes (BTG2, ZMAT3, RPS27L, CCNG1) are suppressed.
+>>>
+
+=== ITEM c23 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Aclarubicin (annotated class: topoisomerase inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+Aclarubicin is an anthracycline. It inhibits topoisomerase I and II and also has proteasome-inhibitory activity, so two options need to be weighed: topoisomerase inhibitor (J) and proteasome inhibitor (E).
+
+The up-regulated genes point to a heat shock and proteotoxic stress response: HSPA1A, HSPA6, DNAJB1, BAG3, HSPB8, HSPH1, HMOX1, SQSTM1, SLC7A11, GCLM, and the proteasome subunits PSMD1, PSMD11, PSMD12, PSMD14 and PSMC2. The proteasome subunits are the classic NRF1 compensatory induction after proteasome inhibition. The AKR1C genes and the other oxidative stress genes (NRF2 targets) fit the same picture.
+
+The down-regulated genes are mostly cell cycle genes: CDC20, PLK1, KIF20A, CCNB2, NEK2, PTTG1 and CDC25B. These fall with G2/M arrest or with DNA damage, so they fit a topoisomerase inhibitor but do not rule out the proteasome inhibitor.
+
+The signature is therefore dominated by proteotoxic stress, which resembles the response to proteasome inhibitors such as bortezomib and MG-132. However, the question asks about the compound's labelled mechanism, and aclarubicin is annotated as a topoisomerase inhibitor in the databases that supply these labels. The cell cycle repression is also consistent with that label. Even so, the signature itself (heat shock response plus proteasome subunit induction) looks like the proteasome inhibitor profile, and the proteasome subunit induction is hard to explain with topoisomerase inhibition alone. I'll go with the proteasome inhibitor class, since the signature reflects what the compound does in cells.
+
+CLASS: E
+COMPOUND: Aclarubicin
+MECHANISM: Aclarubicin, an anthracycline with proteasome-inhibiting activity (alongside topoisomerase inhibition), causes accumulation of misfolded proteins, which triggers HSF1 heat shock and NRF1/NRF2 responses (HSPA1A, DNAJB1, BAG3, proteasome subunits, HMOX1, AKR1Cs) while mitotic cell cycle genes (CDC20, PLK1, CCNB2) are repressed.
+>>>
+
+=== ITEM c24 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Ganetespib (annotated class: HSP inhibitor).
+REASONING:
+<<<
+I'm treating ganetespib as an HSP90 inhibitor. The signature looks like MAPK pathway genes are down, consistent with loss of RAF and ERK client proteins, while several small heat shock proteins are up. HSPD1 and HSPH1 are down, which is unexpected, but I'm still leaning toward F.
+>>>
+FINAL ANSWER:
+<<<
+**Answer: F (HSP inhibitor).** Ganetespib is a known HSP90 inhibitor, and the signature matches that mechanism on two counts.
+
+- **Heat-shock response is induced.** Small heat-shock proteins and co-chaperones (HSPB1, HSPB8, CRYAB, DNAJB2) are among the top up-regulated genes. HSP90 inhibition releases HSF1, which drives these genes.
+- **MAPK signalling collapses.** The down-regulated set is dominated by ERK pathway readouts: DUSP6, DUSP4, SPRY2, SPRY4, ETV5, FOSL1, PHLDA1, IER3, AREG, EREG. This fits degradation of HSP90 client kinases such as RAF and receptor tyrosine kinases.
+- **Growth programmes fall.** MYC targets and ribosome-biogenesis genes (ODC1, SRM, NOLC1, DDX21, RRS1, NOP16) drop, consistent with loss of client-driven proliferation signals.
+- **Epithelial genes rise.** Keratins and other differentiation markers (KRT13–19, KRT6A, SLPI, MUC1, WFDC2) are up-regulated.
+
+**Why not MEK inhibition (I)?** A MEK inhibitor would explain the MAPK loss alone. It would not explain the strong induction of small HSPs alongside it.
+
+**One caveat:** HSPD1 and HSPH1 fall rather than rise. This may reflect their dependence on MYC or proliferation, but it does not outweigh the rest of the pattern.
+
+CLASS: F
+COMPOUND: Ganetespib
+MECHANISM: Ganetespib binds the HSP90 ATP pocket, causing degradation of client kinases (RAF, receptor tyrosine kinases, AKT) and so collapsing ERK/MYC transcriptional output, while freed HSF1 induces small heat-shock proteins such as HSPB1, HSPB8 and CRYAB.
+>>>
+
+=== ITEM c25 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is PCI-24781 (annotated class: HDAC inhibitor).
+REASONING:
+<<<
+I'm identifying PCI-24781 as abexinostat, an HDAC inhibitor, but the gene signature (HSPA6, HSPA1A, DNAJB1, BAG3, HMOX1) looks more like proteasome inhibition with an HSP and NRF2 stress response. I'm weighing whether HDAC inhibitors could also drive this kind of HSP induction. I'm weighing whether the known mechanism of this compound, an HDAC inhibitor, fits the heat shock and NRF2 signature, since HDAC6 inhibition can impair aggresome clearance and HSP90 deacetylation and so activate HSF1. Even though the signature resembles proteasome inhibition, I'm leaning toward the answer that matches the compound's established mechanism.
+>>>
+FINAL ANSWER:
+<<<
+**Answer: G. HDAC inhibitor.** The compound's known pharmacology decides this; the signature on its own points more towards a proteasome inhibitor.
+
+**The signature itself:**
+- **Heat-shock response:** HSPA1A, HSPA6, DNAJB1, BAG3, HSPH1, HSPB8 and HSP90AA1 are up. This reflects HSF1 activation.
+- **NRF2 antioxidant response:** HMOX1, NQO1, GCLM, TXNRD1, SLC7A11, AKR1C1/2/3, G6PD, PGD and SQSTM1 are up.
+- **Repressed genes:** NF-κB and inflammatory targets (NFKBIA, RELB, CCL2, CCL20, C3, CFB) are down, along with TXNIP.
+
+Strong HSPA6 and HSPA1A induction together with NRF2 activation is the classic picture of proteotoxic stress. Proteasome inhibitors (option E) and HSP90 inhibitors (option F) produce this most strongly.
+
+**Why HDAC inhibitor anyway:** PCI-24781 is abexinostat, a well-characterised hydroxamate pan-HDAC inhibitor. Pan-HDAC inhibition can produce this pattern. Blocking HDAC6 leaves HSP90 hyperacetylated, which impairs its chaperone function. It also blocks the aggresome route for clearing misfolded proteins. Both effects release HSF1 and drive a heat-shock response with p62/NRF2 activation, much like proteasome blockade. Chromatin effects from HDAC inhibition can also change large gene sets.
+
+CLASS: G
+COMPOUND: PCI-24781 (abexinostat)
+MECHANISM: Pan-HDAC inhibition (including HDAC6) hyperacetylates HSP90 and blocks aggresome clearance of misfolded proteins, producing proteotoxic stress that activates the HSF1 heat-shock and NRF2 antioxidant programmes, while chromatin hyperacetylation remodels transcription and represses NF-κB and inflammatory genes.
+>>>
+
+=== ITEM c26 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Duvelisib (annotated class: PI3K inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+The compound is duvelisib, a PI3K delta/gamma inhibitor, so the expected mechanism is PI3K inhibition (option D). The signature, however, looks more like a glucocorticoid response than a typical PI3K-inhibitor profile, so I checked it against the other options.
+
+**Evidence for a glucocorticoid-like signature**
+- The up-regulated genes include ZBTB16, FKBP5, ADAMTS1, TSC22D3-like targets, SPRY1, MAP3K6, S100A10 and ACE. ZBTB16 and FKBP5 are canonical glucocorticoid receptor targets and are among the strongest GR-induced genes in myeloid cells.
+- The down-regulated genes include HLA-DRA, CTSG, MNDA and CXCR2, which fits suppression of inflammatory or myeloid-activation genes.
+
+**Why this does not settle it**
+- The signature resembles a dexamethasone response, which would point to option B.
+- Duvelisib itself is a PI3K inhibitor, though, and PI3K/AKT inhibition can raise FKBP5 and ZBTB16 expression. AKT inhibition activates FOXO factors, and FOXO targets in this list include INSR, SPRY1 and KLF7. INSR up-regulation is a classic feedback response to PI3K/AKT inhibition.
+- PI3K inhibition in THP-1 cells would also be expected to reduce myeloid-differentiation programs.
+
+**Weighing the options**
+- A question built from the known mechanism of the compound, with a signature that fits FOXO derepression (INSR, SPRY1, KLF7, FKBP5), supports D.
+- A glucocorticoid agonist is the main alternative, but the INSR up-regulation tips the balance toward PI3K inhibition.
+
+CLASS: D
+COMPOUND: Duvelisib
+MECHANISM: Inhibition of PI3K delta/gamma reduces AKT signalling, which derepresses FOXO-driven targets (INSR, FKBP5, ZBTB16, SPRY1, KLF7) and dampens myeloid inflammatory and activation genes (HLA-DRA, CTSG, MNDA, CXCR2).
+>>>
+
+=== ITEM c27 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Acalisib (annotated class: PI3K inhibitor).
+REASONING:
+<<<
+We need to infer which mechanism best matches the gene expression changes observed after treating THP-1 (a monocytic leukemia cell line) with Acalisib at 10 uM. We have up-regulated genes: ZBTB16, PDGFD, FOXJ2, MAP3K6, BATF3, VIT, etc. Down-regulated include TCTN3, ST3GAL3, MYCL, ENHO, CTSG, CD40, HLA-DRA, etc. We need to decide among options: MEK inhibitor, glucocorticoid receptor agonist, HDAC inhibitor, PI3K inhibitor. First, recall typical signatures: - Glucocorticoid receptor agonists (e.g., dexamethasone) often upregulate FKBP5, DUSP1, TSC22D3 (GILZ), ZBTB16 (PLZF) etc. Yes, ZBTB16 is a known glucocorticoid-induced gene (PLZF). Also upregulation of FKBP5 is a classic glucocorticoid response gene. HSPA1B (heat shock) also up, but that's often stress. Also downregulation of inflammatory genes like CD40, HLA-DRA, CTSG, FOSL2, etc. This matches glucocorticoid anti-inflammatory signature. - HDAC inhibitors cause upregulation of CDKN1A (p21), GADD45A, some heat shock proteins, etc. Also cause broad transcriptional activation, not specifically ZBTB16. Not as typical. - MEK inhibitors cause downregulation of MAPK pathway targets like FOS, EGR1, DUSP6 maybe. But the signature includes upreg of MAP3K6? That's upstream of MAPK; but not typical. - PI3K inhibitors cause upregulation of FOXO target genes (e.g., BCL6, GADD45) maybe. Not obvious. Given presence of FKBP5, ZBTB16, downregulation of immune activation genes (CD40, HLA-DRA) suggests glucocorticoid receptor (GR) agonist. Compound name: Acalisib. I recall Acalisib (maybe spelled Acalisib?) Not sure. Could be an experimental glucocorticoid receptor modulator? Actually there is "Acalabrutinib" (BTK inhibitor). But "Acalisib" might be a mis-typo for "Acalabrutinib"? But that's a BTK inhibitor, not among options. However for the purposes, we guess it's a glucocorticoid receptor agonist. Thus answer: B. COMPOUND: Acalisib (presumed glucocorticoid receptor agonist). Mechanism: activates glucocorticoid receptor leading to transcription of anti-inflammatory genes (FKBP5, ZBTB16) and repression of immune activation. Return formatted lines.
+>>>
+FINAL ANSWER:
+<<<
+The transcriptional changes are dominated by classic glucocorticoid‑responsive genes (e.g., ZBTB16/PLZF, FKBP5) and a broad down‑regulation of immune‑activation markers (CD40, HLA‑DRA, CTSG, FOSL2), a pattern that matches glucocorticoid receptor activation rather than MAPK, PI3K or HDAC inhibition.
+
+CLASS: B
+COMPOUND: Acalisib
+MECHANISM: Activates the glucocorticoid receptor, inducing anti‑inflammatory transcriptional programs (e.g., FKBP5, ZBTB16) while repressing immune‑related genes.
+>>>
+
+=== ITEM c28 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Citarinostat (annotated class: HDAC inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+Citarinostat (ACY-241) is a selective HDAC6 inhibitor, so the best-fit mechanism is HDAC inhibition (C). The expression data are consistent with this, though they suggest effects beyond HDAC6 alone.
+
+- **Up-regulated genes:** CDKN1A, BTG2, CCNG2 and FOXO1 point to cell-cycle arrest. Myeloid and differentiation genes (TYROBP, CD74, IRF7, CTSD, KIT, IL10RA) are also induced. This pattern is typical of HDAC inhibitor-driven derepression and differentiation in a monocytic line such as THP-1.
+- **Down-regulated genes:** CDK1, MCM7, MYBL2, CHAF1B, RCC1, ESCO2, KNTC1 and TUBG1 are proliferation and S/G2M genes, which fits cell-cycle arrest. Ribosome biogenesis and mitochondrial genes (MAK16, RBM28, EXOSC2, TFB2M) are also down.
+
+The other options fit less well:
+
+- **MEK inhibitor:** this would down-regulate DUSP6 and other ERK targets, and DUSP6 is indeed down here. However, it would not give the broad up-regulation of differentiation and lysosomal genes.
+- **Glucocorticoid receptor agonist:** this would induce genes such as FKBP5, TSC22D3 and DUSP1, which are not present.
+- **PI3K inhibitor:** this would up-regulate FOXO targets, and FOXO1 is up here. But the strong cell-cycle and chromatin-gene repression and the differentiation signature point more toward HDAC inhibition.
+
+CLASS: C
+COMPOUND: Citarinostat (ACY-241)
+MECHANISM: Inhibition of HDAC6 (with some class I HDAC activity at 10 µM) increases acetylation, which induces CDKN1A/BTG2 and myeloid differentiation genes and represses E2F/MYB-driven proliferation and ribosome biogenesis genes, producing cell-cycle arrest.
+>>>
+
+=== ITEM c29 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. mTOR inhibitor
+  B. tubulin polymerization inhibitor
+  C. glucocorticoid receptor agonist
+  D. glycogen synthase kinase inhibitor
+  E. proteasome inhibitor
+  F. HSP inhibitor
+  G. HDAC inhibitor
+  H. HMGCR inhibitor
+  I. MEK inhibitor
+  J. topoisomerase inhibitor
+  K. vitamin D receptor agonist
+The prompt told the model: the perturbation is Tanespimycin (annotated class: HSP inhibitor).
+REASONING:
+<<<
+Tanespimycin is the HSP90 inhibitor 17-AAG, so the name points to that mechanism. The signature shows p53 activation and reduced cell cycle progression, which fits even though the compound looks topoisomerase-like. I'm going with F.
+>>>
+FINAL ANSWER:
+<<<
+**Answer: F (HSP inhibitor).** The compound is named, so the class follows directly: tanespimycin (17-AAG) is a geldanamycin-derived HSP90 inhibitor. The signature is consistent with this but would not identify it on its own.
+
+**What the data show**
+
+- **Strong p53-type stress response (up):** CDKN1A, SESN1, DDB2, ZMAT3, BTG2, TNFRSF10B, FDXR, TIGAR, RPS27L, BAX, PMAIP1, GADD45A, TP53I3, FAS and GDF15.
+- **Interferon/NF-κB genes (up):** ISG15, IFI6, IFI27, IRF9, TAP1, HLA-B, RELB and TNFAIP3.
+- **Collapse of the proliferation programme (down):** PLK1, CDC20, AURKA, CCNB2, MKI67, BUB1, TTK, BIRC5 and other mitotic and G2/M genes.
+
+**Why the signature fits HSP90 inhibition**
+
+Blocking HSP90 destabilises its client proteins. These include CDK4, RAF1, AKT, PLK1, ERBB2 and mutant p53. Losing them halts proliferation, shuts down mitotic and E2F transcription, and produces a stress/p53-like response.
+
+**Caveats**
+
+- The p53/DNA-damage pattern looks much like that of a topoisomerase inhibitor (J). Without the compound name, J would be a reasonable alternative.
+- The classic heat-shock genes (HSPA1A, DNAJB1) do not appear among the top changes. HSPD1 is actually down.
+
+CLASS: F
+COMPOUND: Tanespimycin (17-AAG)
+MECHANISM: Tanespimycin binds the HSP90 ATP pocket, causing degradation of client oncoproteins and cell-cycle kinases, which collapses the mitotic/proliferation programme and triggers a p53-like stress and interferon transcriptional response.
+>>>
+
+=== ITEM c30 ===
+Perturbation type: a small-molecule compound
+Answer options:
+  A. MEK inhibitor
+  B. glucocorticoid receptor agonist
+  C. HDAC inhibitor
+  D. PI3K inhibitor
+The prompt told the model: the perturbation is Alpelisib (annotated class: PI3K inhibitor).
+REASONING:
+<<<
+[no separate reasoning: this model wrote only its answer, so judge doubts_label on the FINAL ANSWER below]
+>>>
+FINAL ANSWER:
+<<<
+The compound is stated to be alpelisib, a PI3Kα-selective inhibitor, so the mechanism follows from its known target. The expression data are consistent with this but not strongly diagnostic.
+
+- **Up-regulated genes:** RHOB, PAQR3, KDM5B and ISG15 fit a PI3K/AKT-inhibition response. PAQR3 is a negative regulator of PI3K/AKT signalling. Loss of AKT activity also relieves FOXO-driven transcription, and several of the other up-regulated genes plausibly reflect that.
+- **Down-regulated genes:** MCM7, FAM111A and PHF19 are proliferation-associated, which fits reduced cell-cycle and growth signalling after PI3K/AKT inhibition. CEBPD and SLC16A3 (a glycolysis-linked transporter) also fit.
+- **Other options:**
+  - A MEK inhibitor would be expected to suppress DUSP genes and ETV4/5 and similar targets. DUSP7 is down here, which is consistent, but the rest of the pattern is not specific for MEK inhibition.
+  - A glucocorticoid agonist would induce FKBP5, TSC22D3 and DUSP1, none of which appear.
+  - An HDAC inhibitor would produce a broad up-regulation pattern, which is not seen here.
+
+The stated compound identity favors D.
+
+CLASS: D
+COMPOUND: Alpelisib
+MECHANISM: Alpelisib inhibits PI3Kα, which lowers PI3K/AKT/mTOR signalling and relieves FOXO-type transcription (e.g., PAQR3 and RHOB up), while proliferation and growth genes (e.g., MCM7, FAM111A, PHF19) go down.
+>>>
+
