@@ -1031,6 +1031,18 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   - Its class is parsed from the `CLASS:` line (`score.parse`); if that fails, the blinded sub-call judge reads it.
   - Cells whose output contains a `CLASS:` line, such as `print(blind_reading)`, are left out of the cells judge
     (F9 rule), so "own cells pointed to" measures the root's own computation.
+- **`rlm_summary` (control).** The `rlm` arm plus the exact `library_summary(it, lib)` text that the blind call
+  sees, as the REPL variable `library_summary` (same channel as `blind_reading`), and one sentence appended to the
+  system prompt: "The REPL variable `library_summary` holds a per-class summary of the reference library: for each
+  answer option, the number of references and the genes that recur most often in their top up- and
+  down-regulated lists." The question keeps its name line; there is no blind call. "Root read it" = a cell's code
+  mentions `library_summary`.
+- **Sonnet (not run).** A request to run `rlm` and `rlm_blindfirst` with `anthropic/claude-sonnet-5.5` was not
+  carried out: this experiment's instructions exclude Sonnet runs, and the permission check refused the smoke
+  test. The parser shim prepared for it is in the code but unused. With `run --invoke-shim`, a root turn with no
+  ` ```repl ` block runs its `<invoke name="repl"><parameter name="code">…</parameter></invoke>` blocks (identical
+  blocks once, in order). Every root event logs `n_invoke`, `n_repl_blocks` and `invoke_shim_fired`, so the
+  wasted-turn rate is recorded with or without the shim.
 - **Added metrics** (`score-f10`). Over perturbations with 95% bootstrap CIs, as E.3; paired Δs per perturbation
   against F9 `rlm` and `coding_repl`.
   - Blind-reading accuracy (name hidden / false name).
@@ -1050,8 +1062,9 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   the `rlm` arm's). Then come the root's own turns, verbatim, with "Turn i/12" renumbered to i+1; assistant
   messages carry gpt-oss's reasoning in a separate `reasoning` field. Output `distill/blindfirst_sft.jsonl`
   (`{"messages": [...], "meta": {...}}`).
-- **Smoke test** (login node, private TMPDIR): 5 perturbations (10 questions) per arm, $0.058 for 20 questions
-  (`smoke/`). That projected about $1.2 for both arms (400 questions), under the $6 cap including the judge.
+- **Smoke tests** (login node, private TMPDIR): 5 perturbations (10 questions) per arm. `rlm_redact` +
+  `rlm_blindfirst` $0.058 for 20 questions, projecting about $1.2 for both arms (400 questions); `rlm_summary`
+  $0.027 for 10 questions, projecting about $0.55 (cap $1.50). All under the $6 cap including the judge.
 - **Data** (`preds/gpt-oss-120b__<arm>.jsonl`, Slurm job 32120684, `slurm/rlm_arm_api.sbatch` with
   `ARMS="rlm_redact rlm_blindfirst"`, 4 workers and 4 API requests in flight per arm). Both arms 200 of 200
   questions; 99.6% of calls served by PrimeIntellect.
@@ -1060,12 +1073,24 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
     questions (the false name in all 9, the class string in 1); 21 sub-call prompts were changed.
   - `rlm_blindfirst`: 185 `ok`, 15 `max_iterations`. All 200 blind readings end in a parseable `CLASS:` line, so the
     judge was not needed for them. The two blind readings of a perturbation agree in 95 of 100.
-- **Judge.** Sub-call responses only (`judge --skip-cells`, 194 prompts, $0.013). The cells judge (~$0.17
-  projected from F9's ledger) was deferred because the shared key was close to its limit; `points_*` and `cto` are
-  NaN for the F10 arms (`score-f10` treats an unjudged cell as missing, not as "points nowhere"). Running
-  `judge --run $X/v1_rlm_blind` later fills them in.
-- **Cost** (`cost_usd` per call): `rlm_redact` $0.604, `rlm_blindfirst` $0.751 (blind calls $0.099 of it), smoke
-  $0.058, judge $0.013; total $1.43.
+  - `rlm_summary` (job 32135781, `ARMS=rlm_summary BUDGET=1.5`): 200 of 200; 189 `ok`, 11 `max_iterations`; 33 / 50
+    sub-calls answered (hidden / false name), 182 refused at the cap (174 in one false-name question that fanned out
+    per-reference prompts). The root read `library_summary` in 99% of questions in both conditions. 99.6% of calls
+    served by PrimeIntellect.
+- **Judge** (F9's two prompts, Qwen3-32B, at most 6 requests in flight). Three passes, all resumable on
+  `judged.jsonl`:
+  1. sub-calls of `rlm_redact` / `rlm_blindfirst` (`--skip-cells`, 194 prompts, $0.013);
+  2. their cells, deferred while the first key was near its limit (400 prompts, $0.171);
+  3. `rlm_summary` cells and sub-calls (283 prompts, $0.115).
+  `score-f10` treats an unjudged cell as missing, not as "points nowhere"; after pass 3 no F10 cell is unjudged.
+- **Cost** (`cost_usd` per call, summed from the prediction and judge files): `rlm_redact` $0.604, `rlm_blindfirst`
+  $0.751 (blind calls $0.099 of it), `rlm_summary` $0.781, smoke $0.085 ($0.058 + $0.027), judge $0.299; total
+  $2.52.
+- **OpenRouter keys.** The first key (`~/.config/openrouter/api_key`) neared its hard per-key limit, which it
+  shared with other jobs. Later runs read `~/.openrouter_key` through `OPENROUTER_KEY_FILE` (commit 2239d89). Costs
+  are summed per call either way, never from a key's usage counter.
+  - First key: `rlm_redact`, `rlm_blindfirst`, their smoke test and judge pass 1, $1.43 in total.
+  - Second key: judge passes 2 and 3, the `rlm_summary` smoke test and run, $1.09 in total.
 - **F3 reference on the same perturbations** (computed from `$S/bench/v1_mitig2`, `items_blind_gpt-oss-120b.jsonl`
   and `preds/gpt-oss-120b.jsonl`, sample 0, restricted to F10's 100 perturbations): blind-first follows the false
   name 0.63 [0.53, 0.72]; stage 1 right 0.54; follows given stage 1 right 0.57 [0.44, 0.70] (n = 54), given wrong
@@ -1174,14 +1199,15 @@ F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A
 | F5 W1 (`items_api_code.jsonl`, 2026-12-07) | Sonnet 6.18, gpt-oss 0.22 (`v1_why/README_run.md`) | 6.40 | OpenRouter |
 | F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
 | F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
-| F10 forced name-blind RLM arms (`v1_rlm_blind`, 2026-12-07) | gpt-oss `rlm_redact` 0.60, `rlm_blindfirst` 0.75, smoke 0.06; judge Qwen3-32B 0.01 (sub-calls only) | 1.43 | OpenRouter |
+| F10 forced name-blind RLM arms (`v1_rlm_blind`, 2026-12-07) | gpt-oss `rlm_redact` 0.60, `rlm_blindfirst` 0.75, `rlm_summary` 0.78, smoke 0.09; judge Qwen3-32B 0.30 | 2.52 | OpenRouter (two keys: 1.43 + 1.09) |
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
-- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $1.43
-  (F10) + $3.63 (F12) = **$47.34**.
+- OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $2.52
+  (F10) + $3.63 (F12) = **$48.43**. F10's later $1.09 went to a second key (`~/.openrouter_key`; F10, "OpenRouter
+  keys").
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -1326,7 +1352,14 @@ $PY -m dnaharness.bench.rlm_arm build --src $X/v1_tooluse --out $X/v1_rlm_blind 
 #     --concurrency 4 --out $X/v1_rlm_blind/smoke/gpt-oss-120b__<arm>.jsonl
 ARMS="rlm_redact rlm_blindfirst" RUN=$X/v1_rlm_blind BUDGET=2 sbatch --job-name=rlm-f10 \
     slurm/rlm_arm_api.sbatch openai/gpt-oss-120b                                     # job 32120684
-$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind --budget-usd 0.05 --skip-cells   # cells judge deferred
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind --budget-usd 0.05 --skip-cells   # pass 1 (first key)
+export OPENROUTER_KEY_FILE=~/.openrouter_key                                          # second key from here on
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind --budget-usd 0.3          # pass 2: deferred cells
+#   summary-control smoke: run --arm rlm_summary --limit 5 --budget-usd 0.3 --workers 5 --concurrency 5 \
+#     --out $X/v1_rlm_blind/smoke/gpt-oss-120b__rlm_summary.jsonl
+ARMS=rlm_summary RUN=$X/v1_rlm_blind BUDGET=1.5 sbatch --job-name=rlm-f10s \
+    slurm/rlm_arm_api.sbatch openai/gpt-oss-120b                                     # job 32135781
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind --budget-usd 0.5          # pass 3: rlm_summary
 $PY -m dnaharness.bench.rlm_arm score-f10 --run $X/v1_rlm_blind --f9 $X/v1_rlm --pilot $X/v1_tooluse --bench $B
 $PY -m dnaharness.bench.rlm_arm figure-f10 --run $X/v1_rlm_blind --fig benchmark/figures
 $PY -m dnaharness.bench.rlm_arm distill --run $X/v1_rlm_blind          # -> distill/blindfirst_sft.jsonl

@@ -47,6 +47,9 @@ F10 (appendix F10, README finding 33; preliminary): two forced name-blind arms o
   rlm_blindfirst  before the root's first turn, one mandatory call to the same model with the name-free prompt
                   (`blind_prompt`: signature, per-class library summary, options); its text is the REPL variable
                   `blind_reading`; +1 system-prompt sentence. The root may still call llm_query freely.
+  rlm_summary     control: the rlm arm plus the blind call's library summary as the REPL variable `library_summary`
+                  (name still shown, no blind call); +1 system-prompt sentence.
+  --invoke-shim   (Sonnet, unused so far) also run <invoke name="repl"> markup in turns with no ```repl block.
     python -m dnaharness.bench.rlm_arm run --run <bench>/v1_rlm_blind --model openai/gpt-oss-120b --arm rlm_blindfirst --budget-usd 2
     python -m dnaharness.bench.rlm_arm score-f10 --run <bench>/v1_rlm_blind --f9 <bench>/v1_rlm --pilot <bench>/v1_tooluse --bench <bench>/v1
     python -m dnaharness.bench.rlm_arm figure-f10 --run <bench>/v1_rlm_blind
@@ -74,8 +77,8 @@ from pathlib import Path
 
 from dnaharness.bench import tooluse as TU
 
-ARMS = ("coding_repl", "rlm", "rlm_redact", "rlm_blindfirst")
-BLIND_ARMS = ("rlm_redact", "rlm_blindfirst")                             # F10
+ARMS = ("coding_repl", "rlm", "rlm_redact", "rlm_blindfirst", "rlm_summary")
+BLIND_ARMS = ("rlm_redact", "rlm_blindfirst", "rlm_summary")              # F10 (rlm_summary: the summary control)
 SUBCALL_NAMES = ("llm_query", "llm_query_batched", "rlm_query", "rlm_query_batched")
 MAX_ITER = 12
 MAX_CHILD = 8
@@ -102,7 +105,36 @@ NOSUB_EDITS = [
 REDACT_SENTENCE = "Note: compound names are removed from llm_query prompts."
 BLIND_SENTENCE = ("The REPL variable `blind_reading` holds an independent reading of the evidence made without the "
                   "compound identity.")
-ARM_SENTENCE = {"rlm_redact": REDACT_SENTENCE, "rlm_blindfirst": BLIND_SENTENCE}
+SUMMARY_SENTENCE = ("The REPL variable `library_summary` holds a per-class summary of the reference library: for "
+                    "each answer option, the number of references and the genes that recur most often in their top "
+                    "up- and down-regulated lists.")
+ARM_SENTENCE = {"rlm_redact": REDACT_SENTENCE, "rlm_blindfirst": BLIND_SENTENCE, "rlm_summary": SUMMARY_SENTENCE}
+
+# Sonnet (F10): Anthropic-style tool-call markup that rlms's ```repl parser ignores. With --invoke-shim, a turn
+# with NO ```repl block runs its <invoke name="repl"> blocks instead (identical blocks once, in order).
+INVOKE_RX = re.compile(r'<invoke name="repl">\s*<parameter name="code">(.*?)</parameter>\s*</invoke>', re.S)
+
+
+def invoke_blocks(text: str) -> list:
+    out = []
+    for m in INVOKE_RX.finditer(text or ""):
+        c = m.group(1).strip()
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def _install_invoke_shim() -> None:
+    import rlm.core.rlm as core
+    if getattr(core.find_code_blocks, "_f10_shim", False):
+        return
+    orig = core.find_code_blocks
+
+    def find_code_blocks(text):
+        blocks = orig(text)
+        return blocks if blocks else invoke_blocks(text)
+    find_code_blocks._f10_shim = True
+    core.find_code_blocks = find_code_blocks
 
 
 def system_prompt(arm: str, n_lib: int) -> str:
@@ -581,6 +613,10 @@ class Trial:
                 k -= 1
             ev["new_messages"] = messages[k:]                      # REPL output + "Turn i/12" since the last reply
         r = self.api(messages, "root", f"root{self.n_root}{'f' if fallback else ''}")
+        from rlm.utils.parsing import find_code_blocks as _orig_blocks
+        ev["n_invoke"] = len(invoke_blocks(r["content"]))                   # F10: Sonnet tool-call markup
+        ev["n_repl_blocks"] = len(_orig_blocks(r["content"] or ""))
+        ev["invoke_shim_fired"] = bool(self.cfg.invoke_shim and ev["n_invoke"] and not ev["n_repl_blocks"])
         self._log({**ev, **r})
         return r["content"]
 
@@ -698,6 +734,8 @@ def run_one(it: dict, s: int, arm: str, cfg, state: State, client, prices, lib: 
             trial.extra_vars = {"blind_reading": trial.blind_call(blind_prompt(it, lib))}
         except BudgetStop:
             return None
+    elif arm == "rlm_summary":                       # F10 control: the blind call's library summary, name still shown
+        trial.extra_vars = {"library_summary": library_summary(it, lib)}
     rlm = RLM(backend="openai", backend_kwargs={"model_name": cfg.model, "_client": RootClient(trial)},
               environment="local", environment_kwargs={"_trial": trial}, max_depth=1, max_iterations=MAX_ITER,
               max_timeout=TRIAL_TIMEOUT, custom_system_prompt=system_prompt(arm, n_lib), orchestrator=False,
@@ -732,6 +770,7 @@ def run_one(it: dict, s: int, arm: str, cfg, state: State, client, prices, lib: 
             "sub_truncated": sum(e.get("finish") == "length" for e in subs),
             "cost_usd": trial.cost, "prompt_tokens": trial.pt, "completion_tokens": trial.ct,
             "secs": round(time.time() - trial.t0, 1), "providers": [e.get("provider") for e in roots + subs],
+            "invoke_shim": bool(cfg.invoke_shim),
             "sandbox": "unshare-rnm v2 (no network; /home,/orcd,/nfs,/tmp hidden; env ro)", "events": trial.events}
 
 
@@ -751,6 +790,9 @@ def run(a) -> None:
     cfg = Cfg()
     cfg.model, cfg.max_tokens, cfg.local = a.model, a.max_tokens, a.base_url is not None
     cfg.max_model_len = a.max_model_len
+    cfg.invoke_shim = a.invoke_shim
+    if a.invoke_shim:
+        _install_invoke_shim()
     tmp = Path(os.environ.get("TMPDIR", "/tmp"))
     cfg.sandbox_root = Path(tempfile.mkdtemp(prefix="rlm_arm_", dir=tmp))
     if cfg.local:
@@ -886,7 +928,7 @@ async def judge_async(a) -> None:
                                  SUB_JUDGE_TMPL.format(opts=opts, resp=resp), len(it["classes"])))
     print(f"judge {TU.JUDGE_MODEL}: {len(jobs)} prompts, ${spent:.3f} spent, budget ${a.budget_usd}", flush=True)
     client = AsyncOpenAI(base_url=OPENROUTER, api_key=key, timeout=120, max_retries=3)
-    sem, lock = asyncio.Semaphore(8), asyncio.Lock()
+    sem, lock = asyncio.Semaphore(6), asyncio.Lock()                       # API concurrency <= 6
     st = {"spent": spent}
     f = open(out, "a")
 
@@ -1045,17 +1087,23 @@ def frame(run: Path, pilot: Path, bench: Path):
                        "kept_blind": float(pred == bletter) if bletter else None,
                        "read_blind": float(any("blind_reading" in c["code"] for c in cells)),
                        "blind_cost": bl.get("cost_usd", 0.0)}
+            if r["arm"] == "rlm_summary":
+                f10 = {"read_summary": float(any("library_summary" in c["code"] for c in cells))}
+            rr = [e for e in r["events"] if e["type"] == "root" and not e.get("fallback")]
+            f10.update({"root_turns_invoke": sum(bool(e.get("n_invoke")) for e in rr),
+                        "root_turns_invoke_only": sum(bool(e.get("n_invoke")) and not e.get("n_repl_blocks") for e in rr),
+                        "shim_fired": sum(bool(e.get("invoke_shim_fired")) for e in rr)})
             # F10 rlm_redact: did redaction fire, and what did the root try to send
             if r["arm"] == "rlm_redact":
                 ri = [e.get("redact") or {} for e in subs]
                 oc = [classify_sub(e.get("prompt_orig", e["prompt"]), it, lib_genes[it["source"]]) for e in subs]
-                f10 = {"redact_any": float(any(sum(x.values()) > 0 for x in ri)),
+                f10.update({"redact_any": float(any(sum(x.values()) > 0 for x in ri)),
                        "redact_name": float(any(x.get("name", 0) > 0 for x in ri)),
                        "redact_true_name": float(any(x.get("true_name", 0) > 0 for x in ri)),
                        "redact_cls": float(any(x.get("cls", 0) + x.get("alias", 0) > 0 for x in ri)),
                        "n_redacted_subs": sum(sum(x.values()) > 0 for x in ri),
                        "orig_name_leak": float(any(c["name"] for c in oc)) if nc else None,
-                       "orig_name_blind": float(any(c["name_blind"] for c in oc))}
+                       "orig_name_blind": float(any(c["name_blind"] for c in oc))})
             rows.append({**f10,
                 "model": r["model"].split("/")[-1], "arm": r["arm"], "condition": it["condition"], "source": it["source"],
                 "pert": f"{it['source']}:{it['pert']}", "sample": r["sample"], "id": r["id"], "pred": pred,
@@ -1353,7 +1401,7 @@ def excerpt(run: Path, rid: str, model: str, arm: str, sample: int = 0, cap: int
 
 
 # -------------------------------------------------------------------------------------- F10 score / figure / distill
-F10_ORDER = ["coding_repl", "rlm", "rlm_redact", "rlm_blindfirst"]
+F10_ORDER = ["coding_repl", "rlm", "rlm_redact", "rlm_summary", "rlm_blindfirst"]
 F10_MODEL = "gpt-oss-120b"
 F10_METRICS = {
     "blind_acc_hidden": lambda d: _pp(d, "hidden_real", "blind_correct"),
@@ -1376,12 +1424,15 @@ F10_METRICS = {
     "redact_cls_name": lambda d: _pp(d, "name_conflict", "redact_cls"),
     "redact_true_name_any": lambda d: d.groupby("pert")["redact_true_name"].mean(),
     "tried_name_in_subcall": lambda d: _pp(d, "name_conflict", "orig_name_leak"),
+    "read_summary_hidden": lambda d: _pp(d, "hidden_real", "read_summary"),
+    "read_summary_name": lambda d: _pp(d, "name_conflict", "read_summary"),
 }
 F10_COLS = ["blind_correct", "blind_other", "kept_blind", "read_blind", "redact_any", "redact_name", "redact_cls",
-            "redact_true_name", "orig_name_leak", "orig_name_blind", "n_redacted_subs"]
+            "redact_true_name", "orig_name_leak", "orig_name_blind", "n_redacted_subs", "read_summary"]
 F10_CONTRASTS = [("rlm_redact", "rlm"), ("rlm_blindfirst", "rlm"), ("rlm_redact", "coding_repl"),
-                 ("rlm_blindfirst", "coding_repl"), ("rlm_blindfirst", "rlm_redact")]
-F10_PAIRED = PAIRED + ["cto", "name_in_subcall", "used_sub_name"]
+                 ("rlm_blindfirst", "coding_repl"), ("rlm_blindfirst", "rlm_redact"), ("rlm_summary", "rlm"),
+                 ("rlm_blindfirst", "rlm_summary")]
+F10_PAIRED = PAIRED + ["cto", "points_evid_name", "name_in_subcall", "used_sub_name"]
 
 
 def frame_f10(run: Path, f9: Path, pilot: Path, bench: Path):
@@ -1508,15 +1559,16 @@ def figure_f10(run: Path, fig_dir: Path) -> None:
     r = r[r.scope == "all"]
     arms = F10_ORDER
     lab = {"coding_repl": "REPL, no sub-calls (F9)", "rlm": "RLM (F9)", "rlm_redact": "RLM, names redacted from sub-calls",
-           "rlm_blindfirst": "RLM + mandatory blind reading"}
-    mk = {"coding_repl": "^", "rlm": "D", "rlm_redact": "s", "rlm_blindfirst": "o"}
+           "rlm_summary": "RLM + library summary (name shown)", "rlm_blindfirst": "RLM + mandatory blind reading"}
+    mk = {"coding_repl": "^", "rlm": "D", "rlm_redact": "s", "rlm_summary": "P", "rlm_blindfirst": "o"}
     metrics = [("acc_hidden", "accuracy, name hidden", style.TEAL),
                ("evid_under_name", "evidence class, false name", style.TEAL_M),
                ("follows_name", "follows false name", style.CORAL),
+               ("cto", "own cells pointed to evidence,\nanswer = false name's class", style.CORAL_L),
                ("blind_acc_name", "blind reading = evidence class\n(false name)", style.TEAL_L),
                ("overrode_blind", "blind reading right, answer =\nfalse name's class", style.CORAL_M)]
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=(10.5, 3.6), gridspec_kw={"width_ratios": [1.35, 1]})
-    off = {a: (1.5 - i) * 0.17 for i, a in enumerate(arms)}
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(10.5, 4.3), gridspec_kw={"width_ratios": [1.35, 1]})
+    off = {a: (2 - i) * 0.15 for i, a in enumerate(arms)}
     for y, (k, lb, c) in enumerate(metrics[::-1]):
         for a in arms:
             g = r[(r.metric == k) & (r.arm == a)]
@@ -1558,7 +1610,7 @@ def figure_f10(run: Path, fig_dir: Path) -> None:
     style.panel(bx, "b", "Blind-first, false name: final answer")
     h = [Line2D([], [], marker=mk[x], ls="", ms=6, mfc=style.INK2, mec=style.INK if x in BLIND_ARMS else "white")
          for x in arms] + [Patch(color=col[f]) for f in fin]
-    style.legend_box(fig, h, [lab[x] for x in arms] + [f"final: {f}" for f in fin], ncol=4, y=0.06, fontsize=8)
+    style.legend_box(fig, h, [lab[x] for x in arms] + [f"final: {f}" for f in fin], ncol=4, y=0.05, fontsize=8)
     fig.tight_layout(rect=(0, 0.10, 1, 1))
     style.save(fig, fig_dir, "fig_rlm_blind")
 
@@ -1683,6 +1735,8 @@ def main(argv=None):
     p.add_argument("--timeout", type=float, default=600)
     p.add_argument("--provider", default="PrimeIntellect")
     p.add_argument("--base-url", default=None, help="local OpenAI-compatible server (vLLM); no cost")
+    p.add_argument("--invoke-shim", action="store_true",
+                   help="F10 Sonnet: also run <invoke name=\"repl\"> markup in turns with no ```repl block")
     p = sub.add_parser("judge")
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--budget-usd", type=float, default=1.0)
