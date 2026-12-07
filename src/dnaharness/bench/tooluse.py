@@ -78,7 +78,8 @@ TIMEOUT_S = 20
 OUT_CAP = 4000
 PY = "/orcd/pool/005/hmor/6S978/envs/main/bin/python"
 OPENROUTER = "https://openrouter.ai/api/v1"
-KEY_FILE = Path.home() / ".config" / "openrouter" / "api_key"
+# OPENROUTER_KEY_FILE overrides the default key path (runs from 2026-12-07 evening use ~/.openrouter_key).
+KEY_FILE = Path(os.environ.get("OPENROUTER_KEY_FILE", Path.home() / ".config" / "openrouter" / "api_key")).expanduser()
 JUDGE_MODEL = "qwen/qwen3-32b"
 BASE_FILES = {"gpt-oss-120b": "gpt-oss-120b.jsonl", "Qwen3-8B": "Qwen3-8B.jsonl"}
 
