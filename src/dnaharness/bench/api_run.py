@@ -32,6 +32,8 @@ def prices(client_sync, model: str) -> tuple[float, float]:
     for m in client_sync.models.list().data:
         if m.id == model:
             p = getattr(m, "pricing", None) or (m.model_extra or {}).get("pricing") or {}
+            if p.get("input_usd_per_mtok") is None and p.get("prompt") is not None:   # OpenRouter: USD per token
+                return float(p["prompt"]) * 1e6, float(p.get("completion") or 0) * 1e6
             return float(p.get("input_usd_per_mtok") or 0), float(p.get("output_usd_per_mtok") or 0)
     raise SystemExit(f"model {model} not in the catalog")
 
