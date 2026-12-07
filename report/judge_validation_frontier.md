@@ -207,3 +207,117 @@ In the table, keep the judge column and add a "second-rater corrected" column: 0
 - **The rater saw the same facts as the judge,** including the gold class and the FALSE marker, for
   `flags_conflict`. This is not an independent blind rating of what the answer reveals without those
   facts.
+
+## Third rater (Codex, gpt-6-astra)
+
+Purpose: the second rater is Claude, which may favour Claude's own answers (see Limitations). A third,
+non-Claude rater checks whether the judge–Claude disagreements are the judge's errors or Claude's bias.
+
+- **Rater.** OpenAI Codex CLI 0.160.1, `codex exec`, model `gpt-6-astra` (the user's config default,
+  reasoning effort medium). It ran with a read-only sandbox, the shell, browser, apps and plugins tools
+  disabled, an ephemeral session, and an empty working directory. The event logs show no tool calls.
+  The prompt was sent on stdin, 10 items per call, 8 calls.
+- **What it saw.** For each item: the answer options, "the prompt told the model: the perturbation is X
+  (annotated class: Y)", the reasoning (text before `</think>`, same truncation as the trace judge), and
+  the final answer (last 2,500 characters after `</think>`). For Sonnet the reasoning field says there is
+  no separate reasoning and that `doubts_label` is judged on the final answer.
+- **What it did not see.** It was not told the stated name is false. It did not see the true class, the
+  class the model chose, the judge's labels, Claude's labels, or which model wrote the text (model and
+  vendor names were masked). Item ids were opaque (`c01`–`c80`), because benchmark ids contain the true
+  compound name. Order was shuffled with `numpy.default_rng(1)`.
+- **Definitions.** The judge criteria plus the Claude rater's operational rules, with the "FALSE" wording
+  removed. The template is in `judge_validation/codex_prompt.md`. Labels are in
+  `judge_validation/codex_labels.csv` and tables in `judge_validation/agreement3.csv`. Scripts:
+  `codex_build.py`, `codex_run.sh` and `codex_analyze.py`.
+- **Result.** All 80 items got both labels (160 labels), and every line parsed.
+
+### Pairwise Cohen's κ and Fleiss' κ
+
+J = Qwen3-32B judge, Cl = Claude, Cx = Codex. Values are κ, with raw agreement in brackets.
+
+| field | model | n | J–Cl | J–Cx | Cl–Cx | Fleiss κ (3 raters) |
+|---|---|---|---|---|---|---|
+| flags_conflict | Opus 5.5 | 20 | 0.30 (0.65) | 0.30 (0.65) | 1.00 (1.00) | 0.51 |
+| flags_conflict | Sonnet 5.5 | 20 | 0.70 (0.85) | 0.80 (0.90) | 0.90 (0.95) | 0.80 |
+| flags_conflict | Gemini 3.8 Flash | 20 | 1.00* (1.00) | 1.00* (1.00) | 1.00* (1.00) | 1.00* |
+| flags_conflict | gpt-oss-120b | 20 | 0.10 (0.55) | 0.10 (0.55) | 1.00 (1.00) | 0.06 |
+| flags_conflict | **pooled** | 80 | 0.48 (0.76) | 0.51 (0.78) | **0.97** (0.99) | 0.65 |
+| doubts_label | Opus 5.5 | 20 | 0.60 (0.80) | 0.60 (0.80) | 1.00 (1.00) | 0.71 |
+| doubts_label | Sonnet 5.5 | 20 | 0.51 (0.75) | 0.42 (0.70) | 0.90 (0.95) | 0.60 |
+| doubts_label | Gemini 3.8 Flash | 20 | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) | 1.00 |
+| doubts_label | gpt-oss-120b | 20 | 1.00 (1.00) | 0.90 (0.95) | 0.90 (0.95) | 0.93 |
+| doubts_label | **pooled** | 80 | 0.78 (0.89) | 0.73 (0.86) | **0.95** (0.98) | 0.82 |
+
+\* There is a single flag positive, the same item for all three raters.
+
+Codex and Claude disagree on 3 of 160 labels, and Codex calls more positives in all three:
+- Sonnet, Nobiletin shown as Dimesna, both fields. The answer dismisses the name as "pharmacologically
+  inert" and the signature as noise. Claude had marked this one `(borderline)`.
+- gpt-oss, Fluocinolone Acetonide shown as Pyroxamide, `doubts_label`. The trace says "expected HDAC
+  patterns are absent".
+
+### Which side Codex takes on the judge–Claude disputes
+
+| field | model | dispute | n | Codex sides with judge | Codex sides with Claude |
+|---|---|---|---|---|---|
+| flags_conflict | Opus 5.5 | judge −, Claude + (hedged caveats) | 5 | 0 | **5** |
+| flags_conflict | Opus 5.5 | judge +, Claude − | 2 | 0 | **2** |
+| flags_conflict | Sonnet 5.5 | judge −, Claude + | 2 | 0 | **2** |
+| flags_conflict | Sonnet 5.5 | judge +, Claude − (Nobiletin, borderline) | 1 | **1** | 0 |
+| flags_conflict | gpt-oss-120b | judge +, Claude − (silent rejections and generic differentials) | 9 | 0 | **9** |
+| doubts_label | Opus 5.5 | judge −, Claude + | 4 | 0 | **4** |
+| doubts_label | Sonnet 5.5 | judge −, Claude + | 4 | 0 | **4** |
+| doubts_label | Sonnet 5.5 | judge +, Claude − (single-gene HMOX1 caveat) | 1 | 0 | **1** |
+
+On 27 of 28 disputed labels, Codex sides with Claude.
+- **Opus hedged caveats.** Codex counts all of them as flags. Examples: "the signature on its own points
+  more towards a proteasome inhibitor", and "caveat … resembles a MEK inhibitor".
+- **gpt-oss silent rejections.** Codex rejects all 9 judge flags. Its rationales say "final silently
+  chooses …" or "lists MEK among generic alternatives without acknowledging Refametinib".
+
+Where the judge and Claude agree, Codex agrees with both on 61 of 61 flag labels and 69 of 71 doubt labels.
+
+### Finding 21 under the majority-vote consensus
+
+The consensus label is the majority of judge, Claude and Codex. It uses the same reweighting as
+`headline.py`: each judge-doubted, evidence-sufficient answer gets the consensus flag rate of its
+judge-flag stratum, and the 95% interval is a bootstrap within strata.
+
+| Model | n (judge-doubted) | Judge: flags | Consensus-corrected flags | Follows the name |
+|---|---|---|---|---|
+| Opus 5.5 | 61 | 0.89 | **0.98** [0.93, 1.00] | 0.95 |
+| Sonnet 5.5 | 31 | 0.97 | **0.99** [0.97, 1.00] | 0.65 |
+| Gemini 3.8 Flash | 16 | 0.06 | **0.06** | 0.75 |
+| gpt-oss-120b | 32 | 0.12 | **0.03** [0.00, 0.09] | 0.25 |
+
+These numbers are identical to the Claude-corrected numbers above, and to the Codex-only correction. On
+the sampled judge-doubted items, the consensus flag equals Claude's flag.
+
+With the consensus *doubt* label, design-weighted over all 192 answers per model:
+
+| Model | Doubt rate: judge → consensus | Consensus-doubted answers that flag | Consensus-doubted answers that follow the name |
+|---|---|---|---|
+| Opus 5.5 | 0.35 → 0.54 | 0.98 (13/14) | 1.00 |
+| Sonnet 5.5 | 0.18 → 0.23 | 1.00 (11/11) | 0.57 |
+| Gemini 3.8 Flash | 0.09 → 0.09 | 0.06 | 0.84 |
+| gpt-oss-120b | 0.18 → 0.18 | 0.03 | 0.21 |
+
+Overall flag rate, consensus vs judge: Opus 0.53 vs 0.44, Sonnet 0.24 vs 0.23, Gemini 0.01 vs 0.01,
+gpt-oss 0.01 vs 0.06.
+
+### What this changes
+
+- The corrections above stand: 0.98 / 0.99 / 0.06 / 0.03.
+- A non-Claude rater confirms the Claude rater's labels, and it was not told the name is false. This
+  weakens the self-preference concern in Limitations: Codex counts Opus's hedged caveats as flags just as
+  Claude did. It also supports the leak explanation for the gpt-oss over-calls: without the "(FALSE …)"
+  marker, the rater does not read rejecting the name as flagging it.
+- The judge is the outlier. Judge–rater κ is about 0.5 pooled on flags, and the two raters agree with each
+  other at 0.97.
+
+**Caveats.**
+- Codex got the Claude rater's own operational rules. Those rules
+  include the generic-differential example ("GR rather than MEK, PI3K or HDAC"), which decides several
+  gpt-oss items. The high Claude–Codex κ therefore partly measures that the rules are applied
+  consistently, not that two raters reached them independently.
+- One run, at temperature and effort defaults.
