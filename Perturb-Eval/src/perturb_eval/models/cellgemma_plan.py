@@ -24,6 +24,7 @@ from typing import Any, Iterable
 
 import yaml
 
+from ..data.interventions import is_combination
 from ..paths import CONFIG_DIR
 
 
@@ -76,7 +77,7 @@ def measured_conditions(root: Path, only: Iterable[str] | None = None) -> list[d
             continue
         cons = pd.read_parquet(root / "canonical" / sid / "_tables" / f"{stem}.constructs.parquet")
         for r in parents_of(cons, sid, stem).itertuples(index=False):
-            if "+" in str(r.intervention_key):
+            if is_combination(r.intervention_key):
                 continue  # combinations: P07/P08 composition profiles, planned separately
             asset = by_ctx.get((sid, stem, r.context_key, r.control_group if isinstance(r.control_group, str) else ""))
             if asset is None:

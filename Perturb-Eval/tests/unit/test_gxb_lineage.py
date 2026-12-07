@@ -148,3 +148,16 @@ def test_pubchem_queries_and_identity(tmp_path):
         raise AssertionError("tampered registry accepted")
     except RuntimeError:
         pass
+
+
+def test_gx_key_shapes_under_dr038_helpers():
+    """GX keys classify through the DR-038 helpers: D09 strength keys and D11 dose keys are single interventions,
+    D08 exp6 gene pairs are combinations, and a '+' inside a compound name never makes a combination."""
+    from perturb_eval.data.interventions import is_combination, key_modality
+
+    assert key_modality("crispri:HGNC:2#B_p_300.23-P1_00") == "crispri"
+    assert not is_combination("crispri:HGNC:2#B_p_300.23-P1_00")
+    assert is_combination("crispri:HGNC:1+crispri:HGNC:2") and key_modality("crispri:HGNC:1+crispri:HGNC:2") == "crispri"
+    assert key_modality("crispra:HGNC:2") == "crispra"
+    for k in ("chemical:compound:(+)-JQ1@50nM", "chemical:compound:Trametinib (DMSO_TF solvate)@500nM"):
+        assert key_modality(k) == "chemical" and not is_combination(k)

@@ -58,6 +58,20 @@ def _deterministic_numerics(ctx: typer.Context) -> None:
 from .gx_cli import gx_app  # noqa: E402  (GX-b extended sources; DR-031)
 
 app.add_typer(gx_app, name="gx")
+report_app = typer.Typer(no_args_is_help=True, help="Results-package tables (spec §23)")
+app.add_typer(report_app, name="report")
+
+
+@report_app.command("exposure-matrix")
+def report_exposure_matrix(out: str = typer.Option(..., "--out", help="path of exposure_matrix.csv")) -> None:
+    """System component x source exposure, status, evidence and unresolved questions (configs/exposure; T-L09)."""
+    from .analysis.exposure import Exposure
+
+    ex = Exposure()
+    p = Path(out)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(ex.matrix_csv())
+    _receipt({"exposure_matrix": str(p), "rows": len(ex.matrix_rows()), "config_sha256": ex.sha256})
 
 for _grp in (data_app, splits_app, labels_app, tasks_app, baselines_app, gx_app):
     _grp.callback()(_deterministic_numerics)
@@ -859,6 +873,9 @@ def baselines_episodes(family: list[str] = typer.Option(["P03", "P04", "P07"], "
                                                                  "split version), a release name, or a directory"),
                        max_parents: Optional[int] = typer.Option(None, "--max-parents",
                                                                  help="outcome-blind salted sample per profile"),
+                       episode_ids: Optional[str] = typer.Option(None, "--episode-ids",
+                                                                 help="file of episode ids (one per line or a JSON "
+                                                                      "list): restrict to a frozen cohort"),
                        out: Optional[str] = typer.Option(None, "--out"),
                        write_profiles: bool = typer.Option(False, "--write-profiles",
                                                           help="also write every P04 profile .npz"),
@@ -875,6 +892,10 @@ def baselines_episodes(family: list[str] = typer.Option(["P03", "P04", "P07"], "
     if partition == "test" and not allow_test:
         raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
     r = resolve_root(root)
+    ids = None
+    if episode_ids:
+        txt = Path(episode_ids).read_text().strip()
+        ids = json.loads(txt) if txt.startswith("[") else [x.strip() for x in txt.splitlines() if x.strip()]
     ctxs, splits, kn, v = load_inputs(r, only)
     src = source or v
     tag = "+".join(sorted(profile)) if profile else "all"
@@ -882,7 +903,7 @@ def baselines_episodes(family: list[str] = typer.Option(["P03", "P04", "P07"], "
         tag += f"_sample{max_parents}"
     dest = Path(out) if out else r / "derived" / "baselines" / v / "episodes" / Path(src).name / partition / tag
     run = run_episodes(r, src, family, partition, baseline or BASELINES, profile, dest, allow_test, contexts=ctxs,
-                       splits=splits, knowledge=kn, variants=variant, max_parents=max_parents,
+                       splits=splits, knowledge=kn, variants=variant, max_parents=max_parents, episode_ids=ids,
                        write_profiles=write_profiles, with_cells=not no_cells)
     rep = run.report
 
@@ -1133,7 +1154,8 @@ def run_predict(system: str = typer.Option(..., "--system"), run_id: str = typer
                 concurrency: int = typer.Option(32, "--concurrency"),
                 audit_fraction: float = typer.Option(0.02, "--audit-fraction"),
                 task_set: str = typer.Option("v0.1.0", "--task-set", help="task store under derived/tasks/: v0.1.0 "
-                                             "(released families) or v0.1.0-calib (train-only calibration set)"),
+                                             "(released families), v0.1.0-calib (train-only calibration set) or "
+                                             "v0.1.0-view-<view> (paired DGN view)"),
                 writer: str = typer.Option("local", "--writer"), hardware: Optional[str] = typer.Option(None, "--hardware"),
                 tool_run_id: Optional[str] = typer.Option(
                     None, "--tool-run-id", help="composite systems: the finished cellgemma_e4b run whose profile "
@@ -1234,8 +1256,11 @@ def run_predict(system: str = typer.Option(..., "--system"), run_id: str = typer
         lockp.parent.mkdir(parents=True, exist_ok=True)
         if not lockp.exists():
             lockp.write_text(json.dumps(tsrc, sort_keys=True) + "\n")
+    from .registry import load_systems as _ls
+
+    own_profile = (_ls()["systems"].get(system) or {}).get("split_profile")  # DR-024: adapted systems
     items, extra_ids = _predict_items(r, family, partition, view_filter, limit, sample_seed, episode_ids_file, draws,
-                                      extra_draw_ids, extra_draws, task_set)
+                                      extra_draw_ids, extra_draws, task_set, split_profile=own_profile)
     run_dir = r / "runs" / run_id
     hg = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
 
@@ -1306,6 +1331,11 @@ def run_predict(system: str = typer.Option(..., "--system"), run_id: str = typer
                 writer=writer)
     if is_comp:
         summ.update(tool_source=tsrc, composite=comp)
+    if not is_cw:  # every system's summary carries its declared parity outcome (DR-023; CW sets its own below)
+        from .models.parity_status import parity_outcome as _po
+
+        _par = _po(system)
+        summ.update(parity_status=_par["parity_status"], parity=_par)
     if is_cg:  # DR-004: the engine that generated every profile, and the vLLM parity outcome that chose it
         from .models.cellgemma_plan import generation_engine as _cg_gen
         from .models.parity_status import parity_outcome
@@ -1342,20 +1372,30 @@ def _cellgemma_runtime(r: Path, run_id: str, base_url: Optional[str], key: Optio
 def _predict_items(r: Path, family: list[str], partition: list[str], view_filter: list[str], limit: Optional[int],
                    sample_seed: int, episode_ids_file: Optional[str], draws: list[int],
                    extra_draw_ids: Optional[str], extra_draws: list[int],
-                   task_set: str = "v0.1.0") -> tuple[list, set[str]]:
-    """The (episode, draw) plan of a predict run; shared by `run predict` and `run cellgemma-hf-plan`."""
+                   task_set: str = "v0.1.0", split_profile: Optional[str] = None) -> tuple[list, set[str]]:
+    """The (episode, draw) plan of a predict run; shared by `run predict` and `run cellgemma-hf-plan`.
+
+    ``split_profile`` (a system registered with one, DR-024): every selected episode must belong to that profile and,
+    when partitions are given, sit in one of them *under that profile*. Anything else refuses the whole plan."""
     from .hashing import sha256_obj
-    from .runs.predict import PlanItem, select_episodes
+    from .runs.predict import PlanItem, profile_scope_violations, select_episodes
     from .schemas.episode import Episode
 
-    if task_set not in ("v0.1.0", "v0.1.0-calib"):
+    if task_set not in ("v0.1.0", "v0.1.0-calib") and not task_set.startswith("v0.1.0-view-"):
         raise SystemExit(f"unknown task set {task_set}")
     task_root = r / "derived" / "tasks" / task_set
     ids = set(Path(episode_ids_file).read_text().split()) if episode_ids_file else None
     extra_ids = set(Path(extra_draw_ids).read_text().split()) if extra_draw_ids else set()
     items = []
     for fam in family:
-        for ep, m in select_episodes(task_root, fam, partition or None, view_filter or None, limit, sample_seed, ids):
+        sel = select_episodes(task_root, fam, partition or None, view_filter or None, limit, sample_seed, ids)
+        if split_profile:
+            bad = profile_scope_violations([m for _, m in sel], split_profile, partition or None)
+            if bad:
+                raise SystemExit(f"{fam}: {len(bad)} selected episode(s) lie outside split profile {split_profile}"
+                                 f"{' partitions ' + ','.join(partition) if partition else ''} (DR-024), e.g. "
+                                 f"{bad[:3]}")
+        for ep, m in sel:
             e = Episode.model_validate(ep)
             ds = list(draws) + ([d for d in extra_draws if d not in draws] if e.episode_id in extra_ids else [])
             for d in ds:
@@ -1502,7 +1542,7 @@ def models_calibrate(system: str = typer.Option(..., "--system"), run_id: str = 
 
     from .access import assert_train_only, check_path
     from .models import calibrate as C
-    from .models.manifest import LOCK_DIR, model_manifest_sha256, system_class, system_config_sha256
+    from .models.manifest import LOCK_DIR, model_manifest_sha256, serving, system_class, system_config_sha256
     from .runs.predict import build_request
     from .services.engine import EngineUnavailable
 
@@ -1515,7 +1555,7 @@ def models_calibrate(system: str = typer.Option(..., "--system"), run_id: str = 
         from .services.cellgemma_engine import CellGemmaEngine as Eng
 
         eng_name = engine_name()
-    elif cls == "c2s":
+    elif system in (serving().get("profile_systems") or {}):  # the same test `run predict` uses (classes c2s_*)
         from .services.c2s_engine import C2SEngine as Eng
 
         eng_name = "vllm-c2s"
@@ -1597,6 +1637,19 @@ def run_pilot_plan(name: str = typer.Option("pilot_g6", "--name"), root: Optiona
     except PlanChanged as e:
         print(f"[pilot-plan] HARD STOP: {e}", file=sys.stderr)
         raise SystemExit(3)
+
+
+@run_app.command("pilot-exposure")
+def run_pilot_exposure(name: str = typer.Option("pilot_g6", "--name"), root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Freeze the lineage components the pilot showed to models (T-L10; excluded from every G9 test cohort) to
+    derived/exposure/<name>.lineage.json."""
+    from .runs.pilot import exposed_lineage
+
+    r = resolve_root(root)
+    res = exposed_lineage(r, name)
+    out = r / "derived" / "exposure" / f"{name}.lineage.json"
+    out.write_text(json.dumps(res, indent=1, sort_keys=True))
+    _receipt({k: res[k] for k in ("plan", "n_components", "by_family", "components_sha256")} | {"out": str(out)})
 
 
 @run_app.command("profile-generate")

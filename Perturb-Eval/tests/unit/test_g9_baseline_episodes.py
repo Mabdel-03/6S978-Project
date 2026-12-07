@@ -35,8 +35,13 @@ TGT_A = [f"HGNC:{i}" for i in range(101, 109)]
 TGT_B = [f"HGNC:{i}" for i in range(201, 207)]
 CTX_A = "cell_line=K562|day=6|screen=essential|species=human"
 CTX_B = "cell_line=K562|screen=norman2019_crispra|species=human"
+CTX_C = "cell_line=A549|screen=sciplex3|species=human|time=24.0"
+# real sci-Plex3 names containing "+": one compound each, never a combination (DR-038)
+COMPOUNDS = ["(+)-JQ1", "ENMD-2076 L-(+)-Tartaric acid"]
+DOSES = [10.0, 100.0, 1000.0, 10000.0]
 ASSET = {"handle": "ctrl-0123456789ab", "gene_universe_sha256": "a" * 64, "sha256": "b" * 64, "n_cells": 900}
-OK_SINGLE = ("no_change", "gene_prior", "mean_shift", "knn", "ridge", "control_expression")
+# ok on every P03 parent of the fixture (ridge is unsupported on chemical parents: test_non_ok_...)
+OK_SINGLE = ("no_change", "gene_prior", "mean_shift", "knn", "control_expression")
 
 
 class _Kn:
@@ -75,7 +80,8 @@ def _label(d):
 
 def _parents(rows, ctx):
     return pd.DataFrame([{"condition_id": c, "node": n, "intervention_key": k, "context_key": ctx, "hgnc_id": h,
-                          "control_group": "", "compound_id": None, "dose_value": None} for c, n, k, h in rows])
+                          "control_group": "", "compound_id": None, "dose_value": None, "dose_unit": None}
+                         for c, n, k, h in rows])
 
 
 def _write(d, family, recs, golds):
@@ -109,6 +115,21 @@ def fx(tmp_path_factory):
     pb = _parents([(f"sB{t[5:]}", f"nB{t[5:]}", f"crispra:{t}", t) for t in TGT_B]
                   + [(c, f"n{c}", f"crispra:{a}+crispra:{b}", f"{a}+{b}") for c, a, b, _ in combos], CTX_B)
     g06 = {f"nB{t[5:]}": "train" for t in TGT_B} | {f"n{c}": part for c, _, _, part in combos}
+    # ---- context C: sci-Plex-like chemical doses (G02: 10/100 nM train, 1000 nM dev, 10000 nM test)
+    cc, rows_c, DC = [], [], []
+    for j, cpd in enumerate(COMPOUNDS):
+        eff = _sig(rng)
+        for d in DOSES:
+            cid = f"cC{j}@{int(d)}"
+            cc.append(cid)
+            rows_c.append({"condition_id": cid, "node": f"n{cid}", "intervention_key": f"chemical:compound:{cpd}@{d:g}nM",
+                           "context_key": CTX_C, "hgnc_id": None, "control_group": "",
+                           "compound_id": f"compound:{cpd}", "dose_value": d, "dose_unit": "nM"})
+            DC.append(eff * np.log10(d) / 4 + rng.normal(0, 0.03, U))
+    DC = np.stack(DC)
+    oc = _outcomes(tmp / "sciplex.npz", cc, DC)
+    pc = pd.DataFrame(rows_c)
+    g02 |= {f"n{c}": {10: "train", 100: "train", 1000: "dev", 10000: "test"}[int(c.split("@")[1])] for c in cc}
     splits = {"G01": g01, "G02": g02, "G06": g06}
     tasks = tmp / "derived" / "tasks" / "v0.1.0"
     # ---- P03 (G02 dev/test parents of context A)
@@ -117,6 +138,11 @@ def fx(tmp_path_factory):
                         for i in range(24, 32) for k, g in enumerate(PANEL)])
     recs = public_p03("D02", "kA", pan, pa, lambda c, g: ASSET, sym)
     lab = {("G02", ca[i], g): _label(DA[i, GENES.index(g)]) for i in range(24, 32) for g in PANEL}
+    pan_c = pd.DataFrame([{"profile": "G02", "partition": g02[f"n{c}"], "condition_id": c, "node": f"n{c}", "gene": g,
+                           "pool": "expression_stratified", "rank": k, "shortfall": False}
+                          for c in cc if g02[f"n{c}"] != "train" for k, g in enumerate(PANEL)])
+    recs += public_p03("D06", "sciplex", pan_c, pc, lambda c, g: ASSET, sym)
+    lab |= {("G02", c, g): _label(DC[cc.index(c), GENES.index(g)]) for c in cc for g in PANEL}
     _write(tasks, "P03", recs, [gold_p03(r, lab, pol) for r in recs])
     # ---- P04 (context A under G01+G02; context B combinations under G06)
     prof_dir = tasks / "P04" / "private" / "profiles"
@@ -143,7 +169,8 @@ def fx(tmp_path_factory):
     lab7 = {("G06", c, g): _label(DB[cb.index(c), GENES.index(g)]) for c, _, _, _ in combos for g in PANEL}
     _write(tasks, "P07", r7, [gold_combination(r, lab7, pol, "audited_no_known_overlap", "label_e010") for r in r7])
     contexts = [{"cid": E.context_id("D02", "kA", CTX_A), "outcomes": oa, "context_key": CTX_A, "parents": pa},
-                {"cid": E.context_id("D04", "norman", CTX_B), "outcomes": ob, "context_key": CTX_B, "parents": pb}]
+                {"cid": E.context_id("D04", "norman", CTX_B), "outcomes": ob, "context_key": CTX_B, "parents": pb},
+                {"cid": E.context_id("D06", "sciplex", CTX_C), "outcomes": oc, "context_key": CTX_C, "parents": pc}]
     return {"root": tmp, "src": tasks, "contexts": contexts, "splits": splits, "kn": _Kn()}
 
 
@@ -166,6 +193,14 @@ def test_source_layouts(fx, tmp_path):
     (rel / "public" / "P07" / "episodes.jsonl").write_text("")
     q = E.family_paths(E.resolve_source(tmp_path, "r1"), "P07")
     assert q.gold == rel / "private" / "P07" / "gold.jsonl" and q.meta == rel / "index" / "P07" / "meta.jsonl"
+    # selection: P04 yields one item per (profile, episode) of the partition; a cohort file restricts it
+    p4 = E.family_paths(fx["src"], "P04")
+    its = E.select_items(p4, "dev")
+    assert {(i.profile, i.partition) for i in its} == {("G01", "dev"), ("G02", "dev"), ("G06", "dev")}
+    keep = sorted({i.episode_id for i in its if i.profile == "G02"})[:2]
+    sub = E.select_items(p4, "dev", episode_ids=keep)
+    assert {i.episode_id for i in sub} == set(keep) and {i.profile for i in sub} == {"G01", "G02"}
+    assert len(E.select_items(p4, "dev", ["G01"], max_parents=3)) == 3
 
 
 def test_direction3_probabilities_are_distributions_and_score(fx, dev_run):
@@ -208,7 +243,10 @@ def test_direction3_probabilities_are_distributions_and_score(fx, dev_run):
     assert {r.episode_id for r in ms} < g01  # G02 dev parents are also G01 dev: one row set per profile
     assert s["P04|G02|mean_shift"]["q01"]["skill_mse_vs_mean_shift"] == pytest.approx(0.0)
     assert run.report["dev_best"]["P03|G02"]["best"] in E.COMPARATOR_CANDIDATES
-    assert run.report["fit_manifest_sha256"]["P03|G02|knn"] != run.report["fit_manifest_sha256"]["P03|G02|ridge"]
+    sha = run.report["fit_manifest_sha256"]
+    assert sha["P03|G02|knn"] != sha["P03|G02|ridge"] and sha["P03|G02|knn"] == sha["P04|G02|knn"]
+    test_sha = _run(fx, partition="test", allow_test=True).report["fit_manifest_sha256"]
+    assert test_sha["P03|G02|knn"] == sha["P03|G02|knn"]  # the frozen dev fingerprint is the test fit's
     assert "P03|G02" in run.report["cells"] and "P07|G06|components_hidden" in run.report["cells"]
     back = E.load_rows(dest, "P03", "G02", "knn")
     assert [(r.episode_id, r.query_id, r.label) for r in back] == \
@@ -224,7 +262,18 @@ def test_non_ok_prediction_is_a_counted_failure(fx, dev_run, monkeypatch):
     assert elig and all(r.qstatus == "abstained" and r.correct == 0.0 and r.label is None for r in elig)
     assert s["P03|G02|additive"]["n_failed"] == len(elig)
     assert s["P03|G02|additive"]["n_episodes"] == s["P03|G02|knn"]["n_episodes"]
-    assert run.report["parent_predict_status"]["P03|G02|additive"] == {"not_applicable": 4}
+    assert run.report["parent_predict_status"]["P03|G02|additive"] == {"not_applicable": 6}
+    # a compound whose NAME contains "+" is one chemical intervention (DR-038): ridge has no features for it
+    # (unsupported -> failures), whereas a fake "mixed" parse would have made ridge answer
+    assert run.report["parent_predict_status"]["P03|G02|ridge"] == {"ok": 4, "unsupported": 2}
+    meta = {json.loads(x)["episode_id"]: json.loads(x)
+            for x in (fx["src"] / "P03" / "index" / "meta.jsonl").read_text().splitlines()}
+    chem = {e for e, m in meta.items() if m["modality"] == "chemical" and m["partition"] == "dev"}
+    assert len(chem) == 2 and all(meta[e]["modality"] == "chemical" for e in chem)
+    rid = [r for r in run.comparator_rows("P03", "G02", "ridge") if r.eligible]
+    assert all((r.qstatus == "abstained") == (r.episode_id in chem) for r in rid)
+    assert all(r.qstatus == "scored" for r in run.comparator_rows("P03", "G02", "knn")
+               if r.eligible and r.episode_id in chem)
     # ridge with fewer than 20 same-context TRAIN arms (G01 has 16): unsupported -> failed P04 answers
     assert run.report["parent_predict_status"]["P04|G01|ridge"] == {"unsupported": 8}
     r1 = [r for r in run.comparator_rows("P04", "G01", "ridge") if r.eligible]
@@ -249,7 +298,7 @@ def test_non_ok_prediction_is_a_counted_failure(fx, dev_run, monkeypatch):
     for r in kr:
         if r.eligible:
             assert (r.qstatus == "abstained") == (meta[r.episode_id]["condition_id"] == bad_cond)
-    assert run2.report["parent_predict_status"]["P03|G02|knn"] == {"ok": 3, "unsupported": 1}
+    assert run2.report["parent_predict_status"]["P03|G02|knn"] == {"ok": 5, "unsupported": 1}
     n_bad = sum(r.eligible and meta[r.episode_id]["condition_id"] == bad_cond for r in kr)
     assert run2.report["summary"]["P03|G02|knn"]["n_failed"] == n_bad > 0
 

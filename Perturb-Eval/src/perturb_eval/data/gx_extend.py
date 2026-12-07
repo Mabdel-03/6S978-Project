@@ -24,6 +24,7 @@ from typing import Any, Iterable
 
 from ..splits.assign import (PARTITIONS, SplitResult, Unit, _groups, audit, audit_targets, coverage,
                              partition_for, salted_u)
+from .interventions import key_modality
 from .lineage import LineageGraph
 from .lineage_build import build_material_lineage, cond_node
 
@@ -99,7 +100,7 @@ def extend_material(core: LineageGraph, core_tables: dict[tuple[str, str], Any],
         seen_guides: set[str] = set()
         shared_guides: set[str] = set()
         for r in df[~df.is_control].itertuples(index=False):
-            if str(r.intervention_key).startswith("crispra"):
+            if isinstance(r.intervention_key, str) and key_modality(r.intervention_key) == "crispra":
                 continue  # CRISPRa guides are a different library: never the same reagent as a D02 CRISPRi guide
             if _ctx_field(r.context_key, "cell_line") != "K562":
                 continue
@@ -126,7 +127,7 @@ def extend_material(core: LineageGraph, core_tables: dict[tuple[str, str], Any],
         if sid != "D08":
             continue
         for r in df[~df.is_control & df.intervention_key.notna()].itertuples(index=False):
-            if not str(r.intervention_key).startswith("crispra"):
+            if key_modality(r.intervention_key) != "crispra":  # DR-038 key helpers (never a bare "+" split)
                 continue
             cn = cond_node(sid, stem, r.intervention_key, r.context_key)
             for other in d04_by_key.get(r.intervention_key, []):

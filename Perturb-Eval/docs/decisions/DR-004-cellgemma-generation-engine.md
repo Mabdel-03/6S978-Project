@@ -85,6 +85,9 @@ Descriptive context, reported but not used to decide:
    audit regenerates 2% of requests into `audit/` with their own batch seeds, through the same generator.
 5. **Gemma-4-E4B-it parent (DR-027).** When the exact parent runs CellGemma's profile protocol, it uses the same HF
    generator, so that parent and child differ only in weights. Its chat QA stays on vLLM like every other chat system.
+   *Status (2026-12-07):* that protocol is not implemented for the parent. The profile runtime is keyed to
+   CellGemma's manifest and decoders, so DR-027 records it as `not_implemented`. This item applies only if the
+   protocol is implemented later.
 
 ## Consequences
 - **Every generation planned before this decision is void for scoring.** No production or pilot CellGemma generation

@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterable
 
 from ..data.effects import LabelPolicy
+from ..data.interventions import is_combination, key_modality
 from ..data.lineage_build import cond_node
 from ..schemas.base import SCHEMA_VERSION
 from .common import (PROMPT_VERSION, TaskRecord, balanced_shards, gene_annotation_evidence, opaque, output_contract,
@@ -61,8 +62,7 @@ def intervention_of(row, modality: str) -> dict[str, Any]:
 
 
 def modality_of(intervention_key: str) -> str:
-    kinds = sorted({c.split(":", 1)[0] for c in str(intervention_key).split("+")})
-    return kinds[0] if len(kinds) == 1 else "mixed"
+    return key_modality(intervention_key)  # prefix-aware: "+" inside a compound name is not a combination (DR-038)
 
 
 def public_p03(sid: str, stem: str, panels, constructs, asset_of: Callable[[str, str], dict[str, Any]],
@@ -84,7 +84,7 @@ def public_p03(sid: str, stem: str, panels, constructs, asset_of: Callable[[str,
     pan = pan[~pan.profile.isin(set(exclude_profiles))]
     for (prof, cid), g in pan.groupby(["profile", "condition_id"], sort=True):
         r = rows.loc[cid]
-        if exclude_combinations and "+" in str(r.intervention_key):
+        if exclude_combinations and is_combination(r.intervention_key):
             continue
         mod = modality_of(r.intervention_key)
         ctx_key = r.context_key
@@ -200,7 +200,7 @@ def public_p04(sid: str, stem: str, parents, constructs, assignments: dict[str, 
         meta = {"family": "P04", "membership": member, "source_id": sid, "store": stem, "context_key": r.context_key,
                 "condition_id": r.condition_id, "node": r.node, "view": view, "modality": mod,
                 "cluster_id": "+".join(inter["targets"]), "asset": asset["handle"],
-                "arm_kind": "combination" if "+" in str(r.intervention_key) else "single",
+                "arm_kind": "combination" if is_combination(r.intervention_key) else "single",
                 "target_ids": [] if mod == "chemical" else list(inter["targets"]),
                 "readthrough_ids": sorted({c for c in str(getattr(r, "readthrough_constituents", "") or "").split("|")
                                            if c})}
@@ -337,7 +337,7 @@ def public_p05(sid: str, stem: str, parents, assignments: dict[str, dict[str, st
                   "queries": queries, "output_contract": output_contract(), "prompt_version": PROMPT_VERSION,
                   "question": P05_QUESTION}
             meta = {"family": "P05", "membership": member, "source_id": sid, "store": stem,
-                    "arm_kind": "combination" if "+" in str(r.intervention_key) else "single",
+                    "arm_kind": "combination" if is_combination(r.intervention_key) else "single",
                     "context_key": r.context_key, "condition_id": r.condition_id, "node": r.node, "view": view,
                     "shard": si, "n_shards": len(shards), "modality": mod,
                     "query_programs": {q["query_id"]: q["readout"]["id"] for q in queries},

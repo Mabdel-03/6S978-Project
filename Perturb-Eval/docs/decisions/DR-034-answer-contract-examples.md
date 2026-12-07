@@ -1,6 +1,7 @@
 # DR-034 — The answer contract shows an example for every answer key an episode needs
 
-Status: accepted (2026-12-07, at G6, dev data only, before any test-partition prediction) · Spec: §9.5–§9.7
+Status: accepted (2026-12-07, at G6, dev data only, before any test-partition prediction); protocol 2 superseded by
+protocol 3 for set readouts (DR-042), with the answer contract otherwise unchanged · Spec: §9.5–§9.7
 (the output contract must be fully specified in the prompt), §13.6 (a malformed answer is a model failure only when
 the format was stated) · Code: `models/prompting.py` `_format_block`, `answer_key`, `_example` · Test:
 `tests/unit/test_g6_format_block.py` · Evidence: `$PE/runs/pilot-g6-20261207/harbor/_superseded/qwen3_8b_nothink_protocol1/`,
@@ -70,7 +71,11 @@ so the defect would have spread to them.
 - **Superseded pilot outputs.** These are kept unscored as evidence:
   - `qwen3_8b_nothink`: 9 receipts and its report.
   - `qwen3_1p7b_nothink` (job 32020272): ledger only.
-  - `qwen3_8b_think` 16k (job 32032885): its partial ledger. The job was requeued before it finished.
+  - `qwen3_8b_think` 16k (job 32032885): the 85 ledger records written before the job was requeued
+    (created before 07:01:26Z). They carry protocol-1 request IDs, so they are never replayed. The requeued run
+    of the same job completed under protocol 2 (config `2aceec95…`). Its 956 requests are the scored pilot.
+    This was checked on 2026-12-07: every request ID in `qwen3_8b_think.32032885.requests.jsonl` is among the
+    other 956 ledger records.
 
   Every chat, CellWhisperer and composite pilot runs, or is re-run, under protocol 2 with the same episodes, draws
   and audit fraction.

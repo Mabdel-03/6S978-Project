@@ -78,6 +78,10 @@ rebuild could move existing assignments. So:
   confounded with plate.**
   This is recorded on every D11 P09 row (`dose_plate_confounded: true`). Each dose's own plate vehicle removes the
   plate main effect, but not a plate × compound interaction.
+- **Key classification (DR-038).** GX code classifies intervention keys only through `data/interventions.key_modality`
+  and `is_combination`. No Tahoe drug name contains "+": 0 of the 380 names in `sample_metadata` (379 drugs plus
+  `DMSO_TF`), so 0 D11 conditions are affected. `gx splits` refuses to run if any new unit's modality disagrees
+  with the helpers.
 
 ### 4. D09 knockdown-strength rule KD-1 (frozen before use)
 

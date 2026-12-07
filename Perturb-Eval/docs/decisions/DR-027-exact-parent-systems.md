@@ -35,3 +35,8 @@ that caveat, never as a pure training effect.
   measured benchmark sources are `exposure_confirmed` for any parent.
 - Releasing the Gemma-2 block needs the user to accept the Gemma terms on the HF account whose token is configured.
   Nothing else changes: `models fetch` and `models resolve` then lock the pinned revision.
+
+## Amendment (2026-12-07): caps superseded by DR-035
+The 2,048 (Mistral) and 4,096 (Gemma-4) new-token caps in the table above were the pilot caps of
+`pilot-g6-20261207`. DR-035 raised both to 8,192 after the pilot showed answers cut off before the JSON closed.
+`configs/models/serving.yaml` holds the frozen values. The table is kept as written for provenance.

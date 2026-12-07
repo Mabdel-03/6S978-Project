@@ -1,0 +1,108 @@
+# Checkpoint x source exposure audit (spec §8 "Checkpoint-exposure audit"; T-L09). Audited 2026-12-07 from official
+# model cards, papers and weight-commit dates (docs/adapter_cards/; evidence below). Statuses:
+#   exposure_confirmed        an official card/paper (or our own training manifest) lists the source
+#   exposure_possible         the source (or its paper/GEO record) was public before the weights and the corpus is
+#                             unknown or plausibly includes it; also used wherever the audit could not be done
+#   audited_no_known_overlap  date audit only: the source was first public after the weights / corpus date. This is
+#                             an audit result with limits, never proof of absence.
+#   prospective_after_freeze  (unused: no source is newer than every checkpoint)
+# Resolution (perturb_eval.analysis.exposure): a row's status is the WORST over the checkpoint's own entry, its
+# declared components, and every source the row's measurements derive from (`derived_from` below).
+# Variants (registry `parent`, not adapted) inherit their parent. Adapted systems inherit their parent and are
+# exposure_confirmed on the sources of their own training manifest. Composites take the worst of their components.
+# A system with no resolvable entry is an error, never "clean". Statuses are fixed per (checkpoint, source): no split,
+# partition or re-split can change them.
+schema_version: "1.0.0"
+order: [exposure_confirmed, exposure_possible, audited_no_known_overlap, prospective_after_freeze]
+
+# Sources whose measurements ARE another source's measurements (re-labeled or re-packaged). A row on them inherits the
+# exposure of the underlying screens. Lineage LINKS that share only guides/targets/cell lines (datasets.yaml
+# lineage_parents of D08/D09) are not derivations: their own audited cell already states that overlap (e.g. CellGemma
+# D08/D09 = possible, "same K562 CRISPRi family").
+derived_from:
+  D01: [D02, D03]   # PerturbQA legacy labels are computed from Replogle 2022 (K562, RPE1) and Nadig 2025 (HepG2, Jurkat)
+
+source_first_public:   # evidence for the date-audit cells
+  D01: {date: "2025-02-21", evidence: "github.com/Genentech/PerturbQA created; Zenodo 14915313 2025-02-24; arXiv 2502.21290 2025-02-28"}
+  D02: {date: "2022-06-09", evidence: "figshare 20029387"}
+  D03: {date: "2024-05-05", evidence: "GEO GSE264667"}
+  D04: {date: "2019-08-08", evidence: "GEO GSE133344"}
+  D05: {date: "2016-12-15", evidence: "GEO GSE90546"}
+  D06: {date: "2019-12-05", evidence: "GEO GSE139944"}
+  D07: {date: "2026-11-03", evidence: "HF createdAt, datasets/yiminggao618/PertReasonQA"}
+  D08: {date: "2020-03-03", evidence: "GEO GSE146194"}
+  D09: {date: "2019-11-18", evidence: "GEO GSE132080"}
+  D10: {date: "2024-10-29", evidence: "datePublished, parsebiosciences.com/datasets/10-million-human-pbmcs-in-a-single-experiment/"}
+  D11: {date: "2025-03-12", evidence: "HF createdAt, datasets/tahoebio/Tahoe-100M"}
+
+_P: &P exposure_possible
+_C: &C exposure_confirmed
+_N: &N audited_no_known_overlap
+
+checkpoints:
+  qwen3:
+    systems: [qwen3_1p7b_think, qwen3_1p7b_nothink, qwen3_8b_think, qwen3_8b_nothink]
+    weights_date: "2025-04-28"
+    evidence: "https://huggingface.co/Qwen/Qwen3-8B ; https://huggingface.co/Qwen/Qwen3-1.7B (no training-data list, no cutoff; HF commits b968826d / 70d244cc)"
+    unresolved: "pretraining corpus undisclosed"
+    sources: {D01: *P, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *P, D11: *P}
+  mistral_7b_instruct_v0p2:
+    systems: [mistral_7b_instruct_v0p2]
+    weights_date: "2023-12-11"
+    evidence: "https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.2 (no data list or cutoff)"
+    unresolved: "pretraining corpus undisclosed"
+    sources: {D01: *N, D02: *P, D03: *N, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *N, D11: *N}
+  gemma4_e4b_it:
+    systems: [gemma4_e4b_it]
+    weights_date: "2026-04-02"
+    evidence: "https://huggingface.co/google/gemma-4-E4B-it (pretraining cutoff January 2025; post-training data undated)"
+    unresolved: "post-training data undated, so post-cutoff sources stay possible"
+    sources: {D01: *P, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *P, D11: *P}
+  cellgemma_e4b:
+    systems: [cellgemma_e4b]
+    weights_date: "2026-12-01"
+    evidence: "https://huggingface.co/google/cellgemma-e4b 'Training Dataset': Nadig & Replogle Perturb-seq (HepG2, Jurkat, K562, RPE1); Norman CRISPRa; SciPlex 3; Parse 10M PBMC; Tahoe-100M"
+    unresolved: "PerturbQA QA set itself not listed (derived from confirmed screens); D05/D08/D09 not listed but same K562 CRISPRi family"
+    sources: {D01: *P, D02: *C, D03: *C, D04: *C, D05: *P, D06: *C, D07: *P, D08: *P, D09: *P, D10: *C, D11: *C}
+  pythia_410m:
+    systems: [pythia_410m]
+    weights_date: "2023-04-04"
+    evidence: "https://huggingface.co/EleutherAI/pythia-410m (trained on the Pile, arXiv 2101.00027, 2020-12-31)"
+    unresolved: "Pile literature subsets may hold 2016-2020 papers"
+    sources: {D01: *N, D02: *N, D03: *N, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *N, D11: *N}
+  c2s_original_410m:
+    systems: [c2s_original_410m]
+    weights_date: "2024-09-03"
+    evidence: "https://huggingface.co/vandijklab/C2S-Pythia-410m-diverse-single-and-multi-cell-tasks (57M cells, 800+ CELLxGENE/HCA datasets); sci-Plex is CELLxGENE collection 00109df5-7810-4542-8db5-2288c46e0424 (2020-08-26)"
+    unresolved: "Human Cell Atlas inventory not audited; D06 possible (strong)"
+    components: [pythia_410m]
+    sources: {D01: *N, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *N, D11: *N}
+  c2s_scale:
+    systems: [c2s_scale_2b, c2s_scale_27b]
+    weights_date: "2025-10-08"   # 2B; 27B 2025-10-12
+    evidence: "https://huggingface.co/vandijklab/C2S-Scale-Gemma-2-2B ; -27B (800+ CELLxGENE/HCA datasets); paper doi 10.1101/2025.04.14.648850 mentions perturbation fine-tuning without naming data"
+    unresolved: "perturbation fine-tuning data and whether released weights include it; D06 possible (strong). Gemma-2 base not linked as a component: its card is unread (row below is a placeholder), and the C2S-Scale weights date already bounds the base"
+    sources: {D01: *P, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *P, D11: *P}
+  cellwhisperer_v1:
+    systems: [cellwhisperer_v1]
+    weights_date: "2024-05-27"
+    evidence: "https://github.com/epigen/cellwhisperer @29843cf (ARCHS4/GEO + CELLxGENE Census training data); doi 10.1038/s41587-025-02857-9"
+    unresolved: "ARCHS4/GEO inventory not audited sample-by-sample; D06 possible (strong, in CELLxGENE Census)"
+    components: [mistral_7b_instruct_v0p2]
+    sources: {D01: *N, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *N, D08: *P, D09: *P, D10: *N, D11: *N}
+  gemma2:
+    systems: [gemma2_2b, gemma2_27b]
+    weights_date: null
+    evidence: "gated card (HTTP 401): not read"
+    unresolved: "not assessed; every source recorded as possible until the card is readable"
+    sources: {D01: *P, D02: *P, D03: *P, D04: *P, D05: *P, D06: *P, D07: *P, D08: *P, D09: *P, D10: *P, D11: *P}
+
+# Adapted systems (DR-024): our own train-only manifests. Confirmed by construction on these sources.
+adapted_training_sources:
+  G00: [D01, D02, D03]            # PerturbQA train targets of the D02/D03 subsets only (checks L1-L5)
+  G02: [D02, D03, D04, D05, D06]  # G02 TRAIN conditions only
+
+# Not predicting systems: listed in exposure_matrix.csv for disclosure (plan D3).
+judges:
+  claude-fable-5-2: {role: llm_judge, status: *P, unresolved: "corpus undisclosed; mechanism references are sent to the API, so any future Claude-family evaluation on them is exposure_possible"}
+  claude-opus-5-5: {role: llm_judge, status: *P, unresolved: "as above"}

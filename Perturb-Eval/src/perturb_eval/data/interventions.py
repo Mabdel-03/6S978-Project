@@ -8,6 +8,7 @@ guide titration and chemical dose of the same target are different keys.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -20,6 +21,27 @@ CONTROL_TOKENS = {"non-targeting", "non_targeting", "nontargeting", "control", "
 
 class UnresolvedTarget(ValueError):
     pass
+
+
+# "+" joins components of a canonical key only where the next component starts with "<kind>:". Compound names may
+# contain "+" themselves ("compound:(+)-JQ1", "compound:ENMD-2076 L-(+)-Tartaric acid"), so a bare split on "+"
+# would turn one compound into a fake combination (DR-038).
+_KEY_SPLIT = re.compile(r"\+(?=(?:%s|control):)" % "|".join(re.escape(k.value) for k in InterventionKind))
+
+
+def key_parts(key: str) -> list[str]:
+    """Component keys of a canonical intervention key (one element for a single intervention)."""
+    return _KEY_SPLIT.split(str(key))
+
+
+def key_modality(key: str) -> str:
+    """The single InterventionKind of a key's components, or ``mixed``."""
+    kinds = sorted({c.split(":", 1)[0] for c in key_parts(key)})
+    return kinds[0] if len(kinds) == 1 else "mixed"
+
+
+def is_combination(key: str) -> bool:
+    return len(key_parts(key)) > 1
 
 
 @dataclass(frozen=True, order=True)

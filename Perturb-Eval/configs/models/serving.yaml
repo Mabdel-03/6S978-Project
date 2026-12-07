@@ -70,14 +70,14 @@ profile_systems:
     decoding: {temperature: 0.0}
     top_genes: 1000
     template: t10
-    calibrator: null
+    calibrator: c2s_original_410m.legacy.v1.json   # DR-041; sha256 1f2150f3d9de21aa8dd557925a60911afb7bd9419f815afab48e85057bef2953
     decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
   c2s_scale_2b:
     max_model_len: 8192
     decoding: {temperature: 0.0}
     top_genes: 1000
     template: t10
-    calibrator: null
+    calibrator: c2s_scale_2b.legacy.v1.json   # DR-041; sha256 9293f40b8d23186a8f06c429890259bfc6566580224c40b07426685443acec7a
     decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
   c2s_scale_27b:
     max_model_len: 8192

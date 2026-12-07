@@ -365,7 +365,7 @@ def gx_lineage(root: Optional[str] = typer.Option(None, "--root")) -> None:
     mat, rep = extend_material(mat_core, core_t, new_t, hgnc, ck)
     spans = cell_line_spans(mat)
     new_h = {h for df in new_t.values() for h in df.loc[~df.is_control & df.hgnc_id.notna(), "hgnc_id"]
-             for h in str(h).split("+")}
+             for h in str(h).split("+")}  # hgnc_id joins HGNC ids (never compound names) with "+"
     comps_new = {c for (sid, _), df in new_t.items() if sid == "D11"
                  for c in df.loc[~df.is_control & df.intervention_key.notna(), "compound_id"]}
     comps_core = {c for (sid, _), df in core_t.items() if sid == "D06"
@@ -398,6 +398,13 @@ def _units(r: Path, tables: dict, study_of: dict[str, str]):
     hgnc = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
     idx = load_index(PKG_ROOT / "locks" / "exposure" / "inventory.v1.json", lambda s: hgnc.resolve(s).hgnc_id)
     units = units_from_tables(tables, study_of)
+    # DR-038: the core unit builder splits keys on a bare "+"; a compound name containing "+" would become a fake
+    # "mixed" unit. The extended sources have none (checked here, loudly), so their units are the core ones.
+    from .data.interventions import key_modality
+
+    bad = [u.node for u in units if key_modality(u.node.split(":", 4)[4]) != u.modality]
+    if bad:
+        raise SystemExit(f"{len(bad)} new units disagree with the DR-038 key helpers: {bad[:3]}")
     ex = condition_table(idx, tables)
     worst: dict[str, str] = {}
     for row in ex.itertuples(index=False):

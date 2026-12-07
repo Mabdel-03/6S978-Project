@@ -5,7 +5,11 @@ Rendering uses ONLY the public episode plus the allowlisted public assets its ha
 pseudobulk, training support observations, program definitions), read through ``PublicAssets`` from
 ``$PE/derived/public_assets/<v>``. Numeric context is rendered for the queried genes only (control mean, detection,
 supplied measured support), never for genes the model is not asked about, so prompt size is bounded and the same
-public inputs reach every system.
+public inputs reach every system. A set readout has no per-gene rows: P04 ``mapped_universe`` asks about every
+universe gene, and a legacy P01/P02 K562-Set cluster names a gene set whose membership is not public (D4). Its
+baseline is the universe size plus the ``P04_BASELINE_GENES`` genes with the highest control mean, by approved
+symbol, highest first, grouped in ``P04_BIN``-wide control-mean bins (text protocol 3, DR-042; the same top-1,000
+control genes CellGemma's native ``Source`` sentence carries). Protocol 2 rendered an empty list for both.
 
 Answer contract (stated in the prompt): one JSON object ``{"answers": [...]}`` after any reasoning. Per query:
 * closed classes -> ``probabilities`` over exactly the listed classes (the scorer derives the label by argmax; we
@@ -13,7 +17,8 @@ Answer contract (stated in the prompt): one JSON object ``{"answers": [...]}`` a
 * numeric (synthetic_value) -> ``value``; optional ``predicted_effect`` for direction queries;
 * P04 vector queries -> ``genes``: up to ``P04_MAX_GENES`` objects {gene, delta} (the adapter writes the
   delta_profile and the signed ranked list; in numeric_delta an unlisted eligible gene is scored as a predicted
-  change of exactly 0, and the prompt says so (DR-028));
+  change of exactly 0, and the prompt says so (DR-028)). A gene is named by approved HGNC symbol or HGNC ID; the
+  engine maps symbols with the locked HGNC table and counts unmapped names (DR-042);
 * free_explanation -> ``summary`` (the scored text; I01) per query, and at top level, when the output contract allows
   them, typed ``claims`` (<= max_claims; required when claims_required; M01) and a ``rationale`` (<= the word cap).
   Claims are validated one by one against the Submission ``Claim`` model; an invalid claim is dropped and recorded,
@@ -48,6 +53,8 @@ def renorm_tol(n_options: int) -> float:
     """Largest |sum - 1| explained by rounding every probability to two decimals (at least RENORM_TOL)."""
     return max(RENORM_TOL, n_options * ROUNDING_PER_OPTION)
 P04_MAX_GENES = 200
+P04_BASELINE_GENES = 1000  # DR-042: = the top-1,000 control genes of CellGemma's native Source sentence
+P04_BIN = 0.25  # control-mean bin width (log1p(counts per 10,000)) of the P04 universe listing
 THINK_RE = re.compile(r"<think>.*?</think>", re.S)
 
 SYSTEM_PROMPT = (
@@ -130,6 +137,37 @@ def _gene_ids(ep) -> list[str]:
     return [q.readout.id for q in ep.queries if q.readout.kind == "gene" and q.readout.id.startswith("HGNC:")]
 
 
+def _has_set_readout(ep) -> bool:
+    return any(q.readout.kind == "set" for q in ep.queries)
+
+
+def _universe_text(b, a: dict[str, Any]) -> str:
+    """P04 baseline (DR-042): universe size + the top ``P04_BASELINE_GENES`` genes by control mean (ties by HGNC
+    id), named by approved symbol (HGNC id when the asset has none), grouped in ``P04_BIN``-wide bins, highest
+    first."""
+    ids, mu = a["hgnc_ids"], a["mean_log1p_tp10k"]
+    syms = a["symbols"] if "symbols" in a else None
+    n = len(ids)
+    top = sorted(range(n), key=lambda i: (-float(mu[i]), str(ids[i])))[:P04_BASELINE_GENES]
+    groups: list[tuple[int, list[str]]] = []
+    for i in top:
+        k = math.floor(float(mu[i]) / P04_BIN)
+        name = (str(syms[i]) if syms is not None else "") or str(ids[i])
+        if groups and groups[-1][0] == k:
+            groups[-1][1].append(name)
+        else:
+            groups.append((k, [name]))
+    rows = "\n".join(f"  [{k * P04_BIN:.2f}, {(k + 1) * P04_BIN:.2f}): " + ", ".join(g) for k, g in groups)
+    if len(top) == n:
+        head = f"The mapped universe is these {n} genes, highest control mean first"
+    else:
+        head = (f"The mapped universe has {n} genes; listed are the {len(top)} with the highest control mean, "
+                f"highest first (every other universe gene has a control mean of at most "
+                f"{float(mu[top[-1]]):.2f})")
+    return (f"- {b.representation} over {b.n_cells} matched control cells. {head}, grouped by control mean "
+            f"(mean log1p(counts per 10,000); [lower, upper)):\n" + rows)
+
+
 MEMBER_CAP = 60  # program members listed per program (top by control expression); activities use every member
 
 
@@ -173,6 +211,9 @@ def _baseline_text(ep, assets: PublicAssets, sym: dict[str, str]) -> list[str]:
             lines.append(f"- Program standardization uses control statistics from {b.n_cells} matched control cells; "
                          "a program's activity is the mean over its measured members of (expression - control mean) "
                          "/ control s.d., so matched controls have activity 0.")
+            continue
+        if not genes and pg is None and b.kind == "profile" and _has_set_readout(ep):
+            lines.append(_universe_text(b, a))  # P04 mapped_universe; P01/P02 K562-Set clusters (DR-042)
             continue
         pos = {h: i for i, h in enumerate(a["hgnc_ids"].tolist())}
         if pg is not None:  # program readouts: the control profile of each queried program's members
@@ -290,9 +331,9 @@ def answer_key(q) -> str:
 def _example(q) -> str:
     k = answer_key(q)
     if k == "genes":
-        return f'{{"query_id": "{q.query_id}", "genes": [{{"gene": "HGNC:1234", "delta": -0.42}}, ...]}}'
+        return f'{{"query_id": "{q.query_id}", "genes": [{{"gene": "SYMBOL", "delta": -0.42}}, ...]}}'
     if k == "ranked":
-        return f'{{"query_id": "{q.query_id}", "ranked": [{{"gene": "HGNC:1234", "sign": -1}}, ...]}}'
+        return f'{{"query_id": "{q.query_id}", "ranked": [{{"gene": "SYMBOL", "sign": -1}}, ...]}}'
     if k == "value":
         return f'{{"query_id": "{q.query_id}", "value": 1.5}}'
     if k == "summary":
@@ -323,10 +364,12 @@ def _format_block(ep) -> str:
                      "\"probabilities\" in that query's entry, e.g. {\"query_id\": \"q01\", \"probabilities\": {...}, "
                      "\"predicted_effect\": -0.3}; never put it inside \"probabilities\".")
     if "numeric_delta" in kinds or "signed_rank" in kinds:
-        rules.append(f"For numeric_delta list up to {P04_MAX_GENES} genes by HGNC ID with your predicted change; "
-                     "every gene you do not list is scored as a predicted change of exactly 0 (no change). For "
-                     "signed_rank list genes from most to least affected with sign +1 or -1; only the genes you list "
-                     "are ranked.")
+        rules.append(f"Name genes by approved HGNC symbol (as in the baseline list) or HGNC ID; any gene of the "
+                     "mapped universe may be named, listed or not, and a name that is not a universe gene is ignored. "
+                     f"For numeric_delta list up to {P04_MAX_GENES} genes with your predicted change; every universe "
+                     "gene you do not list is scored as a predicted change of exactly 0 (no change). For signed_rank "
+                     f"list up to {P04_MAX_GENES} genes from most to least affected with sign +1 or -1; only the "
+                     "genes you list are ranked.")
     free = [q for q in ep.queries if q.prediction_kind.value == "free_explanation"]
     for q in free:
         if q not in ep.queries[:2]:

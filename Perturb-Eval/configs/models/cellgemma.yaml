@@ -21,7 +21,7 @@ stop_token_ids: [106, 1]   # <turn|>, <eos>
 # Readout of closed-class queries: probabilities from a train-only calibrator over model-derived features
 # (calibrators/<version>.json, hash in the system config). Before a calibrator is frozen, the uncalibrated monotone
 # map is used and the run is marked `uncalibrated` (pilot only).
-calibrator: null
+calibrator: cellgemma_e4b.legacy.v1.json   # DR-043; sha256 f3c301f637202d4ecccdbe06c86b3fb6c26cce5653af3585d82a51a7e7c466a3
 # Generation engine (DR-004). The declared HF<->vLLM distributional parity FAILED (runs/g5-cellgemma-parity,
 # engine-level finish_length rate gap 0.056 > 0.05; primary metrics passed), so production generations come from
 # the HF reference code (engines/cellgemma_hf.py, the parity reference, bf16, HF-native sampling) in resumable batch

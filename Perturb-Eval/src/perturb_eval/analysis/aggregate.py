@@ -63,6 +63,7 @@ class QRow:
     detail: dict[str, Any] = field(default_factory=dict)
     parent: str = ""  # parent_episode_id (I02 views share it; P03/P05 views do not: it is view-specific there)
     pair_key: str = ""  # the experimental unit, identical across paired views (DGN01 / I02); "" -> use ``parent``
+    sources: tuple = ()  # gold provenance source_ids (checkpoint exposure, T-L09)
 
 
 # ------------------------------------------------------------------------------------------------------ loading
@@ -226,7 +227,8 @@ def episode_rows(system: str, draw: int, ep: dict, g: dict, estatus: str, per: d
             probs=(a.get("probabilities") if scored_ok else None), classes=classes,
             detail={**{k: v for k, v in r.items() if k not in ("query_id", "eligible", "scored", "correct", "status",
                                                                  "label", "gold")}, **ctl},
-            parent=str(ep.get("parent_episode_id") or ep["episode_id"]), pair_key=pair_key_of(ep, g, gqq)))
+            parent=str(ep.get("parent_episode_id") or ep["episode_id"]), pair_key=pair_key_of(ep, g, gqq),
+            sources=tuple(sorted(set((g.get("provenance") or {}).get("source_ids") or [])))))
     return out
 
 
@@ -408,13 +410,30 @@ def summarize_cell(rows: list[QRow]) -> dict[str, Any]:
             v = [r.detail.get(key) for r in prof if r.detail.get(key) is not None]
             out[f"p04_mean_{key}"] = _r(math.fsum(v) / len(v)) if v else None
         out["p04_numeric_scale_rate"] = _r(sum(bool(r.detail.get("numeric_scale")) for r in prof) / len(prof))
+    out.update(exposure_summary(elig))
     cs = control_summary(rows)
     if cs is not None:
         out["control"] = cs
     return out
 
 
+def exposure_summary(rows: list[QRow]) -> dict[str, Any]:
+    """Per-cell exposure counts over eligible queries (T-L09, T-L10). Checkpoint exposure is a function of
+    (system, source) only; development exposure (prior project work) is the gold ``strata.exposure`` of each query."""
+    if not rows:
+        return {}
+    from .exposure import default as _exp
+
+    ex = _exp()
+    ck = Counter(ex.status(r.system, r.sources) if r.sources else "no_source_id" for r in rows)
+    dev = Counter(str(r.strata.get("exposure") or "none").split(":", 1)[0] for r in rows)
+    return {"checkpoint_exposure": dict(sorted(ck.items())), "development_exposure": dict(sorted(dev.items())),
+            "sources": dict(sorted(Counter("+".join(r.sources) or "?" for r in rows).items()))}
+
+
 def aggregate(receipts: Iterable[Path], root: Path, lenient_parse: bool = False) -> dict[str, Any]:
+    from .exposure import default as _exposure_default
+
     cache: dict = {}
     allrows: list[QRow] = []
     lrows: list[QRow] = []
@@ -429,13 +448,28 @@ def aggregate(receipts: Iterable[Path], root: Path, lenient_parse: bool = False)
         allrows += rows
         infos.append({**info, "receipt": str(rd)})
     out = {"receipts": infos, "cells": cells_of(allrows),
-           "bootstrap": {"B": BOOT_B, "seed": BOOT_SEED, "unit": "gold cluster_id"}}
+           "bootstrap": {"B": BOOT_B, "seed": BOOT_SEED, "unit": "gold cluster_id"},
+           "parity": parity_by_system(sorted({i["system"] for i in infos})),
+           "exposure_config_sha256": _exposure_default().sha256}
     if lenient_parse:
         from .lenient_parse import LENIENT_VERSION, REPAIRS
 
         out["sensitivity"] = {"lenient_parse": {"version": LENIENT_VERSION, "repairs": list(REPAIRS),
                                                 "decision": "DR-032", "primary": False, "cells": cells_of(lrows)}}
     return out
+
+
+def parity_by_system(systems: list[str]) -> dict[str, Any]:
+    """Declared engine-parity outcome of every system in the summary (configs/models/parity.yaml; DR-020/-023/-004).
+    Every table footnotes a system whose parity did not pass, so no reader sees its rows without the flag."""
+    import hashlib
+
+    from ..models.parity_status import parity_outcome
+    from ..paths import CONFIG_DIR
+
+    p = CONFIG_DIR / "models" / "parity.yaml"
+    return {"config_sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+            "systems": {s: parity_outcome(s, p) for s in systems}}
 
 
 def markdown(summary: dict[str, Any]) -> str:
@@ -469,6 +503,12 @@ def markdown(summary: dict[str, Any]) -> str:
             lines.append(f"| {sysid} | {draw} | {fam} | {view} | {c['n']} | {json.dumps(c['status'])} | "
                          f"{_w('name_class')} | {_w('signature_class')} | {_w('other_class')} | "
                          f"{_w('no_valid_answer')} | {json.dumps(c['predicted_class_distribution'])} |")
+    flagged = {s: v["parity_status"] for s, v in ((summary.get("parity") or {}).get("systems") or {}).items()
+               if v.get("parity_status") not in ("passed", "not_assessed")}
+    if flagged:
+        lines += ["", "Engine parity (declared outcome, configs/models/parity.yaml): "
+                  + "; ".join(f"{s} = {st}" for s, st in sorted(flagged.items()))
+                  + ". These systems' rows come from an engine whose HF-vs-served parity failed a declared bound."]
     lp = (summary.get("sensitivity") or {}).get("lenient_parse")
     if lp:
         lines += ["", f"Sensitivity ({lp['decision']}, {lp['version']}, NOT primary): chat outputs re-parsed with "

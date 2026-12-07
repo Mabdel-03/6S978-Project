@@ -165,10 +165,13 @@ def _salted(profile: str, condition_id: str) -> str:
 
 
 def select_items(paths: FamilyPaths, partition: str, profiles: Iterable[str] | None = None,
-                 variants: Iterable[str] | None = None, max_parents: int | None = None) -> list[Item]:
-    """Items of one family for one partition, from the index metadata only (no outcomes, labels or gold)."""
+                 variants: Iterable[str] | None = None, max_parents: int | None = None,
+                 episode_ids: Iterable[str] | None = None) -> list[Item]:
+    """Items of one family for one partition, from the index metadata only (no outcomes, labels or gold).
+    ``episode_ids``: restrict to an explicit cohort (e.g. a frozen primary-comparison plan)."""
     want = set(profiles) if profiles else None
     var = set(variants) if variants else None
+    ids = set(episode_ids) if episode_ids is not None else None
     fam = paths.family
     items: list[Item] = []
     with open(paths.meta) as fh:
@@ -177,6 +180,8 @@ def select_items(paths: FamilyPaths, partition: str, profiles: Iterable[str] | N
                 continue
             m = json.loads(line)
             if fam == "P07" and var is not None and m.get("variant") not in var:
+                continue
+            if ids is not None and m["episode_id"] not in ids:
                 continue
             pairs = sorted(m["membership"].items()) if "membership" in m else [(m["profile"], m["partition"])]
             for prof, part in pairs:
@@ -237,6 +242,7 @@ class PredictResult:
     fits: dict[str, dict[str, Any]]  # "<profile>/<cid>" -> fit summary + manifest digests
     parent_status: dict[tuple[str, str, str], Counter]  # (family, profile, baseline) -> status counts over parents
     parent_flags: dict[tuple[str, str, str], Counter]
+    profile_manifests: dict[str, dict[str, str]] = field(default_factory=dict)  # profile -> {cid: digest}
 
 
 def _abstain(q: dict[str, Any]) -> dict[str, Any]:
@@ -321,6 +327,12 @@ def predict_phase(items: Sequence[Item], contexts: Sequence[dict[str, Any]], spl
         pol = SupportPolicy(prof, splits[prof])
         views = {c["cid"]: SupportView(c["outcomes"], {k: m["node"] for k, m in metas[c["cid"]].items()}, pol, "fit")
                  for c in contexts}
+        # the profile's whole fit population (every loaded context's TRAIN arms), independent of which partition or
+        # sample is evaluated: the stable fingerprint frozen with a comparator (registry comparator_rule)
+        own_m = {k: v.manifest("baselines:same_context", pooled_other_contexts=len(v.rows) == 0)
+                 for k, v in views.items()}
+        preflight(own_m.values(), {prof: pol})
+        res.profile_manifests[prof] = {k: m.digest() for k, m in sorted(own_m.items())}
         for cid in sorted(by_prof[prof]):
             its = by_prof[prof][cid]
             chem = is_chem[cid]
@@ -328,6 +340,8 @@ def predict_phase(items: Sequence[Item], contexts: Sequence[dict[str, Any]], spl
             t0 = time.time()
             fc = fit_context(prof, views[cid], others, allmeta, knowledge, eps=eps)
             digests = {f"{k}@{cid}": v for k, v in preflight(fc.manifests, {prof: pol}).items()}
+            if fc.manifests[0].digest() != res.profile_manifests[prof][cid]:
+                raise RuntimeError(f"{prof}/{cid}: fitted same-context manifest differs from the profile manifest")
             o = ctx_by[cid]["outcomes"]
             pos = o.pos
             if any(it.family == "P04" for it in its):
@@ -629,6 +643,8 @@ def select_comparator(rows_by_baseline: dict[str, list], candidates: Sequence[st
 
 
 def _fit_sha(baseline: str, profile: str, digests: dict[str, str]) -> str:
+    """Fingerprint of one baseline's fitted state under a profile: its name, the TRAIN manifests of every context
+    (``PredictResult.profile_manifests``; identical for dev and test runs) and the fixed hyperparameters."""
     body = {"baseline": baseline, "profile": profile, "manifests": dict(sorted(digests.items())),
             "hyperparameters": HYPERPARAMETERS}
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
@@ -649,7 +665,8 @@ def run_episodes(root: Path, source: str | Path, families: Iterable[str], partit
                  names: Sequence[str] = BASELINES, profiles: Iterable[str] | None = None, dest: Path | None = None,
                  allow_test: bool = False, *, contexts: Sequence[dict[str, Any]] | None = None,
                  splits: dict[str, dict[str, str]] | None = None, knowledge=None, only: list[str] | None = None,
-                 variants: Iterable[str] | None = None, max_parents: int | None = None, eps: float = EPS,
+                 variants: Iterable[str] | None = None, max_parents: int | None = None,
+                 episode_ids: Iterable[str] | None = None, eps: float = EPS,
                  write_profiles: bool = False, with_cells: bool = True,
                  log: Callable[..., None] = print) -> EpisodeRun:
     """Select -> predict (no gold) -> score. ``contexts``/``splits``/``knowledge`` default to ``load_inputs(root)``
@@ -669,7 +686,8 @@ def run_episodes(root: Path, source: str | Path, families: Iterable[str], partit
     t0 = time.time()
     items: list[Item] = []
     for f in fams:
-        its = select_items(paths[f], partition, profiles, variants if f == "P07" else None, max_parents)
+        its = select_items(paths[f], partition, profiles, variants if f == "P07" else None, max_parents,
+                           episode_ids)
         attach_episodes(paths[f], its)
         items += its
         log(f"[baselines-episodes] {f}: {len(its)} episodes, {len({(i.profile, i.condition_id) for i in its})} "
@@ -684,15 +702,12 @@ def run_episodes(root: Path, source: str | Path, families: Iterable[str], partit
     rows, mse0 = score_phase(items, pr, paths, names, dest, write_profiles)
     # ---- report
     fam_prof = sorted({(it.family, it.profile) for it in items})
-    digests_by: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
-    for it in items:
-        digests_by[(it.family, it.profile)].update(pr.fits[f"{it.profile}/{it.cid}"]["manifest_digests"])
     summary, fit_sha, status, flags, cells = {}, {}, {}, {}, {}
     for fam, prof in fam_prof:
         for b in names:
             k = f"{fam}|{prof}|{b}"
             summary[k] = _summary(fam, rows.get((fam, prof, b), []), mse0)
-            fit_sha[k] = _fit_sha(b, prof, digests_by[(fam, prof)])
+            fit_sha[k] = _fit_sha(b, prof, pr.profile_manifests[prof])
             status[k] = dict(sorted(pr.parent_status[(fam, prof, b)].items()))
             flags[k] = dict(sorted(pr.parent_flags[(fam, prof, b)].items()))
         if fam == "P04" and "mean_shift" in names:
@@ -720,12 +735,14 @@ def run_episodes(root: Path, source: str | Path, families: Iterable[str], partit
         "profiles": sorted({it.profile for it in items}), "split_version": split_version,
         "scorer_version": SCORER_VERSION, "hyperparameters": HYPERPARAMETERS,
         "selection": {"max_parents": max_parents, "sample_salt": SAMPLE_SALT if max_parents is not None else None,
+                      "explicit_episode_ids": None if episode_ids is None else len(set(episode_ids)),
                       "variants": sorted(variants) if variants else None,
                       "n_episodes": dict(sorted(Counter(f"{i.family}|{i.profile}" for i in items).items())),
                       "n_parents": dict(sorted(Counter(f"{f}|{p}" for f, p, _ in
                                                        {(i.family, i.profile, i.condition_id) for i in items}).items()))},
         "files": {f: {k: str(getattr(p, k)) for k in ("episodes", "meta", "gold")} for f, p in paths.items()},
         "fits": dict(sorted(pr.fits.items())), "fit_manifest_sha256": fit_sha,
+        "profile_fit_manifests": pr.profile_manifests,
         "parent_predict_status": status, "parent_flags": flags, "summary": summary, "dev_best": dev_best,
         "fixed_comparators": FIXED_COMPARATORS, "cells": cells,
         "notes": ["P04 rows carry the evaluated profile's partition (gold provenance names only the first "

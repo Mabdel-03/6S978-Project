@@ -15,6 +15,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from ..data.interventions import key_modality
 from ..scoring import metrics as M
 from .models import BASELINES, CLASSES, Query, class_probs, fit_context, predict
 from .support import SupportPolicy, SupportView, preflight
@@ -26,8 +27,7 @@ CLS_IDX = {c: i for i, c in enumerate(CLASSES)}
 def condition_meta(parents, context_key: str) -> dict[str, dict[str, Any]]:
     out = {}
     for r in parents.itertuples(index=False):
-        kinds = sorted({c.split(":", 1)[0] for c in str(r.intervention_key).split("+")})
-        modality = kinds[0] if len(kinds) == 1 else "mixed"
+        modality = key_modality(r.intervention_key)  # prefix-aware (DR-038)
         if modality == "chemical":
             targets = (str(r.compound_id),)
             unit = getattr(r, "dose_unit", None)
