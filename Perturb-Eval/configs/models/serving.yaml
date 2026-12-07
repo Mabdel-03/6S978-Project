@@ -93,7 +93,7 @@ profile_systems:
     decoding: {temperature: 0.0}
     top_genes: 200
     template: t10
-    calibrator: null
+    calibrator: pythia_410m.legacy.v1.json   # DR-041 addendum; sha256 cc65f6f99c9bd2616f49f71e6aa8c75dc87671e0662a2f5beb7334429895b957
     decoding_source: "same greedy decoding as its C2S child (base LM; no vendor sampling)"
   # Adapted C2S (DR-024; regime adapted): train-only tutorial-10 fine-tunes of the two C2S parents. Same template,
   # decoding, context and readout as the parent, so any difference is the fine-tune. Weights and locks come from

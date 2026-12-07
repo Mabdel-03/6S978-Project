@@ -24,6 +24,7 @@ are packaged.
 | `models/c2s.py` docstring | Rank model fit "on the control profile's own top genes" | `fit_rank_model` fits all positive genes. |
 | `models/cellgemma.py` docstring | "a gene's first place kept" | Reconstruction keeps repeats (DR-016). |
 | CellGemma card vs lock | Card prose links `google/gemma-4-E4B` and states a 16K context | Card metadata says `base_model: google/gemma-4-E4B-it`; the lock's config gives `max_position_embeddings` 131,072. Prompts are built for 16K. |
+| `systems.yaml` `baselines:` (added 2026-12-07, found by the baseline-episodes build) | `train_gene_prior, context_mean_shift, knn_transfer, additive_singles, perturbqa_within_gene_prior, control_expression_only` | The code and the primary registry use `gene_prior, mean_shift, knn, additive, control_expression` (`baselines/models.BASELINES`); the PerturbQA within-gene prior is the legacy `gene_prior` of `baselines/legacy.py`. Reports use the code names. |
 
 ## Decision
 

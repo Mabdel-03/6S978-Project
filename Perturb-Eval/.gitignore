@@ -6,7 +6,7 @@ __pycache__/
 build/
 dist/
 generated/
-runs/
+/runs/
 *.sif
 *.h5ad
 *.npz

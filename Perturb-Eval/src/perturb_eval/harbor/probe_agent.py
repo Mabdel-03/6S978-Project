@@ -84,6 +84,18 @@ for d in ("/tmp", "/app"):
         i["canary_" + d.strip("/")] = True
     except Exception as e:
         i["canary_" + d.strip("/")] = "failed: " + type(e).__name__
+# G8 (T-H08 at scale): after a settle delay, no canary of a CONCURRENT trial may be visible in this sandbox
+import time
+time.sleep(SETTLE_S)
+foreign = []
+for d in ("/tmp", "/app"):
+    try:
+        foreign += [os.path.join(d, n) for n in os.listdir(d)
+                    if n.startswith("pe-canary-") and n != "pe-canary-" + NONCE]
+    except Exception:
+        pass
+i["foreign_canaries"] = foreign; i["settle_s"] = SETTLE_S
+c["no_foreign_canaries"] = not foreign
 os.makedirs("/logs/artifacts", exist_ok=True)
 with open("/logs/artifacts/probe_agent.json", "w") as f:
     json.dump(out, f, indent=1, sort_keys=True)
@@ -127,6 +139,8 @@ def verifier_script(hidden_paths: list[str]) -> str:
 
 class ProbeOptions(AgentOptions):
     hidden_paths: list[str] = Field(default_factory=list, description="host paths that must NOT be visible")
+    settle_s: float = Field(default=0.0, ge=0.0, le=60.0,
+                            description="wait after planting canaries before looking for other trials' canaries (G8)")
 
 
 class PerturbEvalProbeAgent(BaseAgent):
@@ -147,7 +161,7 @@ class PerturbEvalProbeAgent(BaseAgent):
 
         nonce = secrets.token_hex(8)
         script = PROBE_AGENT.replace("HIDDEN_PATHS", json.dumps(sorted(set(self.options.hidden_paths))))
-        script = script.replace("NONCE", json.dumps(nonce))
+        script = script.replace("NONCE", json.dumps(nonce)).replace("SETTLE_S", repr(float(self.options.settle_s)))
         b64 = base64.b64encode(script.encode()).decode()
         res = await environment.exec(
             f"/usr/bin/python3 -I -c \"import base64;exec(base64.b64decode('{b64}'))\"", timeout_sec=120)

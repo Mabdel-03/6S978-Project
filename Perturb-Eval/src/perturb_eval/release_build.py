@@ -349,6 +349,14 @@ def _maybe_sha(p: Path) -> str | None:
 
 
 # ---------------------------------------------------------------------------------------------------------- render
+def partition_label(meta: dict[str, Any]) -> str:
+    """``partition`` of a one-profile meta; for a ``membership`` meta (P04/P05) its partitions joined by ``+`` in
+    sorted order (``dev+test``: dev under one profile, test under another)."""
+    if "partition" in meta or "membership" not in meta:
+        return str(meta.get("partition"))
+    return "+".join(sorted(set((meta.get("membership") or {}).values()))) or "None"
+
+
 def task_name(release_merkle: str, episode_id: str) -> str:
     return "pe-" + hashlib.sha256(f"{release_merkle}\0{episode_id}".encode()).hexdigest()[:12]
 
@@ -359,6 +367,7 @@ def render_subset(root: Path, name: str, *, backend: str, families: Iterable[str
                   log=print) -> dict[str, Any]:
     from .harbor.g1 import sif_from_lock
     from .harbor.render import TaskBundle, render_task, roundtrip_check
+    from .runs.predict import in_partitions
 
     root = Path(root)
     rel = root / "releases" / name
@@ -371,7 +380,8 @@ def render_subset(root: Path, name: str, *, backend: str, families: Iterable[str
         golds = {g["episode_id"]: g for g in _jsonl(rel / "private" / fam / "gold.jsonl")}
         for e in _jsonl(rel / "public" / fam / "episodes.jsonl"):
             m = metas[e["episode_id"]]
-            if str(m.get("partition")) not in partitions:
+            # P04/P05 metas carry a per-profile ``membership`` instead of one ``partition`` (same rule as predict)
+            if not (in_partitions(m, partitions) or str(m.get("partition")) in partitions):
                 continue
             if want is not None and e["episode_id"] not in want:
                 continue
@@ -383,7 +393,7 @@ def render_subset(root: Path, name: str, *, backend: str, families: Iterable[str
     subset = subset or "-".join(families) + "_" + "-".join(sorted(partitions))
     out = root / "harbor" / name / backend / subset
     plan = {"release": name, "release_merkle": mk, "backend": backend, "subset": subset, "path": str(out),
-            "n_tasks": len(selected)}
+            "n_tasks": len(selected), "partitions": sorted(partitions)}
     if dry_run:
         return {"dry_run": True, **plan}
     sif_path = sif_sha = None
@@ -405,7 +415,7 @@ def render_subset(root: Path, name: str, *, backend: str, families: Iterable[str
             sub_b, env_b, files = oracle_bundle(ep, gold, arrays)
             tn = task_name(mk, ep.episode_id)
             b = TaskBundle(task_name=tn, episode=ep, gold=gold, oracle_submission=sub_b, oracle_execution=env_b,
-                           metadata={"release": name, "release_merkle": mk, "partition": str(m.get("partition"))},
+                           metadata={"release": name, "release_merkle": mk, "partition": partition_label(m)},
                            extra_tests={"gold_profile.npz": prof} if prof is not None else {},
                            oracle_profiles=files)
             sections = render_task(ar.staging / tn, b, backend, sif_path=sif_path, sif_sha256=sif_sha,

@@ -55,7 +55,9 @@ def generate(tok, model, prompts: list[str], budgets: list[int] | int, batch: in
         ps, bs = prompts[i:i + batch], budgets[i:i + batch]
         enc = tok(ps, return_tensors="pt", padding=True).to(device)
         with torch.no_grad():
-            g = model.generate(**enc, max_new_tokens=max(bs), do_sample=False, pad_token_id=pad)
+            # use_cache=True: the C2S checkpoints' generation_config sets use_cache false, which re-runs the whole
+            # sequence per new token (O(n^2); ~25 min per batch of 8 x 4k tokens on an L40S)
+            g = model.generate(**enc, max_new_tokens=max(bs), do_sample=False, pad_token_id=pad, use_cache=True)
         n_in = enc["input_ids"].shape[1]
         for j, b in enumerate(bs):
             new = g[j, n_in:n_in + b].tolist()

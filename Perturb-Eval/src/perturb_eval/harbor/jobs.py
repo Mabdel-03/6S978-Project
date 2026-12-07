@@ -43,8 +43,11 @@ def builtin_agent(name: str) -> dict[str, Any]:
     return {"name": name}
 
 
-def probe_agent(hidden_paths: list[str]) -> dict[str, Any]:
-    return {"import_path": PROBE_IMPORT, "kwargs": {"hidden_paths": sorted(set(hidden_paths))}}
+def probe_agent(hidden_paths: list[str], settle_s: float = 0.0) -> dict[str, Any]:
+    kw: dict[str, Any] = {"hidden_paths": sorted(set(hidden_paths))}
+    if settle_s:
+        kw["settle_s"] = float(settle_s)
+    return {"import_path": PROBE_IMPORT, "kwargs": kw}
 
 
 def job_config(*, job_name: str, jobs_dir: str | Path, dataset_path: str | Path, agents: list[dict[str, Any]],

@@ -1,0 +1,111 @@
+# Preregistered primary comparisons (spec §13.1, §13.5, §13.6, §1.1, T-A08; DR-036).
+# Frozen at G6, BEFORE any test-partition prediction exists. Everything not listed here is exploratory/descriptive.
+# Changing this file after the first test prediction is a protocol violation (the analysis refuses a sha mismatch).
+schema_version: "1.0.0"
+registry_id: core-primary-v1
+frozen_utc: "2026-12-07"
+amendments:   # every change before the first test prediction, with its decision record
+  - {date: "2026-12-07", decision: DR-044, change: "PC5 metric -> pearson_gain_vs_mean_shift (CellGemma's P04 artifact is on its native scale: no MSE by construction, DR-028); PC5 filters to q01 numeric_delta; B* computed on scored dev episode rows (baselines episodes + select_comparator); PC6 recorded as not estimable by construction (14 test combination clusters < 30)"}
+correction: {method: holm, alpha: 0.05, family: all_listed}   # one family of 8; non-estimable -> p = 1 (conservative)
+test:
+  statistic: paired_difference          # metric(system) - metric(comparator) on the SAME cohort episodes/queries
+  interval: {method: paired_cluster_bootstrap, B: 2000, level: 0.95, seed: 20261207}
+  p_value: two_sided_bootstrap          # 2 x min(share of bootstrap differences <= 0, share >= 0), floored at 1/B
+  draw: 0                               # draws 1-2 report generation variability, never the primary test
+denominators: >-
+  Spec §13.6. Model failures (invalid_output, length_limit, missing answer, abstained) are INCORRECT in the system's
+  denominator. A comparison whose system declares the cohort unsupported_interface, or whose cohort has fewer than
+  30 clusters or no class-sufficient cell, is reported "not estimable" and enters the Holm family with p = 1.
+cohort:
+  partition: test
+  selection: deterministic_group_sample   # outcome-blind, salted by cluster; frozen to runs/_plans/<run>/ before generation
+  development_exposure: exclude_development_exposed   # T-L10: conditions in derived/exposure inventory are a separate stratum
+  system_exposure: report                 # checkpoint training exposure (exposure matrix) is reported on every row, not filtered
+comparator_rule:
+  # B*_F = the registered non-LLM baseline with the highest DEV primary metric on the same family x profile,
+  # computed on scored dev episode rows (`perturb-eval baselines episodes` -> baselines.episodes.select_comparator;
+  # failures incorrect as in the denominators above; DR-044), ties -> earlier in this order; frozen (name +
+  # fit-manifest sha) in runs/<run>/primary/comparators.json before test opening.
+  candidates: [no_change, gene_prior, mean_shift, knn, ridge, control_expression]
+comparisons:
+  - id: PC1
+    claim: "Better perturbation prediction (H1): unseen target"
+    family: P03
+    profile: G02
+    view: baseline_profile
+    metric: balanced_accuracy           # 3-class determinate labels (up/down/equivalent_mean), unresolved masked
+    cluster: target
+    system: cellgemma_e4b
+    comparator: "B*_P03_G02"
+  - id: PC2
+    claim: "Better perturbation prediction (H1): unseen target, general reasoning LLM"
+    family: P03
+    profile: G02
+    view: baseline_profile
+    metric: balanced_accuracy
+    cluster: target
+    system: qwen3_8b_think
+    comparator: "B*_P03_G02"
+  - id: PC3
+    claim: "Transfers to a new context (H1): all K562 treated outcomes held out"
+    family: P03
+    profile: G04
+    view: baseline_profile
+    metric: balanced_accuracy
+    cluster: target
+    system: cellgemma_e4b
+    comparator: "B*_P03_G04"
+  - id: PC4
+    claim: "Transfers to a new context (H1), general reasoning LLM"
+    family: P03
+    profile: G04
+    view: baseline_profile
+    metric: balanced_accuracy
+    cluster: target
+    system: qwen3_8b_think
+    comparator: "B*_P03_G04"
+  - id: PC5
+    claim: "Better effect-profile prediction (H1): correlation gain over context mean shift, unseen target"
+    family: P04
+    profile: G02
+    view: baseline_profile
+    query_kind: numeric_delta           # q01 only (q02 signed_rank has no numeric endpoint)
+    metric: pearson_gain_vs_mean_shift  # DR-044: mean Pearson(system) - mean Pearson(mean shift), same q01 queries
+    scope: all                          # DR-028 scope; gold_top50 is the reported companion, not tested
+    missing_numeric: zero_correlation   # a failed/absent/constant prediction counts Pearson 0 (q01 reward convention)
+    companion: skill_mse_vs_mean_shift  # reported, not tested: defined only for systems on the query's numeric scale
+    cluster: target
+    system: cellgemma_e4b
+    comparator: mean_shift              # fixed by the spec's P04 primary metric, not by the dev rule
+  - id: PC6
+    claim: "Composes known biological effects (H1): held-out combinations, components hidden"
+    family: P07
+    profile: G06
+    variant: components_hidden
+    view: baseline_profile
+    metric: balanced_accuracy
+    cluster: combination
+    system: qwen3_8b_think
+    comparator: additive                # fixed by the spec's P07 primary metric (skill over additive singles)
+    note: "not estimable by construction (DR-044): the G06 test components-hidden cohort has 14 combination clusters (< 30); enters Holm with p = 1"
+  - id: PC7
+    claim: "Uses baseline transcriptomics (H2): within-model baseline-input ablation (DGN01)"
+    family: P03
+    profile: G02
+    metric: balanced_accuracy
+    cluster: target
+    system: qwen3_8b_think
+    paired_views: {full: baseline_profile, ablated: metadata_only}   # same episodes, same draw
+  - id: PC8
+    claim: "Uses provided signature evidence (H2): I02 signature adds over the gene name"
+    family: I02
+    profile: G02
+    metric: accuracy
+    cluster: episode
+    system: qwen3_8b_think
+    paired_views: {full: full, ablated: name_only}
+not_tested:
+  H3: >-
+    "Mechanism competence predicts transfer" is registered as NOT TESTED in v0.1 (spec §13.7): the evaluated systems
+    are too few and too related to form a population. Mechanism scores are computed before transfer labels are opened
+    and reported descriptively (rank relationships, paired within-model ablations) only.

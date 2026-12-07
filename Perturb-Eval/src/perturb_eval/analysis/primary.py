@@ -6,10 +6,11 @@ or host-scored baseline submissions (both go through ``aggregate.episode_rows``)
 * ``system`` vs ``comparator`` (PC1-PC6): rows are aligned on (episode_id, query_id); the comparator must cover every
   eligible system query (a comparator gap is an error, never a silent subset);
 * ``paired_views`` (PC7-PC8): the two views of one experimental unit are aligned on (pair_key, query_id, readout);
-  ``pair_key`` is the view-independent unit (P03: family|split profile|condition; I02: parent_episode_id).
+  ``pair_key`` is the view-independent unit (P01-P03/P05: family|split profile|units; I02: parent_episode_id).
 
 Only eligible queries count. Model failures stay in the denominator as incorrect (label ``<failed>``; spec §13.6);
-for MSE skill a missing numeric answer is scored as the no-change prediction (``missing_numeric: no_change``).
+for MSE skill a missing numeric answer is scored as the no-change prediction (``missing_numeric: no_change``); for
+the scale-free Pearson gain (PC5, DR-044) it counts 0.
 Uncertainty: paired cluster bootstrap (clusters resampled with replacement; both arms recomputed on the same draw),
 95% percentile interval, two-sided bootstrap p (floored at 1/B). Holm over the whole registered family; a
 non-estimable comparison enters with p = 1. Deterministic for fixed inputs and seed (T-A09).
@@ -66,13 +67,23 @@ def _acc(rows: Sequence[QRow]) -> float:
     return math.fsum(float(r.correct or 0.0) for r in rows) / len(rows)
 
 
-def _mse(r: QRow, scope: str) -> float:
+def _mse(r: QRow, scope: str, other: QRow | None = None) -> float:
     v = r.detail.get(f"{scope}.mse")
-    if v is None:  # failed / absent numeric answer -> no-change prediction
+    if v is None:  # failed / absent numeric answer -> no-change prediction (its MSE depends on gold only, so the
+        # paired row of the same query supplies it when the failed row carries no detail)
         v = r.detail.get(f"{scope}.mse_no_change")
+        if v is None and other is not None:
+            v = other.detail.get(f"{scope}.mse_no_change")
     if v is None:
         raise ValueError(f"{r.episode_id}/{r.query_id}: no {scope}.mse or {scope}.mse_no_change to score")
     return float(v)
+
+
+def _pearson(r: QRow, scope: str) -> float:
+    """Scale-free P04 endpoint (DR-028, DR-044): Pearson over the gold-selected set; a failed, absent or constant
+    prediction carries no correlation and counts 0 (the q01 reward's convention)."""
+    v = r.detail.get(f"{scope}.pearson")
+    return float(v) if v is not None and math.isfinite(float(v)) else 0.0
 
 
 def metric_fn(name: str, scope: str = "all") -> Callable[[list[tuple[QRow, QRow]]], tuple[float, float]]:
@@ -82,12 +93,18 @@ def metric_fn(name: str, scope: str = "all") -> Callable[[list[tuple[QRow, QRow]
         return lambda P: (_acc([a for a, _ in P]), _acc([b for _, b in P]))
     if name == "skill_mse_vs_mean_shift":
         def skill(P):
-            sa = math.fsum(_mse(a, scope) for a, _ in P)
-            sb = math.fsum(_mse(b, scope) for _, b in P)
+            sa = math.fsum(_mse(a, scope, b) for a, b in P)
+            sb = math.fsum(_mse(b, scope, a) for a, b in P)
             # value_a is the system's skill over the comparator; value_b (the comparator against itself) is 0
             return ((1.0 - sa / sb) if sb > 0 else float("nan")), 0.0
         return skill
+    if name == "pearson_gain_vs_mean_shift":  # DR-044: PC5 for a native-scale system (no MSE by construction)
+        return lambda P: (math.fsum(_pearson(a, scope) for a, _ in P) / len(P),
+                          math.fsum(_pearson(b, scope) for _, b in P) / len(P))
     raise ValueError(f"unknown primary metric {name}")
+
+
+NUMERIC_METRICS = ("skill_mse_vs_mean_shift", "pearson_gain_vs_mean_shift")
 
 
 # ------------------------------------------------------------------------------------------------------ alignment
@@ -166,6 +183,9 @@ def estimability(pairs: list[tuple[QRow, QRow]], metric: str) -> str | None:
 def run_comparison(comp: dict[str, Any], sys_rows: Sequence[QRow], cmp_rows: Sequence[QRow],
                    test: dict[str, Any]) -> dict[str, Any]:
     by_parent = "paired_views" in comp
+    if comp.get("query_kind"):  # e.g. P04 q01 numeric_delta: the q02 signed_rank rows have no numeric endpoint
+        sys_rows = [r for r in sys_rows if r.kind == comp["query_kind"]]
+        cmp_rows = [r for r in cmp_rows if r.kind == comp["query_kind"]]
     pairs = align(sys_rows, cmp_rows, by_parent)
     why = estimability(pairs, comp["metric"])
     base = {"id": comp["id"], "claim": comp["claim"], "family": comp["family"], "profile": comp["profile"],
@@ -176,7 +196,7 @@ def run_comparison(comp: dict[str, Any], sys_rows: Sequence[QRow], cmp_rows: Seq
     iv = test["interval"]
     res = paired_cluster_bootstrap(pairs, metric_fn(comp["metric"], comp.get("scope", "all")),
                                    int(iv["B"]), int(iv["seed"]))
-    if comp["metric"] != "skill_mse_vs_mean_shift":
+    if comp["metric"] not in NUMERIC_METRICS:
         sys_lab = _labels([a for a, _ in pairs])
         base["predicted_class_distribution"] = M.class_distribution(sys_lab)
         base["gold_class_distribution"] = M.class_distribution([a.gold for a, _ in pairs])

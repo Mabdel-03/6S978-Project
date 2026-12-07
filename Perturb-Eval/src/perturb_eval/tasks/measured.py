@@ -291,12 +291,23 @@ def program_evidence(names: list[str], members: dict[str, list[str]], symbol_of:
     return out
 
 
+# DR-045 (T-M04, spec §3.2 "further reduced if a model's native context budget requires it"): P05 shards hold at most
+# 7 programs. Each queried program adds its membership evidence and a 60-member control row, up to 2,126 prompt tokens
+# (Mistral tokenizer; 1,940 Qwen3). The worst case over every context (overhead + the 7 most expensive programs) plus
+# the composite tool block (<= 1,310 tokens) fits the smallest text-system budget, Qwen3 thinking:
+# 32,768 - 16,384 = 16,384 tokens. At 8 the bound is 16,529, which does not fit. The scheme tag is part of the episode
+# id, so a re-sharded episode never reuses an id with different content.
+P05_PROGRAMS_PER_SHARD = 7
+P05_SHARD_SCHEME = f"k{P05_PROGRAMS_PER_SHARD}"
+
+
 def public_p05(sid: str, stem: str, parents, assignments: dict[str, dict[str, str]],
                asset_of: Callable[[str, str], dict[str, Any]], prog_of: Callable[[str], dict[str, Any]],
                symbol_of: Callable[[str], str | None], partitions: Iterable[str] = ("dev", "test"),
                view: str = "baseline_profile") -> list[TaskRecord]:
     """One parent per measured condition (profile-independent, membership in meta like P04); every program of the
-    context's frozen definition is queried, in balanced outcome-blind shards of <= 32. ``prog_of(context_key)`` is
+    context's frozen definition is queried, in balanced outcome-blind shards of <= ``P05_PROGRAMS_PER_SHARD``
+    (DR-045). ``prog_of(context_key)`` is
     the PUBLIC control-only program asset record (members, eps_prog, handle)."""
     parts = set(partitions)
     out = []
@@ -310,9 +321,9 @@ def public_p05(sid: str, stem: str, parents, assignments: dict[str, dict[str, st
         inter = intervention_of(r, mod)
         names = sorted(pa["programs"])
         pid = parent_id(r.node, view)
-        shards = balanced_shards(names, key=lambda x: x, salt=f"P05/{r.condition_id}")
+        shards = balanced_shards(names, key=lambda x: x, salt=f"P05/{r.condition_id}", max_n=P05_PROGRAMS_PER_SHARD)
         for si, sn in enumerate(shards):
-            eid = opaque("P05", r.condition_id, view, si)
+            eid = opaque("P05", r.condition_id, view, P05_SHARD_SCHEME, si)
             queries = [{"query_id": f"q{k + 1:02d}", "condition_id": "i1", "readout": {"kind": "program", "id": n},
                         "prediction_kind": "direction3", "classes": ["up", "down", "equivalent_mean"],
                         "effect_scale": "program_activation", "reference_frame": "matched_control",
@@ -339,7 +350,7 @@ def public_p05(sid: str, stem: str, parents, assignments: dict[str, dict[str, st
             meta = {"family": "P05", "membership": member, "source_id": sid, "store": stem,
                     "arm_kind": "combination" if is_combination(r.intervention_key) else "single",
                     "context_key": r.context_key, "condition_id": r.condition_id, "node": r.node, "view": view,
-                    "shard": si, "n_shards": len(shards), "modality": mod,
+                    "shard": si, "n_shards": len(shards), "shard_scheme": P05_SHARD_SCHEME, "modality": mod,
                     "query_programs": {q["query_id"]: q["readout"]["id"] for q in queries},
                     "program_sources": {n: pa["programs"][n]["source"] for n in sn},
                     "program_sizes": {n: pa["programs"][n]["n_members"] for n in sn},

@@ -806,6 +806,8 @@ def baselines_evaluate(partition: str = typer.Option("dev", "--partition"),
     if partition == "test" and not allow_test:
         raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
     r = resolve_root(root)
+    if partition == "test":
+        _refuse_unfrozen_test(r)
     v, splits = _splits(r)
     ref = r / "raw" / "REF_HGNC"
     hgnc = HGNC(ref / "hgnc_complete_set.txt")
@@ -843,6 +845,8 @@ def baselines_legacy(release: str = typer.Option(..., "--release"),
     if "test" in partition and not allow_test:
         raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
     r = resolve_root(root)
+    if "test" in partition:
+        _refuse_unfrozen_test(r)
     ref = r / "raw" / "REF_HGNC"
     hgnc = HGNC(ref / "hgnc_complete_set.txt")
     kn = Knowledge(r / "raw" / "REF_REACTOME" / "ReactomePathways.gmt.zip",
@@ -892,6 +896,8 @@ def baselines_episodes(family: list[str] = typer.Option(["P03", "P04", "P07"], "
     if partition == "test" and not allow_test:
         raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
     r = resolve_root(root)
+    if partition == "test":
+        _refuse_unfrozen_test(r)
     ids = None
     if episode_ids:
         txt = Path(episode_ids).read_text().strip()
@@ -1112,7 +1118,7 @@ def run_cellgemma_hf_plan(run_id: str = typer.Option(..., "--run-id"), family: l
         raise SystemExit(f"configs/models/cellgemma.yaml generation_engine is not hf_batch ({eng_name})")
     man, cfg_sha = model_manifest_sha256(system), system_config_sha256(system, eng_name)
     items, _ = _predict_items(r, family, partition, view_filter, limit, sample_seed, episode_ids_file, draws,
-                              extra_draw_ids, extra_draws, task_set)
+                              extra_draw_ids, extra_draws, task_set, freeze_system=system)
     coll: dict = {}
     eng = CellGemmaEngine(_cellgemma_runtime(r, run_id, None, None, None, collector=coll), None)
     st: Counter = Counter()
@@ -1260,7 +1266,8 @@ def run_predict(system: str = typer.Option(..., "--system"), run_id: str = typer
 
     own_profile = (_ls()["systems"].get(system) or {}).get("split_profile")  # DR-024: adapted systems
     items, extra_ids = _predict_items(r, family, partition, view_filter, limit, sample_seed, episode_ids_file, draws,
-                                      extra_draw_ids, extra_draws, task_set, split_profile=own_profile)
+                                      extra_draw_ids, extra_draws, task_set, split_profile=own_profile,
+                                      freeze_system=system)
     run_dir = r / "runs" / run_id
     hg = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
 
@@ -1369,15 +1376,31 @@ def _cellgemma_runtime(r: Path, run_id: str, base_url: Optional[str], key: Optio
                             served_model=served_model, engine=engine, collector=collector)
 
 
+def _refuse_unfrozen_test(r: Path, systems: Optional[list[str]] = None) -> None:
+    """T-H09 for host-side test work with no model system (baselines): the text protocol, scorer and every frozen
+    config must equal ``configs/runs/final_freeze.json`` (exit 3)."""
+    from .runs.freeze import check as freeze_check
+
+    probs = freeze_check(r, systems or [])
+    if probs:
+        print(f"[freeze] HARD STOP (T-H09, final-test freeze): {'; '.join(probs[:12])}", file=sys.stderr)
+        raise SystemExit(3)
+
+
 def _predict_items(r: Path, family: list[str], partition: list[str], view_filter: list[str], limit: Optional[int],
                    sample_seed: int, episode_ids_file: Optional[str], draws: list[int],
                    extra_draw_ids: Optional[str], extra_draws: list[int],
-                   task_set: str = "v0.1.0", split_profile: Optional[str] = None) -> tuple[list, set[str]]:
+                   task_set: str = "v0.1.0", split_profile: Optional[str] = None,
+                   freeze_system: Optional[str] = None) -> tuple[list, set[str]]:
     """The (episode, draw) plan of a predict run; shared by `run predict` and `run cellgemma-hf-plan`.
 
     ``split_profile`` (a system registered with one, DR-024): every selected episode must belong to that profile and,
-    when partitions are given, sit in one of them *under that profile*. Anything else refuses the whole plan."""
+    when partitions are given, sit in one of them *under that profile*. Anything else refuses the whole plan.
+    ``freeze_system``: a plan that touches a test episode is final-test execution and runs only if the system, the
+    text protocol, the scorer and every frozen config equal ``configs/runs/final_freeze.json`` (T-H09; exit 3)."""
     from .hashing import sha256_obj
+    from .runs.freeze import check as freeze_check
+    from .runs.freeze import touches_test
     from .runs.predict import PlanItem, profile_scope_violations, select_episodes
     from .schemas.episode import Episode
 
@@ -1387,8 +1410,10 @@ def _predict_items(r: Path, family: list[str], partition: list[str], view_filter
     ids = set(Path(episode_ids_file).read_text().split()) if episode_ids_file else None
     extra_ids = set(Path(extra_draw_ids).read_text().split()) if extra_draw_ids else set()
     items = []
+    test_touched = False
     for fam in family:
         sel = select_episodes(task_root, fam, partition or None, view_filter or None, limit, sample_seed, ids)
+        test_touched = test_touched or touches_test([m for _, m in sel], partition or None)
         if split_profile:
             bad = profile_scope_violations([m for _, m in sel], split_profile, partition or None)
             if bad:
@@ -1400,6 +1425,14 @@ def _predict_items(r: Path, family: list[str], partition: list[str], view_filter
             ds = list(draws) + ([d for d in extra_draws if d not in draws] if e.episode_id in extra_ids else [])
             for d in ds:
                 items.append(PlanItem(e, sha256_obj(e), d, fam))
+    if test_touched:
+        if not freeze_system:
+            raise SystemExit("refusing: this plan touches test episodes and names no system to check against the "
+                             "final freeze (T-H09)")
+        probs = freeze_check(r, [freeze_system])
+        if probs:
+            print(f"[predict] HARD STOP (T-H09, final-test freeze): {'; '.join(probs[:12])}", file=sys.stderr)
+            raise SystemExit(3)
     return items, extra_ids
 
 
@@ -1624,6 +1657,28 @@ def models_c2s_parity(system: str = typer.Option(..., "--system"), run_id: str =
     _receipt({k: rep[k] for k in ("n_prompts", "passed", "failures", "metrics")} | {"celltype": rep.get("celltype")})
     if not rep["passed"]:
         raise SystemExit(1)
+
+
+@run_app.command("freeze")
+def run_freeze(system: list[str] = typer.Option(..., "--system", help="every system of the final grid"),
+               release: list[str] = typer.Option(..., "--release", help="every release the final grid packages"),
+               check_only: bool = typer.Option(False, "--check", help="compare against the recorded freeze; write nothing"),
+               root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """T-H09 (DR-044): record the final-test freeze once (configs/runs/final_freeze.json, O_EXCL), or --check it."""
+    from .runs import freeze as fz
+
+    r = resolve_root(root)
+    if check_only:
+        probs = fz.check(r, system, release)
+        _receipt({"freeze": str(fz.FREEZE_PATH), "frozen": not probs, "problems": probs})
+        raise SystemExit(0 if not probs else 3)
+    try:
+        rec = fz.write(r, system, release)
+    except fz.FreezeRefusal as e:
+        print(f"[freeze] refused: {e}", file=sys.stderr)
+        raise SystemExit(3)
+    _receipt({"freeze": str(fz.FREEZE_PATH), "systems": sorted(rec["systems"]),
+              "excluded_systems": rec["excluded_systems"], "releases": rec["releases"], "scorer": rec["scorer"]})
 
 
 @run_app.command("pilot-plan")

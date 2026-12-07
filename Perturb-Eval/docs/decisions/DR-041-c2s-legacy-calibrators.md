@@ -62,3 +62,23 @@ and always next to the `control_expression_only` baseline (A6).
    metrics (Brier, log loss) for profile systems are labelled `uncalibrated (margin rule)`.
 3. `c2s_scale_27b` and `pythia_410m` get calibrators only if they produce calibration-set profiles. Until then they
    use the fixed map, labelled `uncalibrated`.
+
+## Addendum (2026-12-07): `pythia_410m` calibrator
+
+Pythia-410M produced calibration-set profiles in job 32050639 (run `calib-c2s-20261207`, the same 843 TRAIN episodes:
+771 `ok`, 72 `unsupported_interface` metadata-only views). Its calibrator was fitted by the same rule (same features,
+cluster folds and L2 choice) and is frozen as `locks/calibrators/pythia_410m.legacy.v1.json` (sha256 `cc65f6f9…`).
+It is named in `serving.yaml`, which changes `pythia_410m`'s `system_config_sha256`. No Pythia task prediction
+existed before this, so no row is relabelled.
+
+| System | Kind | Out-of-fold log loss: base rate / fixed map / fitted | Pooled AUROC fitted | `listed` share |
+|---|---|---|---|---|
+| `pythia_410m` | binary_de | 0.411 / 2.002 / **0.283** | 0.735 | 0.086 |
+| | binary_direction | 0.676 / 0.747 / **0.653** | 0.593 | |
+| `c2s_original_410m` (above) | binary_de | 0.411 / 0.774 / 0.238 | 0.872 | 0.209 |
+
+Pythia is the base LM of C2S-410M with no cell-sentence training (DR-027), and its control sentence has 200 genes, not
+1,000. Its `listed` coefficient again carries the weight: 0.55 per SD, against 0.05 for `abs_v`. A pooled AUROC of
+0.735 from a model that has never seen a cell sentence is the gene-prior shortcut in its plainest form. The parent
+pair is therefore read through within-gene AUROC and beside `control_expression_only`, exactly as for C2S.
+

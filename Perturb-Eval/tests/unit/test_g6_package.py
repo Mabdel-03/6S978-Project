@@ -88,3 +88,44 @@ def test_receipt_dirs_are_unique_per_job_and_exclusive(tmp_path, monkeypatch):
         pk.unique_out_dir(tmp_path / "harbor" / "sys")
     src = (pk.__file__ and open(pk.__file__).read())
     assert 'name = f"replay-{a.system}-{out.name}"' in src and 'rec["n_trial_exceptions"] == 0' in src
+
+
+def test_fixed_input_context_overflow_is_a_coverage_gap_not_a_model_failure(tmp_path):
+    """Spec §9.7 / DR-045: a request whose every call the server refused for prompt + declared cap > native context is
+    ``context_overflow`` (never a trial, never a zero), even though the refusal is in the ledger; a CW episode whose
+    conversations mix refusal with model-controlled max_new_tokens exhaustion stays a packaged model failure."""
+    run = tmp_path / "run"
+    (run / "predict").mkdir(parents=True)
+    led = RequestLedger(run / "ledger" / "sys", "w1")
+    refused = {"status": "length_limit", "finish_reason": "context_overflow",
+               "failure": {"code": "context_overflow", "detail": "prompt contains at least 16385 input tokens"}}
+    mixed = {"status": "length_limit", "finish_reason": "mixed:context_overflow,length",
+             "failure": {"code": "context_overflow", "detail": '{"conversation_status": {}}'}}
+    budget = {"status": "length_limit", "finish_reason": "length", "failure": {"code": "max_new_tokens"}}
+    for rid, resp in (("a", refused), ("b", mixed), ("c", budget), ("d", {"status": "ok"})):
+        led.append(request_id=rid, request_sha256=rid, response=resp, engine="e", created_utc="t")
+    rows = [{"request_id": "a", "status": "length_limit", "code": "context_overflow"},
+            {"request_id": "b", "status": "length_limit", "code": "context_overflow"},
+            {"request_id": "c", "status": "length_limit", "code": "max_new_tokens"},
+            {"request_id": "d", "status": "ok", "code": None}]
+    (run / "predict" / "sys.1.requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    outs = pk.request_outcomes(run, "sys")
+    assert pk.context_gap_ids(run, "sys", outs) == {"a"}
+    assert pk.is_context_gap({"response": refused}) and not pk.is_context_gap({"response": mixed})
+    assert not pk.is_context_gap(None)
+
+    root, sub, tasks = _rendered(tmp_path)
+    names = sorted(tasks)
+    cfg, man = "c" * 64, "m" * 64
+
+    def rid(tn):
+        ep, _ = parse_instruction_episode((sub / tn / "instruction.md").read_text())
+        return request_id(run_id="r1", system_config_sha256=cfg, model_manifest_sha256=man,
+                          episode_public_sha256=sha256_obj(ep), view="full", draw_index=0)
+
+    r0, r1 = rid(names[0]), rid(names[1])
+    outcomes = {r0: {"request_id": r0, "status": "length_limit", "code": "context_overflow"},
+                r1: {"request_id": r1, "status": "length_limit", "code": "context_overflow"}}
+    cls = pk.classify(tasks, sub, run_id="r1", cfg_sha=cfg, man_sha=man, view="full", draw=0, outcomes=outcomes,
+                      ledger_ids={r0, r1}, gap_ids={r0})
+    assert [cls[n]["class"] for n in names[:2]] == ["context_overflow", "packaged"]

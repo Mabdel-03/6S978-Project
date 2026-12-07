@@ -74,3 +74,20 @@ def test_grid_counts_read_partition_or_membership(tmp_path):
         p.parent.mkdir(parents=True)
         p.write_text("".join(json.dumps(r) + "\n" for r in rows))
     assert B.grid_counts(tmp_path, "v", ["P01", "P05", "P09"]) == {"P01": 1, "P05": 2}
+
+
+def test_pilot_report_gap_only_receipts_and_context_overflow_counts(tmp_path):
+    from perturb_eval.analysis.pilot_report import declared_unsupported, receipts_for
+
+    d = tmp_path / "runs" / "r1" / "harbor" / "sysA"
+    p = d / "g"
+    p.mkdir(parents=True)
+    (p / "receipt.json").write_text(json.dumps({"system_config_sha256": "cur", "passed": False, "complete": True,
+                                                "classes": {"context_overflow": 2, "declared_unsupported": 1}}))
+    (p / "classification.json").write_text(json.dumps({"t1": {"family": "P05", "class": "context_overflow"},
+                                                       "t2": {"family": "P05", "class": "context_overflow"},
+                                                       "t3": {"family": "M04", "class": "declared_unsupported"}}))
+    used, excl, unsup = receipts_for(tmp_path, ["r1"], "sysA", "cur")
+    assert used == [] and unsup == [p] and excl == []
+    assert declared_unsupported(unsup) == {"M04": 1}
+    assert declared_unsupported(unsup, "context_overflow") == {"P05": 2}

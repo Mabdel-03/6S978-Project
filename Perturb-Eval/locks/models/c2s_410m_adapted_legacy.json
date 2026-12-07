@@ -1,0 +1,57 @@
+{
+ "architectures": [
+  "GPTNeoXForCausalLM"
+ ],
+ "data_sha256": "2e667c3a0dea298c6499966888b4489074860dbcffc334d3bbb57f7cded95a2b",
+ "files": {
+  "config.json": {
+   "blob": null,
+   "bytes": 900,
+   "sha256": "cbb29a05dabd5f8596b8e766e7018131cadc31d47dedfc416498f159123f2a5a"
+  },
+  "generation_config.json": {
+   "blob": null,
+   "bytes": 133,
+   "sha256": "c4031368f42d67516d394d8c5f846ed693da67fc428a13f9a10dfd85e4303e13"
+  },
+  "model.safetensors": {
+   "blob": null,
+   "bytes": 1621370224,
+   "sha256": "3c0ea667289781a94b0bbd8732bfadea838c32ef405b825230ee872accfe59f9"
+  },
+  "special_tokens_map.json": {
+   "blob": null,
+   "bytes": 473,
+   "sha256": "57491904f8680d4b52ed440f1f7ba48cad1c31ecf3eb453b03484e6ff4723ae8"
+  },
+  "tokenizer.json": {
+   "blob": null,
+   "bytes": 2114042,
+   "sha256": "870f4e2baa6b683221fa52004d5d6f40ab8c9d31961617304b78c910c2c3caf2"
+  },
+  "tokenizer_config.json": {
+   "blob": null,
+   "bytes": 4845,
+   "sha256": "3c4f587ac3a67c3964d3e84248f95ffc8e4f0e64d9de677692df39aa35eb2d11"
+  },
+  "training_manifest.json": {
+   "blob": null,
+   "bytes": 6806,
+   "sha256": "79f362e787f4fc610225c784642d3121f8dd53db4e3cb501b650443cb56ca5eb"
+  }
+ },
+ "files_digest": "8e3696a983ce23c8c55029f7936926fb8be8a3be7320827f529987dcdd90d852",
+ "license": null,
+ "local_snapshot": true,
+ "max_position_embeddings": 8192,
+ "model_type": "gpt_neox",
+ "parent_system": "c2s_original_410m",
+ "regime": "adapted",
+ "repo_id": "perturb-eval-local/c2s_410m_adapted_legacy",
+ "resolved_utc": "2026-12-07T09:42:18Z",
+ "revision": "8e3696a983ce23c8c55029f7936926fb8be8a3be7320827f529987dcdd90d852",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/adapted/c2s_410m_adapted_legacy/final",
+ "split_profile": "G00",
+ "system_id": "c2s_410m_adapted_legacy"
+}

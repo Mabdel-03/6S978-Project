@@ -8,7 +8,8 @@ release whose PRIVATE gold gives truth, clusters and strata. Per trial the aggre
 * the submitted ``submission.json`` from the trial artifacts, because verifier rows hold only p(true class) and
   within-gene AUROC needs the full probability vector.
 
-Denominators (§13.6). Expected cells = packaged + declared_unsupported + infra (from the receipt classification).
+Denominators (§13.6). Expected cells = packaged + declared_unsupported + context_overflow + infra (from the receipt
+classification); declared_unsupported and context_overflow (spec §9.7) are coverage gaps, never scored.
 Model failures (invalid_output, length_limit, missing answer, ...) stay in every objective denominator as incorrect,
 with probability 0.5 (binary) or uniform (multiclass) in AUROC (B6). Declared-unsupported and infra cells are counted
 and reported, never scored as zeros. Every accuracy is reported beside the predicted-class AND gold-class
@@ -61,7 +62,7 @@ class QRow:
     probs: dict[str, float] | None
     classes: list[str]
     detail: dict[str, Any] = field(default_factory=dict)
-    parent: str = ""  # parent_episode_id (I02 views share it; P03/P05 views do not: it is view-specific there)
+    parent: str = ""  # parent_episode_id (I02 views share it; P01-P03/P05 views do not: it is view-specific there)
     pair_key: str = ""  # the experimental unit, identical across paired views (DGN01 / I02); "" -> use ``parent``
     sources: tuple = ()  # gold provenance source_ids (checkpoint exposure, T-L09)
 
@@ -138,6 +139,8 @@ def rows_from_receipt(receipt_dir: Path, root: Path, cache: dict | None = None, 
             "complete": rec.get("complete"),
             "declared_unsupported_by_family": dict(Counter(c["family"] for c in cls.values()
                                                            if c["class"] == "declared_unsupported")),
+            "context_overflow_by_family": dict(Counter(c["family"] for c in cls.values()
+                                                       if c["class"] == "context_overflow")),
             "infra_by_family": dict(Counter(c["family"] for c in cls.values() if c["class"] == "infra")),
             "packaged_without_trial": sorted(tn for tn, c in cls.items() if c["class"] == "packaged"
                                              and tn not in seen_tasks)}
@@ -185,13 +188,16 @@ def _lenient_episode(lenient: Any, rec: dict, ep: dict, g: dict, estatus: str, s
                         {a["query_id"]: a for a in res.submission["answers"]})
 
 
-VIEW_PAIRED_FAMILIES = ("P03", "P05")
+VIEW_PAIRED_FAMILIES = ("P01", "P02", "P03", "P05")
+GAP_CLASSES = ("declared_unsupported", "context_overflow")  # packaging classes that close a cell without a trial
 
 
 def pair_key_of(ep: dict, g: dict, gqq: dict) -> str:
-    """View-independent unit of a query. P03/P05 parent ids include the view (one model-profile cache entry per
-    input), so their paired views (baseline_profile vs metadata_only, DGN01) meet on (family, split profile,
-    experimental units); every other family pairs views on ``parent_episode_id`` (I02 views share it)."""
+    """View-independent unit of a query. P01/P02/P03/P05 parent ids include the view (P03/P05: one model-profile
+    cache entry per input; P01/P02: one parent per legacy shard and view), so their paired views (baseline_profile vs
+    metadata_only, DGN01) meet on (family, split profile, experimental units). For P01/P02 the unit is the
+    PerturbQA row of the query, so a pair is one legacy row under both views. Every other family pairs views on
+    ``parent_episode_id`` (I02 views share it)."""
     units = [str(u) for u in (gqq.get("experimental_units") or [])]
     if ep["task_family"] in VIEW_PAIRED_FAMILIES and units:
         prof = (g.get("provenance") or {}).get("split_profile") or (gqq.get("strata") or {}).get("profile")
@@ -367,10 +373,11 @@ def _ovr_auc(rows: list[QRow], classes: list[str]) -> dict[str, Any]:
 
 def summarize_cell(rows: list[QRow]) -> dict[str, Any]:
     """One (system, draw, family, view) cell."""
-    eps = sorted({r.episode_id for r in rows})
-    est = Counter()
-    for e in eps:
-        est[next(r.estatus for r in rows if r.episode_id == e)] += 1
+    first: dict[str, str] = {}  # each episode's status from its first row (one pass; was quadratic in episodes)
+    for r in rows:
+        first.setdefault(r.episode_id, r.estatus)
+    eps = sorted(first)
+    est = Counter(first.values())
     elig = [r for r in rows if r.eligible]
     out: dict[str, Any] = {
         "n_episodes": len(eps), "episode_status": dict(sorted(est.items())),

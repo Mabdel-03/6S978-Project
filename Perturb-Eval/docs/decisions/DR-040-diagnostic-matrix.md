@@ -19,8 +19,14 @@ view or stratum realizes each DGN and how its pairs are formed.
 ## Pairing rules
 
 - **Same unit.** A DGN contrast compares a system with itself on the same experimental unit and draw:
-  - I02 and P01/P02 views share `parent_episode_id`;
-  - P03 and P05 views pair on `pair_key` = family | split profile | experimental units.
+  - I02 views share `parent_episode_id`;
+  - P01, P02, P03 and P05 views pair on `pair_key` = family | split profile | experimental units. For P01/P02 the
+    unit is the query's PerturbQA row, so one pair is one legacy row under both views.
+  - *Erratum (2026-12-07, before any DGN estimate was reported).* This record first said P01/P02 views share
+    `parent_episode_id`. They do not: P01/P02 parents are per legacy shard **and** view. The first DGN01 trial run
+    paired 0 of 1,715 P01 rows. P01/P02 now key on the PerturbQA row, and the same run pairs 1,715/1,715 P01 rows
+    (58 clusters) and 356/356 P02 rows. Query order within a shard is identical across views, so the query id
+    agrees as well. Test: `test_dgn01_legacy_views_pair_on_the_perturbqa_row_not_the_view_specific_parent`.
 
   `analysis.primary.align` with `by_parent=True` raises if any pair is missing, so a dropped view row is never a
   silently smaller set (T-A05).

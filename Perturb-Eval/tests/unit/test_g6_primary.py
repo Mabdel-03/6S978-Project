@@ -106,3 +106,37 @@ def test_p03_views_pair_on_condition_not_view_specific_parent():
     abl[0].readout = "other_gene"  # same query id, different readout: never paired
     with pytest.raises(ValueError, match="does not cover"):
         P.align(full, abl, by_parent=True)
+
+
+def test_mse_skill_failed_row_without_detail_takes_no_change_from_its_pair():
+    f = P.metric_fn("skill_mse_vs_mean_shift", "all")
+    a_fail = _row("e", "q01", "T", None, None, None, detail={})  # a failed answer carries no detail at all
+    b = _row("e", "q01", "T", None, None, None, detail={"all.mse": 2.0, "all.mse_no_change": 4.0})
+    assert f([(a_fail, b)]) == (-1.0, 0.0)
+
+
+def test_pc5_pearson_gain_counts_failures_as_zero_and_filters_to_q01():
+    """DR-044: native-scale systems have no MSE; PC5 is the paired mean-Pearson gain over the mean shift."""
+    f = P.metric_fn("pearson_gain_vs_mean_shift", "all")
+    a1 = _row("e1", "q01", "T1", None, None, None, detail={"all.pearson": 0.5})
+    a2 = _row("e2", "q01", "T2", None, None, None, detail={"all.pearson": None})  # constant / failed
+    b1 = _row("e1", "q01", "T1", None, None, None, detail={"all.pearson": 0.2, "all.mse": 1.0})
+    b2 = _row("e2", "q01", "T2", None, None, None, detail={"all.pearson": 0.1, "all.mse": 1.0})
+    va, vb = f([(a1, b1), (a2, b2)])
+    assert va == pytest.approx(0.25) and vb == pytest.approx(0.15)
+    reg, _ = P.load_registry()
+    pc5 = next(c for c in reg["comparisons"] if c["id"] == "PC5")
+    assert pc5["metric"] == "pearson_gain_vs_mean_shift" and pc5["query_kind"] == "numeric_delta"
+    s, c = [], []
+    for i in range(32):
+        for q, kind in (("q01", "numeric_delta"), ("q02", "signed_rank")):
+            d_s = {"all.pearson": 0.4} if q == "q01" else {}
+            d_c = {"all.pearson": 0.1} if q == "q01" else {}
+            rs = _row(f"e{i}", q, f"T{i}", None, None, None, detail=d_s)
+            rc = _row(f"e{i}", q, f"T{i}", None, None, None, detail=d_c)
+            rs.kind = rc.kind = kind
+            s.append(rs)
+            c.append(rc)
+    res = P.run_comparison(pc5, s, c, reg["test"])
+    assert res["estimable"] and res["n_queries"] == 32 and res["estimate"] == pytest.approx(0.3)
+    assert "predicted_class_distribution" not in res

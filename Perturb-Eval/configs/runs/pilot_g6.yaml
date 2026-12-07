@@ -1,0 +1,34 @@
+# G6 dev pilot (plan "Run grid": ~200 forward, ~50 contrast/combination, <=30 mechanism, 100 synthetic, a legacy dev
+# sample; paired views; 3 draws on a prespecified subset). DEV partition only. Selection is outcome-blind: units are
+# ordered by a salted hash of the pairing key and the first n are taken; every view of a selected unit is included,
+# so view diagnostics are paired. Families not yet built are skipped and planned later with the same salt
+# (selections of built families never change when another family is added).
+schema_version: "1.0.0"
+salt: pe-pilot-g6-v1
+partition: dev
+draws: {all: [0], multi_draw_fraction: 0.2, multi_draw: [0, 1, 2]}  # multi-draw units chosen by a second salted hash
+# Exposure (T-L10): a condition's partition differs by split profile, so a dev unit here may be TEST under another
+# profile (e.g. every K562 condition is test under G04). Every condition in any selection of this plan is therefore
+# development-exposed and is excluded from every G9 test cohort (core_primary_comparisons.yaml:
+# exclude_development_exposed). A never-test rule was rejected: it would leave no K562 condition and no Norman
+# combination in the pilot. Optional key: never_test_families (runs/pilot.py) restricts a family to never-tested
+# conditions; unused here.
+families:
+  P01: {pair_key: [subset, pert, shard], n_units: 60}
+  P02: {pair_key: [subset, pert, shard], n_units: 30}
+  I02: {pair_key: [condition_id], n_units: 20}
+  M01: {pair_key: [episode_id], n_units: 2}
+  M02: {pair_key: [episode_id], n_units: 28}
+  M04: {pair_key: [orig_id], n_units: 100}
+  S01: {pair_key: [episode_id], n_units: 34}
+  S02: {pair_key: [pair_id], n_units: 17}   # composition pairs: both members of a pair
+  S03: {pair_key: [episode_id], n_units: 33}
+  P03: {pair_key: [parent_episode_id], n_units: 100}
+  P04: {pair_key: [parent_episode_id], n_units: 50}
+  P05: {pair_key: [parent_episode_id], n_units: 50}
+  P06: {pair_key: [parent_episode_id], n_units: 20}
+  P07: {pair_key: [parent_episode_id], n_units: 10}
+  P08: {pair_key: [parent_episode_id], n_units: 10}
+  P09: {pair_key: [parent_episode_id], n_units: 10}
+excluded:
+  I01: "no dev partition (all 77 GSE-group episodes are legacy test); its free_explanation format is exercised by I02 q02 and M01"

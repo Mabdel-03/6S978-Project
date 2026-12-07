@@ -9,8 +9,12 @@
 2. Expected ledger: for every rendered task the agent's request id is recomputed (run, config, manifest, public
    episode hash, view, draw) and classified from the predict phase's per-request outcomes:
    ``packaged`` (a ledger record exists), ``declared_unsupported`` (the system returned unsupported_interface: a
-   declared skip, never a trial and never a zero), ``infra`` (service_error or never requested). Infra cells are listed
-   and NOT packaged; the receipt marks the package incomplete until they are regenerated.
+   declared skip, never a trial and never a zero), ``context_overflow`` (spec §9.7, DR-045: the server refused the
+   deterministic fixed-input prompt because prompt + declared generation cap exceed the native context; every call
+   of the request was refused, so it is a preflight capability gap reported in coverage, never a trial and never a
+   zero; a refusal mixed with model-controlled ``max_new_tokens`` exhaustion stays a packaged model failure),
+   ``infra`` (service_error or never requested). Infra cells are listed and NOT packaged; the receipt marks the
+   package incomplete until they are regenerated.
 3. One CPU replay-only front-end (``services.serve --engine replay``) serves the ledger; Harbor runs the trusted
    ``PerturbEvalAgent`` in replay mode with ``live_audit_fraction = 0`` (the audit already ran on the GPU) and the
    separate verifier. Every trial must be served from ``ledger_replay``.
@@ -73,8 +77,27 @@ def request_outcomes(run_dir: Path, system: str) -> dict[str, dict]:
     return out
 
 
+def is_context_gap(record: dict | None) -> bool:
+    """A ledger record whose every call was refused for fixed-input context overflow (spec §9.7). Chat engines and the
+    CW log-likelihood track refuse in one call; CW generation merges per-query calls and reports a single
+    ``finish_reason`` only when all of them ended the same way (``mixed:...`` otherwise)."""
+    resp = (record or {}).get("response") or {}
+    return (resp.get("status") == "length_limit" and (resp.get("failure") or {}).get("code") == "context_overflow"
+            and resp.get("finish_reason") == "context_overflow")
+
+
+def context_gap_ids(run_dir: Path, system: str, outcomes: dict[str, dict]) -> set[str]:
+    from ..services.ledger import RequestLedger
+
+    cand = [rid for rid, o in outcomes.items() if o.get("status") == "length_limit" and o.get("code") == "context_overflow"]
+    if not cand:
+        return set()
+    led = RequestLedger(run_dir / "ledger" / system, "package-reader")
+    return {rid for rid in cand if is_context_gap(led.get(rid))}
+
+
 def classify(tasks: dict[str, str], sub: Path, *, run_id: str, cfg_sha: str, man_sha: str, view: str, draw: int,
-             outcomes: dict[str, dict], ledger_ids: set[str]) -> dict[str, dict]:
+             outcomes: dict[str, dict], ledger_ids: set[str], gap_ids: set[str] = frozenset()) -> dict[str, dict]:
     from ..hashing import sha256_obj as _h
 
     cls: dict[str, dict] = {}
@@ -86,7 +109,9 @@ def classify(tasks: dict[str, str], sub: Path, *, run_id: str, cfg_sha: str, man
                                  episode_public_sha256=_h(Episode.model_validate(ep.model_dump(mode="json"))),
                                  view=view, draw_index=draw)
         o = outcomes.get(rid)
-        if rid in ledger_ids:
+        if rid in gap_ids:
+            c = "context_overflow"
+        elif rid in ledger_ids:
             c = "packaged"
         elif o is not None and o["status"] == "unsupported_interface":
             c = "declared_unsupported"
@@ -102,6 +127,20 @@ def ledger_request_ids(run_dir: Path, system: str) -> set[str]:
 
     led = RequestLedger(run_dir / "ledger" / system, "package-reader")
     return set(led.request_ids())
+
+
+def subset_touches_test(sub: Path, subset: dict) -> bool:
+    """The subset was rendered for ``test`` (``partitions`` in subset.json) or holds a task whose ``task.toml``
+    partition is ``test`` (one profile, or test under every profile)."""
+    import tomllib
+
+    if "test" in (subset.get("partitions") or []):
+        return True
+    for t in sorted(subset["tasks"]):
+        md = tomllib.loads((sub / t / "task.toml").read_text()).get("metadata") or {}
+        if md.get("partition") == "test":
+            return True
+    return False
 
 
 def unique_out_dir(parent: Path) -> Path:
@@ -122,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--subset-path", required=True)
     ap.add_argument("--engine-name", help="engine name used at predict (default: from the predict summary)")
     ap.add_argument("--draw", type=int, default=0)
+    ap.add_argument("--episode-ids", help="package only these episodes of the subset (a split-profile system, DR-024)")
     ap.add_argument("--view", default="full")
     ap.add_argument("--n-concurrent", type=int, default=24)
     ap.add_argument("--timeout-s", type=int, default=20 * 3600)
@@ -130,7 +170,17 @@ def main(argv: list[str] | None = None) -> int:
     root = resolve_root(a.root)
     run_dir = root / "runs" / a.run_id
     sub = Path(a.subset_path).resolve()
-    tasks = json.loads((sub / "subset.json").read_text())["tasks"]
+    subset = json.loads((sub / "subset.json").read_text())
+    tasks = subset["tasks"]
+    ids_sha = None
+    if a.episode_ids:
+        want = set(Path(a.episode_ids).read_text().split())
+        ids_sha = sha256_obj(sorted(want))
+        tasks = {t: e for t, e in tasks.items() if e in want}
+        subset = {**subset, "tasks": tasks}
+        if not tasks:  # nothing of this subset is in the system's scope: no receipt, nothing to account for
+            print(f"[package] {a.system}: no task of {sub.name} is in --episode-ids; nothing to do", flush=True)
+            return 0
     out = unique_out_dir(run_dir / "harbor" / a.system)
     try:
         cfg_sha, man_sha, sums = predict_identity(run_dir, a.system)
@@ -141,8 +191,16 @@ def main(argv: list[str] | None = None) -> int:
         if cur != (cfg_sha, man_sha):
             raise PackageHardStop(f"{a.system}: current config/manifest {cur} != predict {(cfg_sha, man_sha)} "
                                   "(code or config changed since generation; regenerate under a new run)")
+        if subset_touches_test(sub, subset):  # final-test packaging runs only under the recorded freeze (T-H09)
+            from ..runs.freeze import check as freeze_check
+
+            probs = freeze_check(root, [a.system], [subset["release"]])
+            if probs:
+                raise PackageHardStop("T-H09 final-test freeze: " + "; ".join(probs[:12]))
+        outs = request_outcomes(run_dir, a.system)
         cls = classify(tasks, sub, run_id=a.run_id, cfg_sha=cfg_sha, man_sha=man_sha, view=a.view, draw=a.draw,
-                       outcomes=request_outcomes(run_dir, a.system), ledger_ids=ledger_request_ids(run_dir, a.system))
+                       outcomes=outs, ledger_ids=ledger_request_ids(run_dir, a.system),
+                       gap_ids=context_gap_ids(run_dir, a.system, outs))
     except PackageHardStop as e:
         print(f"[package] HARD STOP: {e}", file=sys.stderr)
         (out / "hard_stop.txt").write_text(str(e) + "\n")
@@ -153,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     packaged = sorted(t for t, c in cls.items() if c["class"] == "packaged")
     rec: dict = {"run_id": a.run_id, "system": a.system, "system_config_sha256": cfg_sha,
                  "model_manifest_sha256": man_sha, "subset": str(sub), "view": a.view, "draw": a.draw,
+                 "episode_ids_sha256": ids_sha,
                  "classes": dict(counts), "complete": counts.get("infra", 0) == 0}
     if not packaged:
         rec["passed"] = False

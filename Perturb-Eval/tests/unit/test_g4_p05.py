@@ -44,8 +44,11 @@ def _recs():
 
 def test_public_p05_queries_every_program_and_leaks_nothing():
     recs = _recs()
-    assert len(recs) == 3  # n2 is train-only; n1: 70 programs -> 24 + 23 + 23
-    assert sorted(len(r.episode["queries"]) for r in recs) == [23, 23, 24]
+    assert len(recs) == 10  # n2 is train-only; n1: 70 programs -> 10 shards of 7 (DR-045 native-context shard size)
+    assert sorted(len(r.episode["queries"]) for r in recs) == [7] * 10
+    assert {r.meta["shard_scheme"] for r in recs} == {"k7"}
+    from perturb_eval.tasks.common import opaque  # the pre-DR-045 id of shard 0 is never reused
+    assert opaque("P05", recs[0].meta["condition_id"], "baseline_profile", 0) not in {r.episode_id for r in recs}
     asked = sorted(q["readout"]["id"] for r in recs for q in r.episode["queries"])
     assert asked == sorted(NAMES)
     assert recs[0].meta["membership"] == {"G01": "test", "G02": "dev"}

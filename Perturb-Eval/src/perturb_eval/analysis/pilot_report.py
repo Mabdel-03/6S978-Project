@@ -22,7 +22,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .aggregate import aggregate, markdown
+from .aggregate import GAP_CLASSES, aggregate, markdown
 from .budget import engine_for
 
 
@@ -43,8 +43,9 @@ def current_hashes(systems: list[str] | None = None) -> dict[str, str]:
 
 def receipts_for(root: Path, runs: list[str], system: str, sha: str
                  ) -> tuple[list[Path], list[dict[str, Any]], list[Path]]:
-    """-> (used, excluded, unsupported_only). A complete receipt whose every task is declared_unsupported (the
-    packager has nothing to replay) is evidence for the blocker cells, not a failure."""
+    """-> (used, excluded, unsupported_only). A complete receipt whose every task is a coverage gap
+    (declared_unsupported or context_overflow: the packager has nothing to replay) is evidence for the blocker cells,
+    not a failure."""
     used, excluded, unsup = [], [], []
     for run in runs:
         d = root / "runs" / run / "harbor" / system
@@ -58,7 +59,8 @@ def receipts_for(root: Path, runs: list[str], system: str, sha: str
             r = json.loads(rp.read_text())
             if r.get("system_config_sha256") != sha:
                 excluded.append({"dir": str(rd), "reason": f"stale_config {str(r.get('system_config_sha256'))[:8]}"})
-            elif not r.get("passed") and r.get("complete") and set(r.get("classes") or {}) == {"declared_unsupported"}:
+            elif not r.get("passed") and r.get("complete") and r.get("classes") \
+                    and set(r["classes"]) <= set(GAP_CLASSES):
                 unsup.append(rd)
             elif not r.get("passed") or r.get("n_trial_exceptions"):
                 excluded.append({"dir": str(rd), "reason": "not_passed"})
@@ -79,13 +81,13 @@ def receipts_for(root: Path, runs: list[str], system: str, sha: str
     return used, excluded, unsup
 
 
-def declared_unsupported(receipts: list[Path]) -> dict[str, int]:
+def declared_unsupported(receipts: list[Path], klass: str = "declared_unsupported") -> dict[str, int]:
     from collections import Counter
 
     c: Counter = Counter()
     for rd in receipts:
         cls = json.loads((rd / "classification.json").read_text())
-        c.update(v["family"] for v in cls.values() if v.get("class") == "declared_unsupported")
+        c.update(v["family"] for v in cls.values() if v.get("class") == klass)
     return dict(sorted(c.items()))
 
 
@@ -119,7 +121,8 @@ def build(root: Path, runs: list[str], systems: list[str] | None, lenient: bool)
         ent: dict[str, Any] = {"system_config_sha256": sha, "receipts_used": [str(p) for p in used],
                                "receipts_unsupported_only": [str(p) for p in unsup],
                                "receipts_excluded": excl, "completion": comp,
-                               "declared_unsupported_by_family": declared_unsupported(used + unsup)}
+                               "declared_unsupported_by_family": declared_unsupported(used + unsup),
+                               "context_overflow_by_family": declared_unsupported(used + unsup, "context_overflow")}
         if used:
             ent["status"] = "measured"
             ent["aggregate"] = aggregate(used, root, lenient_parse=lenient and engine_for(s) == "vllm-chat")
@@ -147,6 +150,11 @@ def to_markdown(rep: dict[str, Any]) -> str:
     for s, e in sorted(rep["systems"].items()):
         if e.get("declared_unsupported_by_family"):
             L.append(f"| {s} | {json.dumps(e['declared_unsupported_by_family'], sort_keys=True)} |")
+    L += ["", "## Context overflow (spec §9.7: fixed input + declared cap > native context; coverage gaps, never zeros)",
+          "", "| system | episodes x draws by family |", "|---|---|"]
+    for s, e in sorted(rep["systems"].items()):
+        if e.get("context_overflow_by_family"):
+            L.append(f"| {s} | {json.dumps(e['context_overflow_by_family'], sort_keys=True)} |")
     L += ["", "## Excluded receipts", ""]
     n = 0
     for s, e in sorted(rep["systems"].items()):
