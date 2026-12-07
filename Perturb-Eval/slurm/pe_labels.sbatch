@@ -1,6 +1,7 @@
 #!/bin/bash
 #SBATCH -J pe-labels
-#SBATCH -p ou_bcs_normal,mit_normal
+#SBATCH -p ou_bcs_normal,ou_bcs_low,mit_preemptable
+#SBATCH --requeue
 #SBATCH -c 16
 #SBATCH --mem=128G
 #SBATCH -t 12:00:00
@@ -21,7 +22,8 @@ set -euo pipefail
 MODE="$1"; shift
 PE=/orcd/compute/bcs/001/mabdel03/perturb-eval
 ENV="$PE/envs/pe-orch"
-export XDG_CACHE_HOME="$PE/cache" OMP_NUM_THREADS=16 OPENBLAS_NUM_THREADS=16 MKL_NUM_THREADS=16
+export XDG_CACHE_HOME="$PE/cache" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"  # DR-017: 1 BLAS thread + numpy SIMD pin
+unset OPENBLAS_CORETYPE  # DR-017 amendment 2: a forced core type is forbidden
 cd /orcd/data/manoli/001/mabdel03/6S978-Proj/Perturb-Eval
 echo "[pe-labels] $MODE $* node $(hostname) job ${SLURM_JOB_ID:-local} $(date -u +%FT%TZ)"
 set +e
@@ -52,7 +54,10 @@ for p in sorted((out / "derived" / "outcomes" / sid).glob("*.npz")):
     ref = pe / "derived" / "outcomes" / sid / p.name
     a, b = npz_content_sha256(p), npz_content_sha256(ref)
     res[p.name] = {"rerun_content_sha256": a, "stored_content_sha256": b, "identical": a == b}
-ok = bool(res) and all(v["identical"] for v in res.values())
+if not res:  # nothing was rerun (e.g. --file did not match a bare file name): a usage error, not a mismatch
+    print(json.dumps({"byte_identical": None, "n": 0, "error": "no outcomes file was rerun"}))
+    sys.exit(2)
+ok = all(v["identical"] for v in res.values())
 (out / "repro.json").write_text(json.dumps({"source_id": sid, "files": res, "byte_identical": ok}, indent=1))
 print(json.dumps({"byte_identical": ok, "n": len(res)}))
 sys.exit(0 if ok else 3)

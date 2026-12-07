@@ -102,7 +102,9 @@ def grade(tests: Path, artifacts: Path, out: Path) -> dict:
 
     profiles = None
     if submission is not None and loaded:
-        profiles = {p.kind: loaded[p.path] for p in submission.profile_artifacts if p.path in loaded}
+        profiles = {p.kind: (*loaded[p.path], {"effect_scale": p.effect_scale.value,
+                                               "reference_frame": p.reference_frame.value})
+                    for p in submission.profile_artifacts if p.path in loaded}
     gold_arrays = None
     if (tests / "gold_profile.npz").exists():  # trusted private vector gold (P04)
         import numpy as np

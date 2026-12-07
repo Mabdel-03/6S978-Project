@@ -6,7 +6,8 @@ Policy ``conditional_bootstrap_max_t_v1``
 * Weights come from a Philox generator keyed by SHA-256(policy_seed, source, context, arm). The CONTROL key does
   not depend on any panel or treated arm, so one control draw per (source, context, b) is shared by every
   condition in that context: shared-control dependence is preserved across a contrast panel.
-* Arm means per draw: M*_b = W_b · Z / n  (W_b multinomial counts, Z = log1p-TP10k per cell).
+* Arm means per draw: M*_b = W_b · Z / n  (W_b multinomial counts, Z = log1p-TP10k per cell), computed EXACTLY in
+  float64 on a 2^-30 grid so the bits do not depend on the BLAS kernel or CPU (``exact_weighted_sums``; DR-017).
 * Δ*_bg = M*_p,bg − M*_0,bg ; se_g = sd_b(Δ*_bg) floored at ``variance_floor`` (0.005);
   a gene with zero bootstrap variance AND zero control detection is ineligible (zero_information_policy).
 * t_bg = (Δ*_bg − Δ̂_g)/se_g; c = 95th percentile over b of max_g |t_bg| across the panel's eligible genes;
@@ -62,13 +63,50 @@ def multinomial_weights(rng: np.random.Generator, n: int, draws: int) -> np.ndar
     return rng.multinomial(n, np.full(n, 1.0 / n), size=draws).astype(np.float32)
 
 
+GRID_MAX_BITS = 30  # values are put on the 2^-S grid, S <= 30: a no-op for float32 log1p-TP10k values >= 2^-7
+
+
+def grid_bits(z: np.ndarray, max_row_weight: float) -> int:
+    """Largest S <= GRID_MAX_BITS with max_row_weight * max|z| * 2^S < 2^52: every partial sum of W·Q is then an
+    integer multiple of 2^-S below 2^52 * 2^-S in magnitude, i.e. exactly representable in float64."""
+    import math
+
+    amax = float(max(np.max(z), -np.min(z))) if z.size else 0.0  # no |z| temporary (GWPS controls: 2.4 GB)
+    if amax == 0.0 or max_row_weight == 0:
+        return GRID_MAX_BITS
+    e = math.frexp(max_row_weight * (amax + 1.0))[1]  # bound < 2^e (the +1 absorbs the rounding to the grid)
+    s = min(GRID_MAX_BITS, 52 - e)
+    if s < 8:
+        raise ValueError(f"exact weighted sums impossible: bound 2^{e} leaves {s} grid bits")
+    return s
+
+
+def exact_weighted_sums(w: np.ndarray, z: np.ndarray, gene_block: int = 1024) -> np.ndarray:
+    """W·Z for nonnegative integer weights W (rows × cells) and real Z (cells × genes), returned in float64 and
+    independent of the BLAS kernel, the CPU and the summation order (DR-017 amendment 2).
+
+    Z is rounded to the grid 2^-S (``grid_bits``; for log1p-TP10k inputs this changes no value >= 2^-7 and moves
+    smaller ones by < 2^-31). Products and every partial sum are then exact in float64, so dgemm returns the exact
+    sum whatever its blocking or FMA order. The sgemm used before was not CPU-invariant even with
+    OPENBLAS_CORETYPE forced (Zen3/Sapphire Rapids vs Zen4/Zen5 gave different bits; DGEMM segfaulted on Zen5)."""
+    w64 = np.asarray(w, dtype=np.float64)
+    if w64.size and (np.any(w64 < 0) or np.any(w64 != np.rint(w64))):
+        raise ValueError("exact_weighted_sums needs nonnegative integer weights")
+    s = grid_bits(z, float(w64.sum(axis=1).max()) if w64.size else 0.0)
+    out = np.empty((w64.shape[0], z.shape[1]), dtype=np.float64)
+    for g in range(0, z.shape[1], gene_block):
+        q = np.ldexp(np.rint(np.ldexp(np.asarray(z[:, g:g + gene_block], dtype=np.float64), s)), -s)
+        out[:, g:g + gene_block] = w64 @ q
+    return out
+
+
 def bootstrap_means(z: np.ndarray, rng: np.random.Generator, draws: int, chunk: int = 250) -> np.ndarray:
-    """(draws × genes) bootstrap arm means; z is (cells × genes) float32."""
+    """(draws × genes) bootstrap arm means; z is (cells × genes). Exact and CPU-invariant (``exact_weighted_sums``)."""
     n = z.shape[0]
     out = np.empty((draws, z.shape[1]), dtype=np.float64)
     for s in range(0, draws, chunk):
         w = multinomial_weights(rng, n, min(chunk, draws - s))
-        out[s:s + w.shape[0]] = (w @ z) / n
+        out[s:s + w.shape[0]] = exact_weighted_sums(w, z) / n
     return out
 
 

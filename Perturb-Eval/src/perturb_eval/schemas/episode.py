@@ -180,6 +180,7 @@ class BaselineInput(StrictModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     n_cells: int | None
     missingness: str
+    context_id: str | None = Field(default=None, pattern=ID_RE)  # key into Episode.contexts (P06); None = main
 
 
 class SupportObservation(StrictModel):
@@ -245,6 +246,11 @@ class Episode(StrictModel):
                 raise ValueError(f"intervention {i.intervention_id} references unknown context {i.context_id}")
             if self.contexts and i.context_id is None:
                 raise ValueError("multi-context episodes must bind every intervention to a named context")
+        for b in self.baseline_inputs:
+            if b.context_id is not None and b.context_id not in self.contexts:
+                raise ValueError(f"baseline input {b.handle} references unknown context {b.context_id}")
+            if self.contexts and b.kind == "profile" and b.context_id is None:
+                raise ValueError("multi-context episodes must bind every baseline profile to a named context")
         known = set(iids) | {o.observation_id for o in self.support_observations}
         for q in self.queries:
             refs = [q.condition_id] if q.condition_id else list(q.contrast.condition_ids)  # type: ignore[union-attr]

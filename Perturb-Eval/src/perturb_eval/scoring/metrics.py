@@ -7,12 +7,21 @@ mean over groups. ROC-AUC is the Mann-Whitney statistic with midranks for ties, 
 
 Missing-prediction policy (B6): a missing probability counts as 0.5 for AUROC and as incorrect for accuracy;
 both are applied by the caller through ``fill_missing`` so the count of filled items is always reported.
+
+``rouge1_recall_perturbqa`` reimplements the I01 compatibility metric ``perturbqa/eval.py@df2fe3a:rouge1_recall``,
+which calls ``torchmetrics.text.rouge.ROUGEScore()`` with its defaults (torchmetrics 1.7.1
+``functional/text/rouge.py``): lower-case, every run of characters outside ``[a-z0-9]`` becomes one space, split on
+whitespace, drop empty tokens, no stemmer; recall = clipped unigram hits / target unigram count, 0 when either side
+has no token; returned as a float32 tensor (reproduced by rounding to float32). A parity fixture computed with
+torchmetrics itself is in the tests. PerturbQA's second GSE metric (BERTScore with biobert) needs model weights and a
+GPU and is not computed in the verifier.
 """
 
 from __future__ import annotations
 
 import math
-from collections import OrderedDict
+import re
+from collections import Counter, OrderedDict
 from typing import Any, Iterable, Sequence
 
 import numpy as np
@@ -140,3 +149,65 @@ def class_distribution(labels: Sequence[Any]) -> dict[str, int]:
     for v in labels:
         out[str(v)] = out.get(str(v), 0) + 1
     return dict(sorted(out.items()))
+
+
+def per_class_prf(pred_labels: Sequence[Any], true: Sequence[Any], classes: Sequence[Any]) -> dict[str, dict]:
+    """Per-class precision/recall/F1 (zero-division -> 0.0) and support; None predictions count as misses."""
+    out: dict[str, dict] = {}
+    for c in classes:
+        tp = sum(p == c and t == c for p, t in zip(pred_labels, true))
+        fp = sum(p == c and t != c for p, t in zip(pred_labels, true))
+        fn = sum(p != c and t == c for p, t in zip(pred_labels, true))
+        prec = tp / (tp + fp) if tp + fp else 0.0
+        rec = tp / (tp + fn) if tp + fn else 0.0
+        f1 = 2 * tp / (2 * tp + fp + fn) if tp + fp + fn else 0.0
+        out[str(c)] = {"precision": prec, "recall": rec, "f1": f1, "support": tp + fn, "n_predicted": tp + fp}
+    return out
+
+
+_ROUGE_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+def rouge_tokens(text: str) -> list[str]:
+    """torchmetrics ROUGEScore default normalizer + tokenizer (no stemmer)."""
+    return [t for t in re.split(r"\s+", _ROUGE_NON_ALNUM.sub(" ", text.lower())) if t]
+
+
+def rouge1_recall_perturbqa(pred: str, true: str) -> float:
+    """PerturbQA I01 compatibility metric (``rouge1_recall`` @df2fe3a), float32-rounded like the upstream tensor."""
+    p, t = rouge_tokens(pred), rouge_tokens(true)
+    if not p or not t:
+        return 0.0
+    cp, ct = Counter(p), Counter(t)
+    hits = sum(min(cp[w], ct[w]) for w in cp)
+    return float(np.float32(hits / len(t)))
+
+
+# M04 reference-path overlap DIAGNOSTIC (spec §M01/§M04: graph overlap is a reference-match diagnostic, never
+# experimental causal truth). Relation signs: PertReasonQA vocabulary @73ee605 vs the benchmark ClaimRelation enum;
+# unsigned relations ("regulates", "binds", ...) never count as sign agreement or disagreement.
+PERTREASON_RELATION_SIGN = {"activates": 1, "activates (AGONIST)": 1, "increases the amount of": 1, "inhibits": -1,
+                            "blocks": -1, "decreases the amount of": -1}
+CLAIM_RELATION_SIGN = {"activates": 1, "positively_regulates": 1, "inhibits": -1, "negatively_regulates": -1}
+
+
+def reference_path_overlap(claims: Sequence[tuple[str, str, str]], reference: Sequence[Sequence[str]],
+                           entities: Sequence[str]) -> dict[str, Any]:
+    """Claims (subject, relation, object) vs reference triplets; entity names compared case-insensitively."""
+    def norm(x: str) -> str:
+        return x.strip().upper()
+
+    ref: dict[tuple[str, str], set[int]] = {}
+    for a, r, b in reference:
+        ref.setdefault((norm(a), norm(b)), set()).add(PERTREASON_RELATION_SIGN.get(r, 0))
+    ent = {norm(e) for e in entities}
+    n = len(claims)
+    pairs = [(norm(s), norm(o)) for s, _, o in claims]
+    hits = sum(p in ref for p in pairs)
+    comparable = [(CLAIM_RELATION_SIGN[r], p) for (s, r, o), p in zip(claims, pairs)
+                  if CLAIM_RELATION_SIGN.get(r) and p in ref and ref[p] - {0}]
+    agree = sum(sg in ref[p] for sg, p in comparable)
+    return {"n_claims": n, "pair_precision": hits / n if n else None,
+            "ref_pair_recall": len(set(pairs) & set(ref)) / len(ref) if ref else None,
+            "n_sign_comparable": len(comparable), "sign_agreement": agree / len(comparable) if comparable else None,
+            "n_claims_outside_entity_set": sum(s not in ent or o not in ent for s, o in pairs)}

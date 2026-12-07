@@ -9,6 +9,14 @@ Bytes are streamed once while MD5 and SHA-256 are computed. Verification order:
 
 ``mutable_upstream`` references (HGNC, Reactome) have no publisher checksum; they are locked by the SHA-256
 of the retrieved bytes plus the retrieval timestamp and become immutable inputs from then on.
+
+GEO supplementary files have no publisher checksum either: they are declared with ``bytes`` (GEO Content-Length
+and filelist.txt size) and, with the optional per-entry flag ``gzip_test: true``, every gzip member is
+decompressed to EOF before the file is finalized (CRC32 + ISIZE, the equivalent of ``gzip -t``).
+
+``hf_dataset_files`` acquires an explicit, frozen allow-list of files from a pinned Hugging Face dataset revision
+(unauthenticated; gated repositories are refused as ``blocked_license``), verifying each file against its HF LFS
+SHA-256 (or git blob SHA-1 for small non-LFS files) and its listed size.
 """
 
 from __future__ import annotations
@@ -90,6 +98,33 @@ def _verify(entry: dict[str, Any], md5: str, sha: str, n: int) -> dict[str, Any]
     return checks
 
 
+def gzip_test(path: Path) -> int:
+    """``gzip -t`` equivalent: decompress every member to EOF (the gzip module checks each member's CRC32 and
+    ISIZE trailer and raises on truncation or corruption). Returns the total uncompressed size."""
+    import gzip
+    import zlib
+
+    n = 0
+    try:
+        with gzip.open(path, "rb") as g:
+            while True:
+                b = g.read(CHUNK)
+                if not b:
+                    break
+                n += len(b)
+    except (OSError, EOFError, zlib.error) as e:
+        raise SourceHardStop(f"{path.name}: gzip integrity test failed ({type(e).__name__}: {e})") from e
+    return n
+
+
+def _content_checks(entry: dict[str, Any], path: Path) -> dict[str, Any]:
+    """Optional per-entry container integrity checks run on the bytes before they are finalized."""
+    out: dict[str, Any] = {}
+    if entry.get("gzip_test"):
+        out["gzip_uncompressed_bytes"] = gzip_test(path)
+    return out
+
+
 def _finalize(tmp: Path, final: Path) -> None:
     os.replace(tmp, final)
     os.chmod(final, 0o444)
@@ -101,7 +136,10 @@ def _existing(final: Path, entry: dict[str, Any]) -> dict[str, Any] | None:
         return None
     md5, sha, n = digest_file(final)
     checks = _verify(entry, md5, sha, n)
-    return {"md5": md5, "sha256": sha, "bytes": n, "checks": checks, "reverified_utc": utcnow()}
+    extra = _content_checks(entry, final)
+    if extra:
+        checks["gzip_test"] = True
+    return {"md5": md5, "sha256": sha, "bytes": n, "checks": checks, "reverified_utc": utcnow(), **extra}
 
 
 def acquire_copy(entry: dict[str, Any], dest_dir: Path) -> dict[str, Any]:
@@ -119,9 +157,12 @@ def acquire_copy(entry: dict[str, Any], dest_dir: Path) -> dict[str, Any]:
         fo.flush()
         os.fsync(fo.fileno())
     checks = _verify(entry, md5, sha, n)
+    extra = _content_checks(entry, tmp)
+    if extra:
+        checks["gzip_test"] = True
     _finalize(tmp, final)
     return {"method": "copy", "origin": str(src), "md5": md5, "sha256": sha, "bytes": n, "checks": checks,
-            "acquired_utc": utcnow(), "seconds": round(time.time() - t0, 1)}
+            "acquired_utc": utcnow(), "seconds": round(time.time() - t0, 1), **extra}
 
 
 def acquire_http(entry: dict[str, Any], dest_dir: Path, retries: int = 5) -> dict[str, Any]:
@@ -157,10 +198,13 @@ def acquire_http(entry: dict[str, Any], dest_dir: Path, retries: int = 5) -> dic
                         os.fsync(fo.fileno())
             md5h, shah = md5.hexdigest(), sha.hexdigest()
             checks = _verify(entry, md5h, shah, n)
+            extra = _content_checks(entry, tmp)
+            if extra:
+                checks["gzip_test"] = True
             _finalize(tmp, final)
             return {"method": "http", "url": entry["url"], "md5": md5h, "sha256": shah, "bytes": n,
                     "checks": checks, "http_headers": headers_seen, "acquired_utc": utcnow(),
-                    "seconds": round(time.time() - t0, 1), "attempts": attempt + 1}
+                    "seconds": round(time.time() - t0, 1), "attempts": attempt + 1, **extra}
         except SourceHardStop:
             raise
         except Exception as e:  # noqa: BLE001 - network errors are retried, then reported
@@ -236,7 +280,174 @@ def acquire_hf_dataset(entry: dict[str, Any], dest_dir: Path) -> dict[str, Any]:
             "acquired_utc": utcnow()}
 
 
-METHODS = {"copy": acquire_copy, "http": acquire_http, "git_tree": acquire_git_tree, "hf_dataset": acquire_hf_dataset}
+HF_ENDPOINT = "https://huggingface.co"
+
+
+def selection_digest(files: list[str]) -> str:
+    """SHA-256 of the sorted, newline-joined allow-list: freezes a file selection in acquisition.yaml."""
+    return hashlib.sha256("\n".join(sorted(files)).encode()).hexdigest()
+
+
+def _selected_files(entry: dict[str, Any]) -> list[str]:
+    files = list(entry.get("files") or [])
+    if entry.get("files_from"):
+        sel = yaml.safe_load((CONFIG_DIR / entry["files_from"]).read_text())
+        files += list(sel["files"] if isinstance(sel, dict) else sel)
+    if not files:
+        raise SourceHardStop(f"{entry['name']}: empty file allow-list")
+    if len(set(files)) != len(files):
+        raise SourceHardStop(f"{entry['name']}: duplicate paths in the file allow-list")
+    if any(f.startswith("/") or ".." in Path(f).parts for f in files):
+        raise SourceHardStop(f"{entry['name']}: allow-list paths must be repository-relative")
+    files = sorted(files)
+    if entry.get("n_files") is not None and len(files) != int(entry["n_files"]):
+        raise SourceHardStop(f"{entry['name']}: allow-list has {len(files)} files, declared {entry['n_files']}")
+    if entry.get("files_sha256") and selection_digest(files) != entry["files_sha256"]:
+        raise SourceHardStop(f"{entry['name']}: allow-list digest {selection_digest(files)} != frozen "
+                             f"{entry['files_sha256']}")
+    return files
+
+
+def hf_revision_info(client, repo: str, revision: str, endpoint: str = HF_ENDPOINT) -> dict[str, Any]:
+    """Public HF API (the REST call behind HfApi.dataset_info(files_metadata=True)), sent with our own
+    User-Agent and no credentials."""
+    r = client.get(f"{endpoint}/api/datasets/{repo}/revision/{revision}", params={"blobs": "true"})
+    r.raise_for_status()
+    return r.json()
+
+
+def _stream_to(client, url: str, tmp: Path, retries: int) -> tuple[str, str, int, int]:
+    import httpx
+
+    last_err = None
+    for attempt in range(retries):
+        try:
+            if tmp.exists():
+                tmp.unlink()
+            md5, sha = hashlib.md5(), hashlib.sha256()
+            n = 0
+            with client.stream("GET", url) as r:
+                r.raise_for_status()
+                with open(tmp, "wb") as fo:
+                    for b in r.iter_bytes(CHUNK):
+                        md5.update(b)
+                        sha.update(b)
+                        fo.write(b)
+                        n += len(b)
+                    fo.flush()
+                    os.fsync(fo.fileno())
+            return md5.hexdigest(), sha.hexdigest(), n, attempt + 1
+        except httpx.HTTPStatusError as e:
+            code = e.response.status_code
+            if code in (401, 403):
+                raise SourceHardStop(f"{url}: HTTP {code} without credentials: blocked_license") from e
+            if code == 404:
+                raise SourceHardStop(f"{url}: HTTP 404 at the pinned revision") from e
+            last_err = f"HTTP {code}"
+        except Exception as e:  # noqa: BLE001 - network errors are retried, then reported
+            last_err = f"{type(e).__name__}: {e}"
+        time.sleep(min(120, 5 * 2 ** attempt))
+    raise RuntimeError(f"{url}: download failed after {retries} attempts: {last_err}")
+
+
+def acquire_hf_dataset_files(entry: dict[str, Any], dest_dir: Path, client=None,
+                             endpoint: str = HF_ENDPOINT, retries: int = 6) -> dict[str, Any]:
+    """Allow-listed files of a pinned HF dataset revision, streamed with our User-Agent and no credentials.
+
+    Entry keys: ``repo``, ``revision`` (full commit sha), ``files`` and/or ``files_from`` (a YAML list or
+    ``{files: [...]}`` under configs/), optional ``n_files`` and ``files_sha256`` (frozen selection digest),
+    optional ``workers`` (parallel downloads). Files land under ``dest_dir/<name>/<repo path>`` read-only.
+    """
+    import httpx
+    from concurrent.futures import ThreadPoolExecutor
+
+    files = _selected_files(entry)
+    own = client is None
+    if own:
+        client = httpx.Client(follow_redirects=True, timeout=httpx.Timeout(300.0, connect=30.0),
+                              headers={"user-agent": USER_AGENT})
+    t0 = time.time()
+    try:
+        info = hf_revision_info(client, entry["repo"], entry["revision"], endpoint)
+        if info.get("sha") != entry["revision"]:
+            raise SourceHardStop(f"{entry['repo']}: resolved {info.get('sha')} != pinned {entry['revision']}")
+        if info.get("gated") not in (None, False) or info.get("private"):
+            raise SourceHardStop(f"{entry['repo']}: gated/private dataset needs an account or click-through: "
+                                 f"blocked_license")
+        sib = {s["rfilename"]: s for s in info.get("siblings", [])}
+        missing = [f for f in files if f not in sib]
+        if missing:
+            raise SourceHardStop(f"{entry['repo']}@{entry['revision']}: {len(missing)} allow-listed files absent, "
+                                 f"e.g. {missing[:3]}")
+        out = dest_dir / entry["name"]
+
+        def one(fn: str) -> tuple[str, dict[str, Any]]:
+            s = sib[fn]
+            lfs = s.get("lfs") or {}
+            want_sha, want_n = lfs.get("sha256"), lfs.get("size", s.get("size"))
+            final = out / fn
+            final.parent.mkdir(parents=True, exist_ok=True)
+            rec: dict[str, Any] = {}
+            if final.exists():
+                md5, sha, n = digest_file(final)
+                rec["reverified_utc"] = utcnow()
+            else:
+                tmp = final.with_name(f".{final.name}.part")
+                url = f"{endpoint}/datasets/{entry['repo']}/resolve/{entry['revision']}/{fn}"
+                md5, sha, n, attempts = _stream_to(client, url, tmp, retries)
+                rec["attempts"] = attempts
+            bad = []
+            if want_n is not None and n != int(want_n):
+                bad.append(f"bytes {n} != {want_n}")
+            if want_sha and sha != want_sha:
+                bad.append(f"sha256 {sha} != HF LFS {want_sha}")
+            path_now = final if final.exists() else final.with_name(f".{final.name}.part")
+            if not want_sha and s.get("blobId") and git_blob_sha1(path_now) != s["blobId"]:
+                bad.append(f"git blob != {s['blobId']}")
+            if bad:
+                if not final.exists():
+                    path_now.unlink(missing_ok=True)
+                raise SourceHardStop(f"{entry['repo']}/{fn}: integrity mismatch: {'; '.join(bad)}")
+            if not final.exists():
+                _finalize(path_now, final)
+            rec.update({"sha256": sha, "md5": md5, "bytes": n, "hf_lfs_sha256": want_sha,
+                        "hf_blob_id": s.get("blobId")})
+            return fn, rec
+
+        workers = max(1, int(entry.get("workers", 1)))
+        recs: dict[str, dict[str, Any]] = {}
+        ex = ThreadPoolExecutor(max_workers=workers)
+        try:
+            futs = [ex.submit(one, fn) for fn in files]
+            for i, fut in enumerate(futs):
+                fn, r = fut.result()  # in allow-list order; the first failure stops the rest
+                recs[fn] = r
+                if (i + 1) % 50 == 0 or i + 1 == len(files):
+                    print(f"[acquire] {entry['name']}: {i + 1}/{len(files)} verified", flush=True)
+        except BaseException:
+            ex.shutdown(wait=True, cancel_futures=True)
+            raise
+        ex.shutdown(wait=True)
+    finally:
+        if own:
+            client.close()
+    card = info.get("cardData") or {}
+    n_lfs = sum(1 for r in recs.values() if r["hf_lfs_sha256"])
+    checks = {"revision_pinned": True, "bytes": True}
+    if n_lfs:
+        checks["hf_lfs_sha256"] = True
+    if n_lfs < len(recs):
+        checks["git_blob_sha1"] = True
+    if entry.get("files_sha256"):
+        checks["selection_frozen"] = True
+    return {"method": "hf_dataset_files", "repo": entry["repo"], "revision": info["sha"], "files": recs,
+            "n_files": len(recs), "bytes": sum(r["bytes"] for r in recs.values()),
+            "selection_sha256": selection_digest(files), "license": card.get("license"), "checks": checks,
+            "acquired_utc": utcnow(), "seconds": round(time.time() - t0, 1)}
+
+
+METHODS = {"copy": acquire_copy, "http": acquire_http, "git_tree": acquire_git_tree, "hf_dataset": acquire_hf_dataset,
+           "hf_dataset_files": acquire_hf_dataset_files}
 
 
 def _content_id(rec: dict[str, Any]) -> Any:

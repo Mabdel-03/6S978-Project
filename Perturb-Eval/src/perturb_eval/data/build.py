@@ -35,18 +35,25 @@ MIN_ARM_CELLS = 50
 MIN_CONTROL_CELLS = 100
 
 
-def load_field_maps() -> dict[str, Any]:
-    return yaml.safe_load((CONFIG_DIR / "field_maps.yaml").read_text())
+# Extended sources (GX-b: D08, D09, D11) live in their own field map so that every core command (which iterates
+# ``file_specs()``: splits, exposure, label summaries, task builds) is unchanged by their presence.
+EXTENDED_FIELD_MAPS = "field_maps_gx.yaml"
 
 
-def file_specs(only: list[str] | None = None) -> list[tuple[str, str, dict[str, Any], dict[str, Any]]]:
-    fm = load_field_maps()
+def load_field_maps(name: str = "field_maps.yaml") -> dict[str, Any]:
+    return yaml.safe_load((CONFIG_DIR / name).read_text())
+
+
+def file_specs(only: list[str] | None = None, field_maps: str = "field_maps.yaml"
+               ) -> list[tuple[str, str, dict[str, Any], dict[str, Any]]]:
+    fm = load_field_maps(field_maps)
     out = []
     for sid, src in fm["sources"].items():
         if only and sid not in only:
             continue
-        fmt = fm["formats"][src["format"]]
         for fname, meta in src["files"].items():
+            meta = dict(meta)
+            fmt = fm["formats"][meta.pop("_format", src["format"])]  # per-file format (D08: one design per sample)
             out.append((sid, fname, meta, fmt))
     return out
 
@@ -57,9 +64,17 @@ def verified_receipt(root: Path, sid: str, fname: str) -> dict[str, Any]:
         raise FileNotFoundError(f"no acquisition receipt for {sid}/{fname}")
     rec = json.loads(p.read_text())
     bad = {k: v for k, v in (rec.get("checks") or {}).items() if v is not True}
-    if bad or not rec.get("sha256"):
+    multi = bool(rec.get("files")) and all(f.get("sha256") for f in rec["files"].values())  # allow-list receipts
+    if bad or not (rec.get("sha256") or multi):
         raise SourceHardStop(f"{sid}/{fname}: receipt checks failed {bad}")
     return rec
+
+
+def receipt_pin(rec: dict[str, Any]) -> str:
+    """The integrity pin of a receipt: its sha256, or for a multi-file allow-list the digest of its file records."""
+    if rec.get("sha256"):
+        return rec["sha256"]
+    return hashlib.sha256(json.dumps(rec["files"], sort_keys=True).encode()).hexdigest()
 
 
 def store_path(root: Path, sid: str, fname: str) -> Path:
@@ -67,45 +82,66 @@ def store_path(root: Path, sid: str, fname: str) -> Path:
     return root / "canonical" / sid / stem
 
 
-def run_import(root: Path, sid: str, fname: str, fmt: dict[str, Any]) -> tuple[Path, str, dict[str, Any]]:
+def run_import(root: Path, sid: str, fname: str, fmt: dict[str, Any], meta: dict[str, Any] | None = None
+               ) -> tuple[Path, str, dict[str, Any]]:
     """Formats with an ``importer`` are first converted from their verified raw inputs into one h5 under
-    ``$PE/canonical/<sid>/_import/`` (idempotent; the import manifest pins every input sha256)."""
-    from .importers.geo10x import import_geo10x
+    ``$PE/canonical/<sid>/_import/`` (idempotent; the import manifest pins every input sha256).
 
+    Importers: ``geo10x`` (cellranger-1 GEO files, D05), ``geo10x_v3`` (cellranger-3 GEO files with guide capture,
+    D08/D09) and ``tahoe`` (one cell line of the Tahoe-100M subset from its verified shard buckets, D11)."""
     inputs = {k: verified_receipt(root, sid, v) for k, v in fmt["import_inputs"].items()}
     out = root / "canonical" / sid / "_import" / fname
     man_p = out.with_suffix(".import.json")
-    pins = {k: r["sha256"] for k, r in inputs.items()}
+    pins = {k: receipt_pin(r) for k, r in inputs.items()}
     if out.exists() and man_p.exists():
         man = json.loads(man_p.read_text())
         if man["inputs_sha256"] != pins:
             raise SourceHardStop(f"{out}: import inputs changed since the import was built")
         return out, man["sha256"], man
-    if fmt["importer"] != "geo10x":
-        raise ValueError(f"unknown importer {fmt['importer']}")
     raw = root / "raw" / sid
-    rep = import_geo10x(raw / fmt["import_inputs"]["mtx"], raw / fmt["import_inputs"]["barcodes"],
-                        raw / fmt["import_inputs"]["genes"], raw / fmt["import_inputs"]["identities"], out,
-                        {int(k): v for k, v in fmt["gemgroup_treatment"].items()})
+    if fmt["importer"] == "geo10x":
+        from .importers.geo10x import import_geo10x
+
+        rep = import_geo10x(raw / fmt["import_inputs"]["mtx"], raw / fmt["import_inputs"]["barcodes"],
+                            raw / fmt["import_inputs"]["genes"], raw / fmt["import_inputs"]["identities"], out,
+                            {int(k): v for k, v in fmt["gemgroup_treatment"].items()})
+    elif fmt["importer"] == "geo10x_v3":
+        from .importers.geo10x_v3 import import_geo10x_v3
+
+        ii = fmt["import_inputs"]
+        gm = fmt.get("gemgroup_map")
+        rep = import_geo10x_v3(raw / ii["mtx"], raw / ii["barcodes"], raw / ii["features"], raw / ii["identities"],
+                               out, design=fmt["import_design"],
+                               gemgroup_map={int(k): v for k, v in gm["map"].items()} if gm else None,
+                               gemgroup_column=gm["column"] if gm else None, strength_from=fmt.get("strength_from"))
+    elif fmt["importer"] == "tahoe":
+        from .importers.tahoe import assemble_cell_line
+
+        if not meta or "cellosaurus" not in meta:
+            raise ValueError(f"{sid}/{fname}: the tahoe importer needs the file's cellosaurus id")
+        rep = assemble_cell_line(root, root / fmt["bucket_dir"], int(fmt["bucket_parts"]), meta["cellosaurus"], out)
+    else:
+        raise ValueError(f"unknown importer {fmt['importer']}")
     man = {**rep, "importer": fmt["importer"], "inputs_sha256": pins}
     man_p.write_text(json.dumps(man, indent=1, sort_keys=True))
     return out, rep["sha256"], man
 
 
-def store_source(root: Path, sid: str, fname: str, fmt: dict[str, Any]) -> tuple[Path, str]:
+def store_source(root: Path, sid: str, fname: str, fmt: dict[str, Any], meta: dict[str, Any] | None = None
+                 ) -> tuple[Path, str]:
     if fmt.get("importer"):
-        p, sha, _ = run_import(root, sid, fname, fmt)
+        p, sha, _ = run_import(root, sid, fname, fmt, meta)
         return p, sha
     return root / "raw" / sid / fname, verified_receipt(root, sid, fname)["sha256"]
 
 
 def build_stores(root: Path, only: list[str] | None = None, files: list[str] | None = None,
-                 scratch_root: Path | None = None) -> dict[str, Any]:
+                 scratch_root: Path | None = None, field_maps: str = "field_maps.yaml") -> dict[str, Any]:
     out = {}
-    for sid, fname, _meta, fmt in file_specs(only):
+    for sid, fname, meta, fmt in file_specs(only, field_maps):
         if files and fname not in files:
             continue
-        raw, sha = store_source(root, sid, fname, fmt)
+        raw, sha = store_source(root, sid, fname, fmt, meta)
         print(f"[build] store {sid}/{fname}", flush=True)
         man = build_store(raw, store_path(root, sid, fname), source_id=sid, source_sha256=sha,
                           sort_cols=list(fmt["sort_cols"]), scratch_root=scratch_root,
@@ -212,6 +248,11 @@ def parse_targets(fmt: dict[str, Any], first_row) -> tuple[list[str], list[str |
     if "target_combination" in fmt:
         tc = fmt["target_combination"]
         syms = [x for x in str(first_row[tc["column"]]).split(tc["sep"]) if x]
+        if tc.get("ensembl_column"):  # aligned Ensembl IDs in the same order (D08 exp6 gene pairs)
+            ens = str(first_row[tc["ensembl_column"]]).split(tc["sep"])
+            if len(ens) != len(syms):
+                raise UnresolvedTarget(f"{len(syms)} symbols but {len(ens)} Ensembl IDs in {tc['ensembl_column']}")
+            return syms, [e or None for e in ens]
         return syms, [None] * len(syms)
     sym = str(first_row[fmt["target_symbol"]])
     ecol = fmt.get("target_ensembl")
@@ -318,7 +359,11 @@ def construct_table(store: CSRStore, fmt: dict[str, Any], meta: dict[str, Any], 
             try:
                 if parse_err is not None:
                     raise parse_err
-                iv = genetic(fmt["intervention_kind"], syms, hgnc, ensembl=ens)
+                # ``strength`` (D09 titration): the guide is part of the intervention identity (P09t levels)
+                strength = str(first[fmt["strength"]]) if fmt.get("strength") else None
+                if fmt.get("strength") and not strength:
+                    raise UnresolvedTarget(f"empty {fmt['strength']} for a titration construct")
+                iv = genetic(fmt["intervention_kind"], syms, hgnc, ensembl=ens, strength=strength)
                 hids = list(iv.targets())
                 hows = sorted({hgnc.resolve_pair(s, e).how for s, e in zip(syms, ens)})
                 rec.update(hgnc_id="+".join(hids), hgnc_symbol="+".join(hgnc.symbol(h) for h in hids),

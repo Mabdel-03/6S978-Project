@@ -1,0 +1,727 @@
+{
+ "claims": [
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "10564271",
+     "quote": "We propose that ER stress-induced proteolysis of membrane-bound p90ATF6 releases soluble p50ATF6, leading to induced transcription in the nucleus.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11163209",
+     "quote": "Here, we show that ATF6 is processed by Site-1 protease (S1P) and Site-2 protease (S2P), the enzymes that process SREBPs in response to cholesterol deprivation.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes"
+   ],
+   "molecular_layer": "protein_activity",
+   "object": "the nuclear, transcriptionally active ATF6 fragment (p50ATF6)",
+   "ref_claim_id": "rc-atf6-proteolytic-activation",
+   "relation": "activates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "ER stress-induced intramembrane proteolysis of ATF6 (p90ATF6) by S1P/S2P"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "10564271",
+     "quote": "mutant ATF6 representing the cytoplasmic region translocates into the nucleus and activates transcription of the endogenous GRP78/BiP gene",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11163209",
+     "quote": "Cells lacking S2P failed to induce GRP78, an ATF6 target, in response to ER stress.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "12014989",
+     "quote": "One group consisted of genes encoding ER-resident molecular chaperones and folding enzymes, and these genes were directly regulated by the ER-membrane-bound transcription factor activating transcription factor (ATF) 6.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "17765680",
+     "quote": "ATF6alpha is solely responsible for transcriptional induction of ER chaperones and that ATF6alpha heterodimerizes with XBP1 for the induction of ER-associated degradation components",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes",
+    "prog03"
+   ],
+   "molecular_layer": "transcript",
+   "object": "transcript levels of ER chaperone genes, including GRP78/BiP (HSPA5)",
+   "ref_claim_id": "rc-atf6-chaperone-transcripts",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "activated ATF6 (ATF6-alpha)"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11779464",
+     "quote": "we identified the transcription factor XBP1, a target of ATF6, as a mammalian substrate of such an unconventional mRNA splicing system and showed that only the spliced form of XBP1 can activate the UPR efficiently",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes",
+    "prog02"
+   ],
+   "molecular_layer": "transcript",
+   "object": "XBP1 mRNA (XBP1 is a transcriptional target of ATF6)",
+   "ref_claim_id": "rc-atf6-induces-xbp1-mrna",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "ATF6"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11780124",
+     "quote": "Activation of the UPR causes IRE1-dependent splicing of a small intron from the XBP-1 mRNA both in C. elegans and mice.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11780124",
+     "quote": "Purified mouse IRE1 accurately cleaved XBP-1 mRNA in vitro, indicating that XBP-1 mRNA is a direct target of IRE1 endonucleolytic activity.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes"
+   ],
+   "molecular_layer": "protein_activity",
+   "object": "splicing of the small intron from XBP1 mRNA during the UPR (post-transcriptional processing, not transcription)",
+   "ref_claim_id": "rc-ern1-splices-xbp1-mrna",
+   "relation": "required_for",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "IRE1 (ERN1) endoribonuclease activity"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11780124",
+     "quote": "The protein encoded by the processed murine XBP-1 mRNA accumulated during the UPR, whereas the protein encoded by unprocessed mRNA did not.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11779464",
+     "quote": "we identified the transcription factor XBP1, a target of ATF6, as a mammalian substrate of such an unconventional mRNA splicing system and showed that only the spliced form of XBP1 can activate the UPR efficiently",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes"
+   ],
+   "molecular_layer": "protein_abundance",
+   "object": "accumulation of the XBP1s protein during the UPR",
+   "ref_claim_id": "rc-xbp1s-protein-accumulation",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "the IRE1-processed (spliced) XBP1 mRNA"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "14559994",
+     "quote": "Gene profiling of cell lines lacking these factors yielded several XBP-1-dependent UPR target genes, all of which appear to act in the ER.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "14559994",
+     "quote": "These included the DnaJ/Hsp40-like genes, p58(IPK), ERdj4, and HEDJ, as well as EDEM, protein disulfide isomerase-P5, and ribosome-associated membrane protein 4 (RAMP4), whereas expression of BiP was only modestly dependent on XBP-1.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes",
+    "prog02"
+   ],
+   "molecular_layer": "transcript",
+   "object": "transcript induction of a subset of ER-acting UPR target genes (p58IPK, ERdj4, HEDJ, EDEM, PDI-P5, RAMP4)",
+   "ref_claim_id": "rc-xbp1-required-er-target-genes",
+   "relation": "required_for",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "XBP-1"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "17765680",
+     "quote": "ATF6alpha is solely responsible for transcriptional induction of ER chaperones and that ATF6alpha heterodimerizes with XBP1 for the induction of ER-associated degradation components",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mouse embryonic fibroblasts (ATF6alpha/ATF6beta knockout study)",
+   "episode_evidence_ids": [
+    "genes",
+    "prog02",
+    "prog03"
+   ],
+   "molecular_layer": "complex",
+   "object": "XBP1, forming the heterodimer that induces ERAD components",
+   "ref_claim_id": "rc-atf6a-xbp1-heterodimer",
+   "relation": "binds",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "ATF6alpha"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "9930704",
+     "quote": "ER stress increases PERK's protein-kinase activity and PERK phosphorylates eIF2alpha on serine residue 51, inhibiting translation of messenger RNA into protein.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "10882126",
+     "quote": "mutating the gene encoding the ER stress-activated eIF2alpha kinase PERK abolishes the phosphorylation of eIF2alpha in response to accumulation of malfolded proteins in the ER",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes"
+   ],
+   "molecular_layer": "protein_activity",
+   "object": "phosphorylation of eIF2alpha on serine 51 during ER stress",
+   "ref_claim_id": "rc-perk-phosphorylates-eif2a",
+   "relation": "required_for",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "PERK (EIF2AK3) kinase activity"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11106749",
+     "quote": "the mammalian eIF2 kinases PERK and GCN2 repress translation of most mRNAs but selectively increase translation of Activating Transcription Factor 4 (ATF4), resulting in the induction of the downstream gene CHOP (GADD153)",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "12667446",
+     "quote": "This adaptation inhibits general protein synthesis while promoting translation and expression of the transcription factor ATF4.",
+     "tier": 2
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes",
+    "prog01"
+   ],
+   "molecular_layer": "protein_abundance",
+   "object": "selective translation of ATF4 (translational, not transcriptional, induction)",
+   "ref_claim_id": "rc-eif2a-p-atf4-translation",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "eIF2alpha phosphorylation by PERK"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "12667446",
+     "quote": "Atf4(-/-) cells are impaired in expressing genes involved in amino acid import, glutathione biosynthesis, and resistance to oxidative stress.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11106749",
+     "quote": "the mammalian eIF2 kinases PERK and GCN2 repress translation of most mRNAs but selectively increase translation of Activating Transcription Factor 4 (ATF4), resulting in the induction of the downstream gene CHOP (GADD153)",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mammalian cells; cell line(s) and tissue of the cited study",
+   "episode_evidence_ids": [
+    "genes",
+    "prog01"
+   ],
+   "molecular_layer": "transcript",
+   "object": "transcript induction of integrated-stress-response targets: CHOP (DDIT3/GADD153), amino acid import and glutathione biosynthesis genes",
+   "ref_claim_id": "rc-atf4-isr-target-transcripts",
+   "relation": "required_for",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "ATF4"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "21917591",
+     "quote": "In this study we show that the PERK/eIF2α~P/ATF4 pathway is required not only for translational control, but also for activation of ATF6 and its target genes.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "21917591",
+     "quote": "The PERK pathway facilitates both the synthesis of ATF6 and trafficking of ATF6 from the ER to the Golgi for intramembrane proteolysis and activation of ATF6.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "21917591",
+     "quote": "liver-specific depletion of PERK significantly reduces both the translational and transcriptional phases of the UPR, leading to reduced protein chaperone expression",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed mouse cells and liver with PERK depleted (cross-branch dependence)",
+   "episode_evidence_ids": [
+    "genes",
+    "prog03"
+   ],
+   "molecular_layer": "protein_activity",
+   "object": "activation of ATF6 (its synthesis and ER-to-Golgi trafficking for intramembrane proteolysis) and induction of ATF6 target genes",
+   "ref_claim_id": "rc-perk-isr-facilitates-atf6",
+   "relation": "required_for",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "the PERK/eIF2alpha~P/ATF4 pathway"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "27984733",
+     "quote": "Single-cell analyses decoupled the three UPR branches, revealed bifurcated UPR branch activation among cells subject to the same perturbation, and uncovered differential activation of the branches across hits, including an isolated feedback loop between the translocon and IRE1α.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "27984733",
+     "quote": "These studies provide insight into how the three sensors of ER homeostasis monitor distinct types of stress",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "23583182",
+     "quote": "we demonstrate that the three ER proteostasis environments accessible by activating XBP1s and/or ATF6 differentially influence the folding, trafficking, and degradation of destabilized ER client proteins without globally affecting the endogenous proteome",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed human K562 CRISPRi cells (Adamson 2016 Perturb-seq)",
+   "episode_evidence_ids": [
+    "prog01",
+    "prog02",
+    "prog03"
+   ],
+   "molecular_layer": "pathway",
+   "object": "distinguishable, branch-specific transcriptional outputs that single-cell CRISPRi profiling can decouple",
+   "ref_claim_id": "rc-upr-branches-separable",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "supported",
+   "sign": "+",
+   "subject": "the three ER stress sensors (PERK, ATF6, IRE1alpha)"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "14559994",
+     "quote": "cells deficient in ATF6alpha, ATF6beta, or both had minimal defects in upregulating UPR target genes by gene profiling analysis, suggesting the presence of compensatory mechanism(s) for ATF6 in the UPR",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed cell lines lacking ATF6alpha and/or ATF6beta (gene-profiling study)",
+   "episode_evidence_ids": [
+    "genes",
+    "prog03"
+   ],
+   "molecular_layer": "transcript",
+   "object": "loss of ATF6alpha/ATF6beta in the upregulation of UPR target gene transcripts",
+   "ref_claim_id": "rc-alt-atf6-compensated",
+   "relation": "compensates_for",
+   "review_status": "draft",
+   "role": "alternative",
+   "sign": "0",
+   "subject": "compensatory mechanism(s) acting in ATF6-deficient cells"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "14559994",
+     "quote": "Since cells lacking both XBP-1 and ATF6alpha had significantly impaired induction of select UPR target genes and ERSE reporter activation, XBP-1 and ATF6alpha may serve partially redundant functions.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed cells lacking XBP-1 and/or ATF6alpha",
+   "episode_evidence_ids": [
+    "prog02",
+    "prog03"
+   ],
+   "molecular_layer": "transcript",
+   "object": "ATF6alpha for the induction of select UPR target gene transcripts and ERSE reporter activity",
+   "ref_claim_id": "rc-alt-xbp1-atf6-redundant",
+   "relation": "redundant_with",
+   "review_status": "draft",
+   "role": "alternative",
+   "sign": "0",
+   "subject": "XBP-1"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "14559994",
+     "quote": "These included the DnaJ/Hsp40-like genes, p58(IPK), ERdj4, and HEDJ, as well as EDEM, protein disulfide isomerase-P5, and ribosome-associated membrane protein 4 (RAMP4), whereas expression of BiP was only modestly dependent on XBP-1.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed cell lines lacking XBP-1",
+   "episode_evidence_ids": [
+    "prog02"
+   ],
+   "molecular_layer": "transcript",
+   "object": "most of the stress induction of BiP (HSPA5), whose expression is only modestly XBP-1-dependent",
+   "ref_claim_id": "rc-alt-bip-largely-xbp1-independent",
+   "relation": "no_effect_on",
+   "review_status": "draft",
+   "role": "alternative",
+   "sign": "0",
+   "subject": "XBP-1"
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "12014989",
+     "quote": "(PERK)-mediated signalling pathway appeared to be responsible for induction of the remaining genes, which are not involved in secretion, but may be important after cellular recovery from ER stress",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "12014989",
+     "quote": "One group consisted of genes encoding ER-resident molecular chaperones and folding enzymes, and these genes were directly regulated by the ER-membrane-bound transcription factor activating transcription factor (ATF) 6.",
+     "tier": 1
+    }
+   ],
+   "context_scope": "ER-stressed HeLa cells (microarray study of ATF6 vs PERK targets)",
+   "episode_evidence_ids": [
+    "prog01",
+    "prog03"
+   ],
+   "molecular_layer": "transcript",
+   "object": "a group of ER stress-inducible genes distinct from the ATF6-regulated chaperone and folding-enzyme group, not involved in secretion",
+   "ref_claim_id": "rc-alt-perk-separate-gene-group",
+   "relation": "positively_regulates",
+   "review_status": "draft",
+   "role": "alternative",
+   "sign": "+",
+   "subject": "the PERK-mediated signalling pathway"
+  }
+ ],
+ "context": "Human K562 CRISPRi Perturb-seq of the UPR (Adamson 2016), thapsigargin 100 nM for 4 h; split profile MECH-S (public support tier: singles)",
+ "context_assumptions": [
+  "CRISPRi represses the targeted sensor transcriptionally and gives partial knockdown, not a knockout: a branch's output may be attenuated rather than abolished, and the cited knockout/mutant results transfer only approximately.",
+  "The readouts are transcript-level means of control-standardized Reactome program members at one time point (thapsigargin 100 nM 4 h or tunicamycin 4 ug/mL 6 h); claims about protein abundance, protein activity, mRNA splicing or translation bear on them only indirectly.",
+  "Thapsigargin (SERCA inhibitor, depletes ER calcium) and tunicamycin (N-glycosylation inhibitor) both induce ER stress but by different proximal mechanisms, so branch engagement and its kinetics need not match across the two.",
+  "Most of the cited evidence comes from mouse embryonic fibroblasts, mouse liver, HeLa, HEK/CHO-derived lines, C. elegans or mice, not from human K562 cells; UPR wiring is assumed conserved while quantitative branch dependence may be cell-type specific.",
+  "Reactome program names assign genes to a canonical branch, but membership is annotation-derived and the three programs overlap in biology, so one program mean can respond to more than one branch.",
+  "A 4-6 h stress captures the early UPR: slower, second-order routes (for example ATF6-driven XBP1 mRNA induction feeding the IRE1 branch, or PERK-dependent ATF6 synthesis and trafficking) may be only partly realized."
+ ],
+ "contradictions": [
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11106749",
+     "quote": "the mammalian eIF2 kinases PERK and GCN2 repress translation of most mRNAs but selectively increase translation of Activating Transcription Factor 4 (ATF4), resulting in the induction of the downstream gene CHOP (GADD153)",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "10882126",
+     "quote": "mutating the gene encoding the ER stress-activated eIF2alpha kinase PERK abolishes the phosphorylation of eIF2alpha in response to accumulation of malfolded proteins in the ER",
+     "tier": 1
+    }
+   ],
+   "contradiction_id": "ct-ire1-required-for-atf4",
+   "statement": "IRE1/ERN1 is required for the translational induction of ATF4 during ER stress, so knocking down ERN1 abolishes the ATF4 response."
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "10564271",
+     "quote": "We propose that ER stress-induced proteolysis of membrane-bound p90ATF6 releases soluble p50ATF6, leading to induced transcription in the nucleus.",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11163209",
+     "quote": "Here, we show that ATF6 is processed by Site-1 protease (S1P) and Site-2 protease (S2P), the enzymes that process SREBPs in response to cholesterol deprivation.",
+     "tier": 1
+    }
+   ],
+   "contradiction_id": "ct-atf6-activated-by-splicing",
+   "statement": "ATF6 is activated by IRE1-mediated splicing of its own mRNA rather than by proteolysis of the membrane-bound precursor."
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "11780124",
+     "quote": "Purified mouse IRE1 accurately cleaved XBP-1 mRNA in vitro, indicating that XBP-1 mRNA is a direct target of IRE1 endonucleolytic activity.",
+     "tier": 1
+    }
+   ],
+   "contradiction_id": "ct-perk-splices-xbp1",
+   "statement": "XBP1 mRNA splicing in mammalian cells is carried out by PERK (EIF2AK3), so PERK knockdown removes XBP1s."
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "17765680",
+     "quote": "ATF6alpha is solely responsible for transcriptional induction of ER chaperones and that ATF6alpha heterodimerizes with XBP1 for the induction of ER-associated degradation components",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "17765680",
+     "quote": "ATF6alpha functions as a critical regulator of ER quality control proteins in mammalian cells, in marked contrast to worm and fly cells in which IRE1 is responsible",
+     "tier": 1
+    }
+   ],
+   "contradiction_id": "ct-chaperones-ire1-only",
+   "statement": "Transcriptional induction of ER chaperones in mammalian cells depends solely on IRE1, and ATF6alpha is dispensable for it."
+  },
+  {
+   "citations": [
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "21917591",
+     "quote": "liver-specific depletion of PERK significantly reduces both the translational and transcriptional phases of the UPR, leading to reduced protein chaperone expression",
+     "tier": 1
+    },
+    {
+     "doi": null,
+     "locator": "abstract",
+     "pmid": "21917591",
+     "quote": "In this study we show that the PERK/eIF2α~P/ATF4 pathway is required not only for translational control, but also for activation of ATF6 and its target genes.",
+     "tier": 1
+    }
+   ],
+   "contradiction_id": "ct-perk-loss-no-transcriptional-effect",
+   "statement": "Loss of PERK affects only translation and leaves the transcriptional phase of the UPR, including chaperone gene induction and ATF6 activation, unchanged."
+  }
+ ],
+ "corruption_substitutes": {
+  "context": [
+   "unstressed K562 cells (vehicle only)",
+   "tunicamycin 4 ug/mL 6 h (the other stressor)",
+   "yeast cells, in which the UPR is purely transcriptional",
+   "cells with a complete knockout of the sensor rather than CRISPRi knockdown"
+  ],
+  "subject": [
+   "ERN1 (IRE1alpha)",
+   "EIF2AK3 (PERK)",
+   "ATF6 (ATF6-alpha)",
+   "XBP1s",
+   "ATF4",
+   "HSPA5 (BiP)"
+  ]
+ },
+ "diagnostic_arms": [
+  {
+   "arm_id": "q04",
+   "condition_ids": [
+    "ATF6+EIF2AK3"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + EIF2AK3 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF4 ER-stress program (REACTOME R-HSA-380994)",
+   "implied_by": {
+    "rc-atf4-isr-target-transcripts": "down",
+    "rc-eif2a-p-atf4-translation": "down"
+   },
+   "readout": "REACTOME:R-HSA-380994"
+  },
+  {
+   "arm_id": "q05",
+   "condition_ids": [
+    "ATF6+EIF2AK3"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + EIF2AK3 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the XBP1(S) chaperone program (REACTOME R-HSA-381038)",
+   "implied_by": {
+    "rc-atf6-induces-xbp1-mrna": "down"
+   },
+   "readout": "REACTOME:R-HSA-381038"
+  },
+  {
+   "arm_id": "q06",
+   "condition_ids": [
+    "ATF6+EIF2AK3"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + EIF2AK3 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF6-alpha chaperone program (REACTOME R-HSA-381183)",
+   "implied_by": {
+    "rc-atf6-chaperone-transcripts": "down",
+    "rc-perk-isr-facilitates-atf6": "down"
+   },
+   "readout": "REACTOME:R-HSA-381183"
+  },
+  {
+   "arm_id": "q07",
+   "condition_ids": [
+    "ATF6+ERN1"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF4 ER-stress program (REACTOME R-HSA-380994)",
+   "implied_by": {
+    "rc-alt-perk-separate-gene-group": "equivalent_mean"
+   },
+   "readout": "REACTOME:R-HSA-380994"
+  },
+  {
+   "arm_id": "q08",
+   "condition_ids": [
+    "ATF6+ERN1"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the XBP1(S) chaperone program (REACTOME R-HSA-381038)",
+   "implied_by": {
+    "rc-atf6-induces-xbp1-mrna": "down",
+    "rc-ern1-splices-xbp1-mrna": "down",
+    "rc-xbp1-required-er-target-genes": "down"
+   },
+   "readout": "REACTOME:R-HSA-381038"
+  },
+  {
+   "arm_id": "q09",
+   "condition_ids": [
+    "ATF6+ERN1"
+   ],
+   "description": "CRISPRi knockdown of ATF6 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF6-alpha chaperone program (REACTOME R-HSA-381183)",
+   "implied_by": {
+    "rc-atf6-chaperone-transcripts": "down"
+   },
+   "readout": "REACTOME:R-HSA-381183"
+  },
+  {
+   "arm_id": "q10",
+   "condition_ids": [
+    "EIF2AK3+ERN1"
+   ],
+   "description": "CRISPRi knockdown of EIF2AK3 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF4 ER-stress program (REACTOME R-HSA-380994)",
+   "implied_by": {
+    "rc-atf4-isr-target-transcripts": "down",
+    "rc-eif2a-p-atf4-translation": "down"
+   },
+   "readout": "REACTOME:R-HSA-380994"
+  },
+  {
+   "arm_id": "q11",
+   "condition_ids": [
+    "EIF2AK3+ERN1"
+   ],
+   "description": "CRISPRi knockdown of EIF2AK3 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the XBP1(S) chaperone program (REACTOME R-HSA-381038)",
+   "implied_by": {
+    "rc-ern1-splices-xbp1-mrna": "down",
+    "rc-xbp1-required-er-target-genes": "down"
+   },
+   "readout": "REACTOME:R-HSA-381038"
+  },
+  {
+   "arm_id": "q12",
+   "condition_ids": [
+    "EIF2AK3+ERN1"
+   ],
+   "description": "CRISPRi knockdown of EIF2AK3 + ERN1 vs non-targeting control under thapsigargin 100 nM for 4 h; readout is the mean control-standardized transcript level of the ATF6-alpha chaperone program (REACTOME R-HSA-381183)",
+   "implied_by": {
+    "rc-alt-perk-separate-gene-group": "equivalent_mean",
+    "rc-perk-isr-facilitates-atf6": "down"
+   },
+   "readout": "REACTOME:R-HSA-381183"
+  }
+ ],
+ "drafted_at": "2026-12-07",
+ "drafted_by": "claude-opus-5-5 (Perturb-Eval build agent)",
+ "family": "M01",
+ "intervention_summary": "CRISPRi knockdown of the three UPR sensors ATF6 (HGNC:791), ERN1/IRE1alpha (HGNC:3449) and EIF2AK3/PERK (HGNC:3255) singly, in pairs and as the triple, compared with non-targeting control cells, under thapsigargin 100 nM for 4 h. Diagnostic arms of this profile are the singles.",
+ "parent_episode_ids": [
+  "pe-65abf4ffd988"
+ ],
+ "reference_id": "ref-m01-mechs-tg",
+ "unassessable_reason": null
+}

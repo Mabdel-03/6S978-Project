@@ -213,7 +213,9 @@
         "legacy_perturbqa_direction",
         "synthetic_linear_delta",
         "synthetic_boolean",
-        "categorical"
+        "categorical",
+        "cellgemma_log1p_delta",
+        "c2s_rank_model_log1p_delta"
       ],
       "title": "EffectScale",
       "type": "string"

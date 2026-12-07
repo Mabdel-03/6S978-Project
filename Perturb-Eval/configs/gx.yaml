@@ -1,0 +1,43 @@
+# GX-b extension config (DR-031). Frozen BEFORE any D08/D09/D11 outcome, strength or label was computed. Read only by
+# `perturb-eval gx ...`; core commands never read it. Core split profiles (configs/splits/profiles.yaml) are reused
+# verbatim (same salts, fractions, harden_soft); this file only says which NEW units join which profile and adds
+# the D09 titration folds.
+schema_version: "1.0.0"
+split_version_suffix: "gx"            # outputs under $PE/derived/gx/splits/<split_version>-gx/
+study_of:                             # G07 axis values for the new sources (G07 stays restricted to D02/D03)
+  D08: replogle2020
+  D09: jost2020
+  D11: tahoe2025
+profiles:
+  G06:
+    extra_files: {D08: [GSM4367984_exp6]}   # the only D08 sample with complete A/B/A+B arms (36 of 37 pairs)
+  G08i:
+    test_doses: {D11: ["500nM"]}            # interior Tahoe level (50 / 500 / 5000 nM)
+  G08e:
+    test_doses: {D11: ["5000nM"]}           # top Tahoe level
+new_profiles:                         # D09 KD-1 strength folds (DR-031 §5); no dev partition, as G08
+  G08ti:
+    name: titration_interpolation
+    kind: titration_fold
+    fold: interpolation                # test = KD-1 ranks 2..n-1
+  G08te:
+    name: titration_extrapolation
+    kind: titration_fold
+    fold: extrapolation                # test = KD-1 rank n (strongest knockdown)
+families:
+  P09_D11:
+    dose_order_nM: [50.0, 500.0, 5000.0]
+    profiles: [G08i, G08e]
+    row_extra: {dose_plate_confounded: true}   # each Tahoe dose sits on its own plate (DR-031 §3)
+  P06_D11:                            # matched compound x dose contrasts between Tahoe cell lines
+    anchor: CVCL_0023                 # A549, the line shared with D06
+    partners: all_other_files         # every other D11 cell line of field_maps_gx.yaml (49 pairs)
+    role: chemical
+    match: compound_dose
+  P08_D08:
+    files: [GSM4367984_exp6]
+class_sufficiency:
+  epsilon_column: label_e010
+  min_class_share: 0.10               # each of up / down / equivalent_mean >= 10% of determinate labels
+  partitions: [train, dev]            # test rows are never read (as labels summarize)
+  profile_for_p03: G01                # one profile: panels differ only by pool 1 across profiles

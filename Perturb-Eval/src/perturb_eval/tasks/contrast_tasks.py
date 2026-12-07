@@ -23,6 +23,7 @@ from ..schemas.base import SCHEMA_VERSION
 from .common import (PROMPT_VERSION, TaskRecord, balanced_shards, gene_annotation_evidence, opaque, output_contract,
                      parent_id)
 from .measured import intervention_of, modality_of, public_context
+from ..scoring.episode_scorer import SCORER_VERSION
 
 P06_QUESTION = {
     "both_hidden": (
@@ -48,7 +49,7 @@ def _baseline(asset: dict[str, Any], label: str) -> dict[str, Any]:
             "representation": f"matched_control_pseudobulk_mean_log1p_tp10k ({label})",
             "effect_scale": "mean_log1p_tp10k", "gene_universe_sha256": asset["gene_universe_sha256"],
             "sha256": asset["sha256"], "n_cells": asset["n_cells"],
-            "missingness": "genes outside the mapped HGNC universe are absent, not zero"}
+            "missingness": "genes outside the mapped HGNC universe are absent, not zero", "context_id": label}
 
 
 def public_p06(panels, cons_of: Callable[[str, str, str], Any], asset_of: Callable[[str, str, str, str], dict[str, Any]],
@@ -125,7 +126,7 @@ def public_p06(panels, cons_of: Callable[[str, str, str], Any], asset_of: Callab
                 base = [_baseline(a_s, "ctxA"), _baseline(a_d, "ctxB")] if view == "baseline_profile" else []
             ids = list(sg) + ([] if mod == "chemical" else list(inter_d["targets"]))
             ep = {"schema_version": SCHEMA_VERSION, "episode_id": eid, "parent_episode_id": pid, "task_family": "P06",
-                  "track": "prediction", "information_regime": "closed", "context": ctx_d,
+                  "track": "prediction", "information_regime": "support" if support else "closed", "context": ctx_d,
                   "contexts": {"ctxA": ctx_s, "ctxB": ctx_d}, "interventions": inters, "baseline_inputs": base,
                   "evidence": [gene_annotation_evidence(ids, symbol_of)], "support_observations": support,
                   "queries": queries, "output_contract": output_contract(), "prompt_version": PROMPT_VERSION,
@@ -171,7 +172,7 @@ def gold_p06(rec: TaskRecord, labels_by_key: dict[tuple, dict[str, Any]], policy
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": "P06", "version": "pe-scorer-1.0.0",
+            "scorer": {"family": "P06", "version": SCORER_VERSION,
                        "config": {"contrast_label_column": contrast_col}},
             "queries": qs, "mechanism_reference": None,
             "provenance": {"source_ids": sorted({m["source_supported"], m["source_scored"]}),

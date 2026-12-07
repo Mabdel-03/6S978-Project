@@ -1,0 +1,13 @@
+{
+ "schema_version": "1.0.0",
+ "note": "sha256 over (relative path, file sha256) of the vendored grader runtime (release_build.scorer_tree_files). A tree change without a SCORER_VERSION bump fails tests/unit/test_g4_release.py and release assembly.",
+ "versions": {
+  "pe-scorer-1.1.0": "a7874b2778b138cd3ded06bc8c153de926db90bfeb7e85d8600223f9df78bc59",
+  "pe-scorer-1.2.0": "3172ebcc59b601844c65aa5916725aa521e1d2ad2b61370aa2858aca11948cd8"
+ },
+ "history": {
+  "pe-scorer-1.0.0": "G0/G1 (commits 1accd0b, 1eb4654). Not tree-locked: the scoring tree changed in G2-G4 without a bump. Superseded by 1.1.0 on 2026-12-07; all gold is rebuilt under 1.1.0.",
+  "pe-scorer-1.1.0": "G2-G4 gold and the v0.1.0-legacy / v0.1.0-reference releases (2026-12-07). Superseded by 1.2.0 on 2026-12-07: P04 q01 reward was Pearson over the genes a system chose to submit (gameable), and CellGemma/C2S native-scale P04 artifacts were schema-invalid. Releases pinned to 1.1.0 stay immutable; superseded by new names.",
+  "pe-scorer-1.2.0": "DR-028: P04 delta_profile scored over gold-selected sets (all, gold_top20/50/100, affected; absent genes = predicted 0, stated in the prompt), reward = max(0, Pearson on gold_top50); answer kind/scale and artifact frame/scale enforced; native model scales (cellgemma_log1p_delta, c2s_rank_model_log1p_delta) get scale-free metrics only; one profile artifact per kind."
+ }
+}

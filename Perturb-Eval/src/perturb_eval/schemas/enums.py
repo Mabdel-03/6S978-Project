@@ -54,6 +54,9 @@ class EffectScale(_E):
     synthetic_linear_delta = "synthetic_linear_delta"
     synthetic_boolean = "synthetic_boolean"
     categorical = "categorical"
+    # declared native model scales for P04 delta_profile artifacts (scale-free metrics only; DR-028)
+    cellgemma_log1p_delta = "cellgemma_log1p_delta"
+    c2s_rank_model_log1p_delta = "c2s_rank_model_log1p_delta"
 
 
 class ReferenceFrame(_E):
@@ -75,6 +78,7 @@ class TruthType(_E):
     curated_causal_evidence = "curated_causal_evidence"
     knowledge_graph_reference = "knowledge_graph_reference"
     synthetic_exact = "synthetic_exact"
+    curated_annotation = "curated_annotation"  # I01: published manual gene-group annotations (not causal truth)
 
 
 class Status(_E):

@@ -14,7 +14,18 @@ systems:
   qwen3_8b_nothink:   {class: qwen, repo: Qwen/Qwen3-8B, revision: b968826d, regime: frozen_native, engine: vllm, thinking: false, required: true}
   cellgemma_e4b:      {class: cellgemma, repo: google/cellgemma-e4b, revision: 6212145e, regime: frozen_calibrated, engine: hf_then_vllm_after_parity, required: true}
   cellwhisperer_v1:   {class: cellwhisperer, repo: "author:cellwhisperer_clip_v1", revision: "f152d591", regime: frozen_native, engine: cw_native, required: true,
+                       track: generate, drop_embedding: false,
                        components: {ckpt_sha256_prefix: f152d591, tarball_sha256_prefix: 8c7215e7, code: "epigen/cellwhisperer@29843cf", llava: "59a00c2", geneformer: "17203854"}}
+  # CellWhisperer variants (same weights and lock content; distinct system configs, ledgers and tables).
+  # *_noz = T-M03 explicit ablation: same weights and conversation template, no <image> (Z_CW never computed or spliced).
+  # *_loglik = separate closed-class track: teacher-forced per-token mean log P(class | prompt, "qNN:"), softmax over the
+  #   query's classes (candidate-likelihood probabilities; never mixed with generated answers, T-M10).
+  cellwhisperer_v1_noz:        {class: cellwhisperer, parent: cellwhisperer_v1, repo: "author:cellwhisperer_clip_v1", revision: "f152d591", regime: frozen_native, engine: cw_native,
+                                track: generate, drop_embedding: true, ablation: embedding_dropped, required: false}
+  cellwhisperer_v1_loglik:     {class: cellwhisperer, parent: cellwhisperer_v1, repo: "author:cellwhisperer_clip_v1", revision: "f152d591", regime: frozen_native, engine: cw_native,
+                                track: loglik, drop_embedding: false, required: false}
+  cellwhisperer_v1_loglik_noz: {class: cellwhisperer, parent: cellwhisperer_v1, repo: "author:cellwhisperer_clip_v1", revision: "f152d591", regime: frozen_native, engine: cw_native,
+                                track: loglik, drop_embedding: true, ablation: embedding_dropped, required: false}
   c2s_original_410m:  {class: c2s_original, repo: vandijklab/C2S-Pythia-410m-diverse-single-and-multi-cell-tasks, revision: 51f7c9d4, regime: frozen_native, engine: vllm, required: true}
   c2s_scale_2b:       {class: c2s_scale, repo: vandijklab/C2S-Scale-Gemma-2-2B, revision: 5ddf28b8, regime: frozen_native, engine: vllm, required: true}
   c2s_scale_27b:      {class: c2s_scale, repo: vandijklab/C2S-Scale-Gemma-2-27B, revision: 44c2ff7d, regime: frozen_native, engine: vllm, required: true}
@@ -24,6 +35,9 @@ systems:
   c2s_2b_adapted_legacy:   {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G00, required: false}
   c2s_2b_adapted_g02:      {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G02, required: false}
   cellgemma_plus_qwen3_8b: {class: composite, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, required: false}
+  # composite ablations (DR-026): same chat model and prompt format; the tool block is shuffled or withheld
+  cellgemma_plus_qwen3_8b_shuffledtool: {class: composite, parent: cellgemma_plus_qwen3_8b, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, ablation: tool_shuffled, required: false}
+  cellgemma_plus_qwen3_8b_withheldtool: {class: composite, parent: cellgemma_plus_qwen3_8b, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, ablation: tool_withheld, required: false}
   gemma4_e4b_it:           {class: qwen, parent_of: cellgemma_e4b, repo: google/gemma-4-E4B-it, revision: 4ecc2ba63bcac23ba4a767fc87025b1450f84c9c, regime: frozen_native, engine: hf, required: false}
   pythia_410m:             {class: base_lm, parent_of: c2s_original_410m, repo: EleutherAI/pythia-410m, revision: 9879c9b5f8bea9051dcb0e68dff21493d67e9d4f, regime: frozen_native, engine: vllm, required: false}
   gemma2_2b:               {class: base_lm, parent_of: c2s_scale_2b, repo: google/gemma-2-2b, revision: UNRESOLVED, regime: frozen_native, engine: vllm, required: false, gated: true,

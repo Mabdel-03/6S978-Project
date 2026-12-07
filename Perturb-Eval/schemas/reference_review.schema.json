@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "SpanCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "maxLength": 800,
+          "title": "Note",
+          "type": "string"
+        },
+        "recommendation": {
+          "enum": [
+            "keep",
+            "revise",
+            "set_unassessable"
+          ],
+          "title": "Recommendation",
+          "type": "string"
+        },
+        "reference_claim_id": {
+          "title": "Reference Claim Id",
+          "type": "string"
+        },
+        "revised_wording": {
+          "anyOf": [
+            {
+              "maxLength": 600,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revised Wording"
+        },
+        "semantic_status": {
+          "enum": [
+            "consistent",
+            "overstated",
+            "wrong_layer",
+            "wrong_sign",
+            "wrong_context",
+            "unsupported"
+          ],
+          "title": "Semantic Status",
+          "type": "string"
+        },
+        "span_status": {
+          "enum": [
+            "verbatim",
+            "paraphrase_close",
+            "not_found",
+            "source_unreachable"
+          ],
+          "title": "Span Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference_claim_id",
+        "span_status",
+        "semantic_status",
+        "recommendation",
+        "revised_wording",
+        "note"
+      ],
+      "title": "SpanCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/SpanCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "reference_id": {
+      "title": "Reference Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reference_id",
+    "checks"
+  ],
+  "title": "ReferenceReview",
+  "type": "object"
+}

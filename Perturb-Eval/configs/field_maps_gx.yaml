@@ -1,0 +1,213 @@
+# Extended-source field maps (gate GX-b; DR-022, DR-031). Same schema and same pipeline as configs/field_maps.yaml, kept
+# in a separate file so that core commands (which iterate field_maps.yaml) never see D08/D09/D11 and every core
+# output stays byte-identical. Written from the read-only inventories ($PE/raw/_inspect/{D08,D09,D11}/), before any
+# expression value was read. A file entry may name its own format with the reserved key `_format` (D08: one design
+# per GEO sample); `_`-keys never enter the context.
+schema_version: "1.0.0"
+formats:
+  # ---------------------------------------------------------------- D08 Replogle 2020 (GSE146194), cellranger-3 + guide capture
+  replogle2020_exp1_5:   # GSM4367979: UPR CRISPRi screen re-run on five 10x chemistries; gem group = platform
+    evidence: "inventory 2026-12-07: 33,758 features (64 CRISPR Guide Capture) x 40,997 barcodes, integer field, full-pass integral (max 1,772); one guide per cell: 30 targets + 2 NegCtrl guides; kept 32,829"
+    importer: geo10x_v3
+    import_design: single_guide
+    import_inputs: {mtx: GSM4367979_exp1-5.matrix.mtx.gz, barcodes: GSM4367979_exp1-5.barcodes.tsv.gz,
+                    features: GSM4367979_exp1-5.features.tsv.gz, identities: GSM4367979_exp1-5.cell_identities.csv.gz}
+    gemgroup_map:        # D08 card: gem group = chemistry; contexts, never replicates (controls are platform-matched)
+      column: platform
+      map: {1: 3p_v2_guide_barcodes, 2: 3p_v3_capture_seq1, 3: 3p_v3_capture_seq2, 4: 5p_standard, 5: 5p_capture_seq1}
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}   # Gene Expression row sum (guide rows excluded)
+    construct: construct
+    target_symbol: perturbation
+    guide: guide_identity
+    batch: gemgroup
+    context_columns: [platform]
+    control: {column: perturbation, equals: control}
+    cell_filters: &guide_calls       # authors' guide calls: good coverage and exactly one identity (spec §6.2)
+      - {column: has_identity, op: equals, value: true}
+      - {column: good_coverage, op: equals, value: true}
+      - {column: number_of_cells, op: equals, value: 1}
+    qc_columns: [total_counts]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [platform, construct]
+    intervention_kind: crispri
+  replogle2020_exp6:     # GSM4367984: combinatorial CRISPRi (cholesterol x DNA damage), two guides per cell
+    evidence: "inventory 2026-12-07: 33,748 features (54 guide rows) x 75,348 barcodes, integral (max 19,114); 41 single-gene arms, 37 cross-gene pairs (36 complete >= 50 cells); kept 37,238"
+    importer: geo10x_v3
+    import_design: gene_pair
+    import_inputs: {mtx: GSM4367984_exp6.matrix.mtx.gz, barcodes: GSM4367984_exp6.barcodes.tsv.gz,
+                    features: GSM4367984_exp6.features.tsv.gz, identities: GSM4367984_exp6.cell_identities.csv.gz}
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}
+    construct: construct                # gene-level order-free arm (A+B == B+A; guides of one gene merged, as Norman)
+    target_combination: {column: perturbation, sep: "+", ensembl_column: perturbation_ensembl}
+    guide: guide_pair
+    batch: gemgroup
+    control: {column: perturbation, equals: control}
+    cell_filters: *guide_calls
+    qc_columns: [total_counts]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [construct, guide_pair]
+    intervention_kind: crispri
+  replogle2020_exp7:     # GSM4367985: CRISPRi multiplexing (single-guide and same-gene dual-guide vectors)
+    evidence: "inventory 2026-12-07: 33,972 features (278 guide rows) x 211,103 barcodes, integral (max 19,284); 104 genes, 426 gene x vector-type arms; kept 114,648"
+    importer: geo10x_v3
+    import_design: multiplex_single_gene
+    import_inputs: {mtx: GSM4367985_exp7.matrix.mtx.gz, barcodes: GSM4367985_exp7.barcodes.tsv.gz,
+                    features: GSM4367985_exp7.features.tsv.gz, identities: GSM4367985_exp7.cell_identities.csv.gz}
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}
+    construct: construct                # <gene>|<vector type>; primary per gene = most cells (C4, outcome-blind)
+    target_symbol: perturbation
+    target_ensembl: perturbation_ensembl
+    guide: guide_pair
+    batch: gemgroup
+    control: {column: perturbation, equals: control}
+    cell_filters: *guide_calls
+    qc_columns: [total_counts]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [perturbation, construct, guide_pair]
+    intervention_kind: crispri
+  replogle2020_exp8:     # GSM4367986: CRISPRa multiplexing (same construct design as exp7)
+    evidence: "inventory 2026-12-07: 33,862 features (168 guide rows) x 110,462 barcodes, integral (max 8,469); 63 genes, 252 arms; kept 60,725"
+    importer: geo10x_v3
+    import_design: multiplex_single_gene
+    import_inputs: {mtx: GSM4367986_exp8.matrix.mtx.gz, barcodes: GSM4367986_exp8.barcodes.tsv.gz,
+                    features: GSM4367986_exp8.features.tsv.gz, identities: GSM4367986_exp8.cell_identities.csv.gz}
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}
+    construct: construct
+    target_symbol: perturbation
+    target_ensembl: perturbation_ensembl
+    guide: guide_pair
+    batch: gemgroup
+    control: {column: perturbation, equals: control}
+    cell_filters: *guide_calls
+    qc_columns: [total_counts]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [perturbation, construct, guide_pair]
+    intervention_kind: crispra
+  # ---------------------------------------------------------------- D09 Jost 2020 (GSE132080), mismatched-sgRNA titration
+  jost2020_titration:
+    evidence: "inventory 2026-12-07: 33,694 genes x 23,633 barcodes, integral (max 2,295); 25 targets x 5-6 guides (parent _00 + mismatched variants) + 10 non-targeting; kept 19,594"
+    importer: geo10x_v3
+    import_design: single_guide
+    strength_from: jost_sgrna           # the guide (sgRNA name) is part of the intervention identity: one condition per level
+    import_inputs: {mtx: GSE132080_10X_matrix.mtx.gz, barcodes: GSE132080_10X_barcodes.tsv.gz,
+                    features: GSE132080_10X_genes.tsv.gz, identities: GSE132080_cell_identities.csv.gz}
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}
+    construct: construct
+    target_symbol: perturbation
+    strength: strength
+    guide: guide_identity
+    batch: gemgroup
+    control: {column: perturbation, equals: control}
+    cell_filters: *guide_calls
+    qc_columns: [total_counts]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [construct]
+    intervention_kind: crispri
+  # ---------------------------------------------------------------- D11 Tahoe-100M subset R-D11-1 (one store per cell line)
+  tahoe100m:
+    evidence: "design audit 2026-12-07 + sampled raw-count check: rows = CLS marker + positive integer counts over 62,710 gene tokens; tscp_count == row sum and gene_count == nnz on a 1,000-cell check; 183 drugs x 3 doses (0.05/0.5/5 uM) + DMSO_TF (2 wells per plate) on plates 1-3, 7-9; 50 cell lines per well"
+    importer: tahoe
+    import_inputs: {expression: tahoe_expression_R-D11-1, metadata: tahoe_metadata}
+    bucket_dir: canonical/D11/_import/_buckets
+    bucket_parts: 40
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: tscp_count, crosscheck: stored_feature_row_sum}   # publisher transcript count (DR-009 style)
+    construct: [drug, dose_nM]          # one arm per compound x dose within the cell line (as sci-Plex3)
+    compound: {column: drug}            # whitespace-normalized source name; salts/aliases linked through PubChem CIDs
+    dose: {column: dose_nM, unit: nM}   # Tahoe uM x 1000 at import (exact for 0.05 / 0.5 / 5 uM)
+    batch: plate
+    well_columns: [plate, sample]
+    control: {column: drug, equals: DMSO_TF}
+    control_match: {mode: plate_matched, column: plate}   # DR-014 rule: vehicle wells on the arm's own plate(s)
+    qc_columns: [tscp_count]
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [drug, dose_nM, plate, sample]
+    intervention_kind: chemical
+sources:
+  D08:
+    format: replogle2020_exp6
+    files:
+      GSM4367979_exp1-5: {_format: replogle2020_exp1_5, cell_line: K562, screen: replogle2020_exp1-5}
+      GSM4367984_exp6: {cell_line: K562, screen: replogle2020_exp6}
+      GSM4367985_exp7: {_format: replogle2020_exp7, cell_line: K562, screen: replogle2020_exp7}
+      GSM4367986_exp8: {_format: replogle2020_exp8, cell_line: K562, screen: replogle2020_exp8_crispra}
+  D09:
+    format: jost2020_titration
+    files:
+      GSE132080: {cell_line: K562, screen: jost2020_titration}
+  D11:
+    format: tahoe100m
+    files:
+      tahoe100m_R-D11-1_CVCL_0023: {cell_line: "A549", cellosaurus: CVCL_0023, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0028: {cell_line: "AN3 CA", cellosaurus: CVCL_0028, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0069: {cell_line: "SK-MEL-2", cellosaurus: CVCL_0069, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0099: {cell_line: "SNU-1", cellosaurus: CVCL_0099, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0131: {cell_line: "A-172", cellosaurus: CVCL_0131, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0152: {cell_line: "AsPC-1", cellosaurus: CVCL_0152, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0179: {cell_line: "BT-474", cellosaurus: CVCL_0179, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0218: {cell_line: "COLO 205", cellosaurus: CVCL_0218, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0292: {cell_line: "HCT15", cellosaurus: CVCL_0292, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0293: {cell_line: "HEC-1-A", cellosaurus: CVCL_0293, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0320: {cell_line: "HT-29", cellosaurus: CVCL_0320, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0332: {cell_line: "HS-578T", cellosaurus: CVCL_0332, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0334: {cell_line: "Hs 766T", cellosaurus: CVCL_0334, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0359: {cell_line: "J82", cellosaurus: CVCL_0359, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0366: {cell_line: "SNU-423", cellosaurus: CVCL_0366, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0371: {cell_line: "KATO III", cellosaurus: CVCL_0371, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0397: {cell_line: "LS 180", cellosaurus: CVCL_0397, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0399: {cell_line: "LoVo", cellosaurus: CVCL_0399, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0428: {cell_line: "MIA PaCa-2", cellosaurus: CVCL_0428, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0459: {cell_line: "NCI-H460", cellosaurus: CVCL_0459, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0480: {cell_line: "PANC-1", cellosaurus: CVCL_0480, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0504: {cell_line: "RKO", cellosaurus: CVCL_0504, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_0546: {cell_line: "SW480", cellosaurus: CVCL_0546, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1055: {cell_line: "A-427", cellosaurus: CVCL_1055, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1056: {cell_line: "A498", cellosaurus: CVCL_1056, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1094: {cell_line: "C-33 A", cellosaurus: CVCL_1094, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1097: {cell_line: "C32", cellosaurus: CVCL_1097, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1098: {cell_line: "HepG2/C3A", cellosaurus: CVCL_1098, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1119: {cell_line: "CFPAC-1", cellosaurus: CVCL_1119, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1125: {cell_line: "CHP-212", cellosaurus: CVCL_1125, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1239: {cell_line: "H4", cellosaurus: CVCL_1239, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1285: {cell_line: "HOP62", cellosaurus: CVCL_1285, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1381: {cell_line: "LOX-IMVI", cellosaurus: CVCL_1381, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1478: {cell_line: "NCI-H1573", cellosaurus: CVCL_1478, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1495: {cell_line: "NCI-H1792", cellosaurus: CVCL_1495, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1517: {cell_line: "NCI-H2030", cellosaurus: CVCL_1517, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1531: {cell_line: "NCI-H2122", cellosaurus: CVCL_1531, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1547: {cell_line: "NCI-H23", cellosaurus: CVCL_1547, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1550: {cell_line: "NCI-H2347", cellosaurus: CVCL_1550, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1571: {cell_line: "NCI-H596", cellosaurus: CVCL_1571, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1577: {cell_line: "NCI-H661", cellosaurus: CVCL_1577, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1635: {cell_line: "Panc 03.27", cellosaurus: CVCL_1635, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1666: {cell_line: "RPMI-7951", cellosaurus: CVCL_1666, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1693: {cell_line: "SHP-77", cellosaurus: CVCL_1693, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1715: {cell_line: "SW 1088", cellosaurus: CVCL_1715, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1716: {cell_line: "SW 1271", cellosaurus: CVCL_1716, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1717: {cell_line: "SW1417", cellosaurus: CVCL_1717, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1724: {cell_line: "SW48", cellosaurus: CVCL_1724, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_1731: {cell_line: "SW 900", cellosaurus: CVCL_1731, screen: tahoe100m_R-D11-1}
+      tahoe100m_R-D11-1_CVCL_C466: {cell_line: "hTERT-HPNE", cellosaurus: CVCL_C466, screen: tahoe100m_R-D11-1}

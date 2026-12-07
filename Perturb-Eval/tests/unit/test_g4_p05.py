@@ -16,6 +16,7 @@ from perturb_eval.scoring.grader import grade
 from perturb_eval.tasks.measured import gold_p05, public_p05
 from perturb_eval.tasks.oracle import oracle_submission
 from perturb_eval.tasks.smoke import oracle_execution_obj, submission_bytes
+from perturb_eval.scoring.episode_scorer import SCORER_VERSION
 
 CTX = "cell_line=K562|day=8|screen=essential|species=human"
 NAMES = [f"HALLMARK_P{i:02d}" for i in range(40)] + [f"REACTOME:R-HSA-{i}" for i in range(30)]
@@ -84,7 +85,7 @@ def test_gold_p05_masks_unresolved_and_oracle_scores_one(tmp_path):
     (tests / "gold.json").write_bytes(canonical_bytes(gold))
     (tests / "receipt.json").write_text(json.dumps({"episode_id": ep.episode_id,
                                                     "episode_public_sha256": sha256_obj(ep),
-                                                    "scorer_version": "pe-scorer-1.0.0"}))
+                                                    "scorer_version": SCORER_VERSION}))
     art = tmp_path / "artifacts"
     art.mkdir()
     sub = submission_bytes(oracle_submission(ep, gold))

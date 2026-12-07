@@ -1,0 +1,105 @@
+{
+ "generator": "torchmetrics 1.7.1 functional rouge_score(rouge_keys=(\"rouge1\",)), defaults otherwise (accumulate=best, no stemmer, default normalizer/tokenizer) == ROUGEScore()[rouge1_recall]",
+ "pairs": [
+  {
+   "pred": "hello world",
+   "true": "hello",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "mitochondrial respiratory chain complex I",
+   "true": "mitochondrial respiratory chain",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "Translation initiation; ribosome biogenesis.",
+   "true": "ribosome biogenesis and translation",
+   "rouge1_recall": 0.75
+  },
+  {
+   "pred": "m6A mRNA methylation (METTL3/METTL14 writer complex)",
+   "true": "m6A mRNA methylation",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "the the the cell cycle",
+   "true": "cell cycle cell cycle the",
+   "rouge1_recall": 0.6000000238418579
+  },
+  {
+   "pred": "Unfolded-protein response / ER stress",
+   "true": "unfolded protein response mTORC1 signaling",
+   "rouge1_recall": 0.6000000238418579
+  },
+  {
+   "pred": "",
+   "true": "cholesterol homeostasis",
+   "rouge1_recall": 0.0
+  },
+  {
+   "pred": "cholesterol homeostasis",
+   "true": "",
+   "rouge1_recall": 0.0
+  },
+  {
+   "pred": "!!!",
+   "true": "growth targets of Myc",
+   "rouge1_recall": 0.0
+  },
+  {
+   "pred": "MYC targets V1 & V2: growth",
+   "true": "growth targets of Myc",
+   "rouge1_recall": 0.75
+  },
+  {
+   "pred": "Histone H2A/H2B genes (replication-dependent)",
+   "true": "histone genes",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "nonsense mediated decay targets",
+   "true": "targets of nonsense-mediated decay",
+   "rouge1_recall": 0.800000011920929
+  },
+  {
+   "pred": "INO80 chromatin remodeling complex",
+   "true": "INO80 complex",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "Integrator complex; snRNA 3' end processing",
+   "true": "Integrator complex",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "post translational modifications, ubiquitination",
+   "true": "post-translational modifications",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "erythroid differentiation (heme biosynthesis)",
+   "true": "erythroid differentiation",
+   "rouge1_recall": 1.0
+  },
+  {
+   "pred": "tRNA synthetases",
+   "true": "aminoacyl-tRNA synthetase",
+   "rouge1_recall": 0.3333333432674408
+  },
+  {
+   "pred": "Exosome-mediated mRNA turnover",
+   "true": "exosome and mRNA turnover",
+   "rouge1_recall": 0.75
+  },
+  {
+   "pred": "caf\u00e9 r\u00e9sum\u00e9 na\u00efve 3'UTR",
+   "true": "cafe 3 utr",
+   "rouge1_recall": 0.6666666865348816
+  },
+  {
+   "pred": "a b c d e f g h i j",
+   "true": "a a b b c",
+   "rouge1_recall": 0.6000000238418579
+  }
+ ]
+}

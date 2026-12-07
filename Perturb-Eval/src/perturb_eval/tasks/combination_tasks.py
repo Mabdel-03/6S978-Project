@@ -24,6 +24,7 @@ from ..schemas.base import SCHEMA_VERSION
 from .common import (PROMPT_VERSION, TaskRecord, balanced_shards, gene_annotation_evidence, opaque, output_contract,
                      parent_id)
 from .measured import public_context
+from ..scoring.episode_scorer import SCORER_VERSION
 
 P07_QUESTION = {
     "components_hidden": (
@@ -113,7 +114,8 @@ def public_combination(family: str, panels, cons_of: Callable[[str], Any], asset
                                 "reference_frame": "additive_expectation", "equivalence_margin": eps}
                                for k, x in enumerate(sg)]
                 ep = {"schema_version": SCHEMA_VERSION, "episode_id": eid, "parent_episode_id": pid,
-                      "task_family": family, "track": "prediction", "information_regime": "closed",
+                      "task_family": family, "track": "prediction",
+                      "information_regime": "support" if support else "closed",
                       "context": public_context(f.context_key, sa["kind"]), "interventions": inters,
                       "baseline_inputs": [{"handle": asset["handle"], "kind": "profile",
                                            "representation": "matched_control_pseudobulk_mean_log1p_tp10k",
@@ -163,7 +165,7 @@ def gold_combination(rec: TaskRecord, labels: dict[tuple[str, str, str], dict[st
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": m["family"], "version": "pe-scorer-1.0.0", "config": {"label_column": label_col}},
+            "scorer": {"family": m["family"], "version": SCORER_VERSION, "config": {"label_column": label_col}},
             "queries": qs, "mechanism_reference": None,
             "provenance": {"source_ids": [m["source_id"]], "lineage_component_ids": [m["node"]],
                            "split_profile": m["profile"], "partition": m["partition"],

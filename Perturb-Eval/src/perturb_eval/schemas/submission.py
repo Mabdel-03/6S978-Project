@@ -105,4 +105,7 @@ class Submission(StrictModel):
         paths = [p.path for p in self.profile_artifacts]
         if len(set(paths)) != len(paths):
             raise ValueError("duplicate profile artifact path")
+        kinds = [p.kind for p in self.profile_artifacts]
+        if len(set(kinds)) != len(kinds):
+            raise ValueError("duplicate profile artifact kind")  # one artifact per kind: never a silent choice
         return self

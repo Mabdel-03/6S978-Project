@@ -4,6 +4,19 @@
       "additionalProperties": false,
       "description": "Immutable handle to an allowed public profile (resolved only via the service allowlist).",
       "properties": {
+        "context_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Id"
+        },
         "effect_scale": {
           "title": "Effect Scale",
           "type": "string"
@@ -22,7 +35,8 @@
           "enum": [
             "profile",
             "ranked_gene_list",
-            "embedding_source"
+            "embedding_source",
+            "program_definition"
           ],
           "title": "Kind",
           "type": "string"
@@ -307,7 +321,9 @@
         "legacy_perturbqa_direction",
         "synthetic_linear_delta",
         "synthetic_boolean",
-        "categorical"
+        "categorical",
+        "cellgemma_log1p_delta",
+        "c2s_rank_model_log1p_delta"
       ],
       "title": "EffectScale",
       "type": "string"
@@ -324,6 +340,13 @@
         },
         "context": {
           "$ref": "#/$defs/Context"
+        },
+        "contexts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Context"
+          },
+          "title": "Contexts",
+          "type": "object"
         },
         "episode_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
@@ -487,6 +510,19 @@
             }
           ],
           "default": null
+        },
+        "context_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Id"
         },
         "dose": {
           "anyOf": [

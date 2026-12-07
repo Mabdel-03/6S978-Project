@@ -67,3 +67,30 @@ def write_index(out_dir: Path, recs: list[dict[str, Any]]) -> Path:
     old.update({r["handle"]: r for r in recs})
     p.write_text(json.dumps(old, indent=1, sort_keys=True))
     return p
+
+
+def control_library_sizes(store, constructs, fmt: dict[str, Any], sid: str, stem: str) -> dict[str, dict[str, Any]]:
+    """Per control handle: median and mean library size of its control cells (CONTROL cells only; public).
+
+    Native adapters that normalize a control profile to a per-cell library target (CellGemma decoders without
+    released control cells, DR-016) read this instead of any treated-cell statistic. Asset bytes are unchanged."""
+    from ..data.outcomes import _control_cells
+
+    lib_all = store.obs[fmt["library_size"]["column"]].to_numpy(dtype=np.float64)
+    out = {}
+    for ctx in sorted(constructs.context_key.unique()):
+        cons = constructs[constructs.context_key == ctx].reset_index(drop=True)
+        if not cons.is_control.any():
+            continue
+        idx, plate = _control_cells(store, cons, fmt)
+        groups = [""]
+        if fmt.get("control_match", {}).get("mode") == "plate_matched":
+            groups += sorted({g for g in cons.loc[~cons.is_control, "control_group"].dropna().unique() if g})
+        for g in groups:
+            mask = np.ones(idx.shape[0], bool) if not g else np.isin(plate, g.split("+"))
+            lib = lib_all[idx[mask]]
+            out[control_handle(sid, stem, ctx, g)] = {
+                "source_id": sid, "store": stem, "context_key": ctx, "control_group": g, "n_cells": int(lib.size),
+                "median_library_size": float(np.median(lib)), "mean_library_size": float(lib.mean()),
+                "library_size_column": fmt["library_size"]["column"]}
+    return out

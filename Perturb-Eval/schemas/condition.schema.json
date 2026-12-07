@@ -185,7 +185,9 @@
         "legacy_perturbqa_direction",
         "synthetic_linear_delta",
         "synthetic_boolean",
-        "categorical"
+        "categorical",
+        "cellgemma_log1p_delta",
+        "c2s_rank_model_log1p_delta"
       ],
       "title": "EffectScale",
       "type": "string"
@@ -212,6 +214,19 @@
             }
           ],
           "default": null
+        },
+        "context_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Id"
         },
         "dose": {
           "anyOf": [

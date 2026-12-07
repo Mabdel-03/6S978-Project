@@ -4,9 +4,15 @@ One parent per (profile, compound, context) series with held-out doses. Interven
 the frozen order (10, 100, 1000, 10000 nM). Per common-panel gene: direction3 on each HELD-OUT dose arm and one
 dose_shape query over the full series (contrast kind dose_series over all four arms). Variants:
 
-* ``hidden``: every dose arm is an intervention; nothing measured is supplied.
+* ``hidden``: every dose arm is an intervention; nothing measured is supplied (information regime ``closed``).
 * ``dose_support``: the TRAINING dose arms of the same series are supplied as support observations (G08i:
-  10 nM and 10 µM measured, predict 100 nM and 1 µM; G08e: 10 nM to 1 µM measured, predict 10 µM).
+  10 nM and 10 µM measured, predict 100 nM and 1 µM; G08e: 10 nM to 1 µM measured, predict 10 µM); information
+  regime ``support`` (spec §3.3).
+
+Each dose arm has its OWN plate-matched vehicle control (DR-014; 598 of 610 series use four distinct control groups).
+The episode therefore names one context per dose (``ctx_<dose>nM``, identical public cell context), binds each dose's
+intervention or support observation to it and, in ``baseline_profile``, supplies that dose's own control asset. Gene
+symbols are given as ``gene_annotation`` evidence, as in every other measured family.
 
 Shape gold is a label-sequence shape (``data.dose``); unresolved series are ineligible, never forced monotone.
 Interpolation vs extrapolation is the profile (G08i vs G08e), reported separately.
@@ -20,11 +26,13 @@ from typing import Any, Callable, Iterable
 from ..data.dose import DOSE_ORDER_NM
 from ..data.effects import LabelPolicy
 from ..schemas.base import SCHEMA_VERSION
-from .common import PROMPT_VERSION, TaskRecord, balanced_shards, opaque, output_contract, parent_id
+from .common import PROMPT_VERSION, TaskRecord, balanced_shards, gene_annotation_evidence, opaque, output_contract, parent_id
 from .measured import public_context
+from ..scoring.episode_scorer import SCORER_VERSION
 
 P09_QUESTION = (
-    "The compound is applied at the listed concentrations, each compared with plate-matched vehicle controls. For each "
+    "The compound is applied at the listed concentrations. Each concentration is compared with its own plate-matched "
+    "vehicle controls: context ctx_<concentration> names that control set (the cells are the same). For each "
     "query gene: (1) for each queried concentration predict up, down (mean change larger than {eps} in magnitude on "
     "the scale mean log1p(counts per 10,000) treated minus control) or equivalent_mean (within plus or minus {eps}); "
     "(2) classify the gene's dose trajectory across ALL listed concentrations in increasing order, using the same "
@@ -38,9 +46,14 @@ def _dose_tag(d: float) -> str:
     return f"{int(d)}nM"
 
 
+def _ctx_id(d: float) -> str:
+    return f"ctx_{_dose_tag(d)}"
+
+
 def public_p09(panels, cons_of: Callable[[str], Any], asset_of: Callable[[str, str], dict],
                support_of: Callable[[str, str], dict | None], partitions: Iterable[str] = ("dev", "test"),
-               policy: LabelPolicy | None = None, view: str = "baseline_profile") -> tuple[list[TaskRecord], dict]:
+               policy: LabelPolicy | None = None, view: str = "baseline_profile",
+               symbol_of: Callable[[str], str | None] = lambda h: None) -> tuple[list[TaskRecord], dict]:
     pol = policy or LabelPolicy()
     eps = pol.equivalence_margin
     out: list[TaskRecord] = []
@@ -66,7 +79,7 @@ def public_p09(panels, cons_of: Callable[[str], Any], asset_of: Callable[[str, s
             ref, inters, support = {}, [], []
             for k, d in enumerate(DOSE_ORDER_NM):
                 inter = {"kind": "chemical", "targets": [name], "dose": {"value": d, "unit": "nM"},
-                         "compound": {"name": name, "smiles": None, "pubchem_cid": None}}
+                         "compound": {"name": name, "smiles": None, "pubchem_cid": None}, "context_id": _ctx_id(d)}
                 if variant == "dose_support" and d in sup:
                     oid = f"s{k + 1}"
                     support.append({"observation_id": oid, "interventions": [{"intervention_id": f"{oid}i", **inter}],
@@ -98,24 +111,31 @@ def public_p09(panels, cons_of: Callable[[str], Any], asset_of: Callable[[str, s
                                     "classes": SHAPES, "effect_scale": "mean_log1p_tp10k_delta",
                                     "reference_frame": "matched_control", "equivalence_margin": eps})
                     qmap[qid] = (gene, "shape")
-                a = asset_of(ctx, rows[held[0]].control_group if isinstance(rows[held[0]].control_group, str) else "")
+                cg = {d: rows[d].control_group if isinstance(rows[d].control_group, str) else "" for d in DOSE_ORDER_NM}
+                base = []
+                if view == "baseline_profile":
+                    for d in DOSE_ORDER_NM:  # each dose's own plate-matched control
+                        a = asset_of(ctx, cg[d])
+                        base.append({"handle": a["handle"], "kind": "profile",
+                                     "representation": "matched_control_pseudobulk_mean_log1p_tp10k",
+                                     "effect_scale": "mean_log1p_tp10k",
+                                     "gene_universe_sha256": a["gene_universe_sha256"], "sha256": a["sha256"],
+                                     "n_cells": a["n_cells"], "context_id": _ctx_id(d),
+                                     "missingness": "genes outside the mapped HGNC universe are absent, not zero"})
+                pctx = public_context(ctx, "chemical")
                 ep = {"schema_version": SCHEMA_VERSION, "episode_id": opaque("P09", prof, variant, comp, ctx, view, si),
                       "parent_episode_id": pid, "task_family": "P09", "track": "prediction",
-                      "information_regime": "closed", "context": public_context(ctx, "chemical"),
-                      "interventions": inters,
-                      "baseline_inputs": [{"handle": a["handle"], "kind": "profile",
-                                           "representation": "matched_control_pseudobulk_mean_log1p_tp10k",
-                                           "effect_scale": "mean_log1p_tp10k",
-                                           "gene_universe_sha256": a["gene_universe_sha256"], "sha256": a["sha256"],
-                                           "n_cells": a["n_cells"],
-                                           "missingness": "genes outside the mapped HGNC universe are absent, not zero"}]
-                      if view == "baseline_profile" else [],
-                      "evidence": [], "support_observations": support, "queries": queries,
+                      "information_regime": "support" if variant == "dose_support" else "closed", "context": pctx,
+                      "contexts": {_ctx_id(d): pctx for d in DOSE_ORDER_NM},
+                      "interventions": inters, "baseline_inputs": base,
+                      "evidence": [gene_annotation_evidence(list(sg), symbol_of)], "support_observations": support,
+                      "queries": queries,
                       "output_contract": output_contract(), "prompt_version": PROMPT_VERSION,
                       "question": P09_QUESTION.format(eps=eps, support=SUPPORT_NOTE if support else "")}
                 meta = {"family": "P09", "profile": prof, "partition": str(g.partition.iloc[0]), "variant": variant,
                         "compound_id": comp, "context_key": ctx, "source_id": str(g.source_id.iloc[0]),
                         "doses": {str(d): doses[d]["condition_id"] for d in DOSE_ORDER_NM},
+                        "control_groups": {str(d): cg[d] for d in DOSE_ORDER_NM},
                         "nodes": [doses[d]["node"] for d in DOSE_ORDER_NM], "held_out_doses": held,
                         "fold": "interpolation" if prof == "G08i" else "extrapolation" if prof == "G08e" else prof,
                         "query_map": {q: [gn, dd] for q, (gn, dd) in qmap.items()},
@@ -154,7 +174,7 @@ def gold_p09(rec: TaskRecord, dose_labels: dict[tuple, dict], shapes: dict[tuple
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": "P09", "version": "pe-scorer-1.0.0", "config": {"label_column": "label_e010"}},
+            "scorer": {"family": "P09", "version": SCORER_VERSION, "config": {"label_column": "label_e010"}},
             "queries": qs, "mechanism_reference": None,
             "provenance": {"source_ids": [m["source_id"]], "lineage_component_ids": m["nodes"],
                            "split_profile": m["profile"], "partition": m["partition"],

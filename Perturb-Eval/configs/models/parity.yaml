@@ -1,0 +1,119 @@
+# HF-vs-vLLM distributional parity for sampled profile models (DR-004; plan G5 "CellGemma on vLLM only after
+# distributional parity on 50-100 parents"). Declared BEFORE any parity generation was inspected (2026-12-07).
+#
+# Per parity profile p (one prompt): >=2 HF draws and >=2 vLLM draws of the SAME prompt.
+#   within_hf(p)  = sim(HF d0, HF d1)                 (the reference engine's own sampling noise)
+#   cross(p)      = mean over (HF di, vLLM dj) pairs  (engine difference + sampling noise)
+#   D(p)          = cross(p) - within_hf(p)
+# Pass for a metric: the lower bound of the 95% prompt-level bootstrap CI of mean D (B=2000, seed 0) >= -tolerance.
+# A failing primary metric fails parity; secondary metrics are reported only.
+schema_version: "1.0.0"
+cellgemma_e4b:
+  min_profiles: 50
+  bootstrap: {B: 2000, seed: 0, level: 0.95}
+  primary:
+    signed_jaccard:      {tolerance: 0.05}   # Jaccard of {(gene, sign)} over the parsed first-place lists
+    residual_pearson:    {tolerance: 0.05}   # Pearson of decoder residuals over the union of listed genes
+    signed_top50:        {tolerance: 0.05}   # |signed overlap of the first 50 listed| / 50
+  secondary: [up_jaccard, down_jaccard, sign_agreement_shared, delta_pearson_universe]
+  rates:                                     # engine-level rates, |vLLM - HF| (absolute) must be <= bound
+    finish_length: 0.05
+    unknown_token_rate: 0.02
+  list_length_ratio: [0.85, 1.15]            # mean(n listed vLLM) / mean(n listed HF), point estimate
+# C2S (greedy; HF batch-1 bf16 reference vs vLLM bf16, identical prompts). Declared 2026-12-07 before any C2S parity
+# output existed. Greedy decoding has no sampling noise floor; bf16 kernels differ, so a near-tie can flip one token
+# and the continuation then drifts: agreement is judged on the leading genes and on the readout, not byte identity.
+c2s:
+  celltype_exact_match: 1.0            # card example: every cell's cleaned answer identical across engines
+  primary:
+    jaccard_top100:   {min_mean: 0.80, min_ci_lower: 0.70}   # Jaccard of the first 100 distinct predicted genes
+    residual_pearson: {min_mean: 0.80, min_ci_lower: 0.70}   # Pearson of Δ̂ over genes moved in either engine
+  secondary: [exact_text, first_divergent_gene, jaccard_all, n_genes_ratio]
+  list_length_ratio: [0.85, 1.15]      # mean predicted sentence length vLLM / HF
+  bootstrap: {B: 2000, seed: 0, level: 0.95}
+# CellWhisperer v1 official-output parity (G5; engines/cw_parity.py). Declared 2026-12-07 BEFORE the parity job ran.
+# Reference = outputs recorded by the port source (bio_reasoning cw_bench on the same release: torch 2.7.1+cu126,
+# transformers 4.48.3, bf16 chat, fp32 CLIP); ours = the locked snapshot in pe-cw (torch 2.1.2+cu121, same
+# transformers). Z_CW is fp32 end to end -> near bit-level; the chat model is bf16 and the kernels differ across torch
+# versions, so log-likelihoods carry bf16 noise (~1e-2 nats/token) and greedy text can diverge after a near-tie.
+cellwhisperer_v1:
+  disease: fl                     # the only disease with dev-diagnostic generation rows in the reference
+  z:
+    batched_max_abs_diff: 1.0e-3  # every fl sample, protocol batch size, file order vs embeddings/z_samples.npz
+    batched_min_cosine: 0.9999
+    served_min_cosine: 0.999      # Runtime.embed (one unpadded pseudobulk, the served path) vs the recorded Z
+  score:                          # scores/default__controls.jsonl, intact, first 8 pseudobulk samples, recorded Z
+    max_abs_diff_logp_mean: 0.05
+    median_abs_diff_logp_mean: 0.01
+    argmax_agreement_min: 0.95    # per (sample, question), by logp_sum and by logp_mean
+  generate:                       # scores/default__generate.jsonl, arms CW and CW-noZ, first 6 dev-diag rows
+    max_new_tokens: 128
+    exact_or_prefix16_rate_min: 0.80   # text identical, or identical first 16 tokens
+# Extended closed-choice parity, declared 2026-12-07 AFTER the primary cellwhisperer_v1 parity above FAILED one
+# declared criterion (argmax by logp_mean 15/16: one near-tie, reference gap 0.006 nats/token vs per-item |Δ| <= 0.043)
+# and BEFORE any extended output existed. It does NOT change that verdict (the primary receipt stays FAIL); it is a
+# better-powered estimate for the reader: every intact pseudobulk sample of all four reference diseases (66 samples,
+# 132 questions), recorded Z, same per-item tolerances, pooled argmax agreement; Z stages (a)/(a2) per disease.
+cellwhisperer_v1_extended:
+  diseases: [fl, ra, ss, t1dm]
+  z:
+    batched_max_abs_diff: 1.0e-3
+    batched_min_cosine: 0.9999
+    served_min_cosine: 0.999
+  score:
+    max_abs_diff_logp_mean: 0.05
+    median_abs_diff_logp_mean: 0.01
+    argmax_agreement_min: 0.95
+  generate:
+    exact_or_prefix16_rate_min: 0.80   # unused (no generation rows in the extended run)
+
+# Parity outcome carried by every CellWhisperer result (DR-020, decided 2026-12-07; read by services/cw_engine.py
+# cw_parity_status and stamped into each raw record, parse-report line and predict summary). The declared primary
+# criterion FAILED (argmax agreement by logp_mean 0.9375 < 0.95: one near-tie flip, reference gap 0.006) and is NOT
+# re-declared; the extended pooled pass is post-hoc exploratory evidence only. CW runs proceed with this status.
+cellwhisperer_v1_outcome:
+  parity_status: failed_primary_near_tie
+  decision: DR-020
+  primary_receipt: runs/g5-cw-parity/receipt.json
+  exploratory_receipt: runs/g5-cw-parity/extended/pooled.json
+  systems: [cellwhisperer_v1, cellwhisperer_v1_noz, cellwhisperer_v1_loglik, cellwhisperer_v1_loglik_noz]
+# C2S-Pythia-410M HF<->vLLM parity outcome (DR-023), recorded 2026-12-07 from runs/g5-c2s-parity (24 prompts + 3-cell
+# card example, jobs 32003191 HF / 32003193 vLLM, both H100). Primary metrics PASSED (jaccard_top100 0.939
+# [0.919, 0.956]; residual_pearson 0.833 [0.783, 0.882]); card example 3/3 identical; the declared list_length_ratio
+# bound [0.85, 1.15] FAILED (0.835). The verdict stays FAIL; criteria are not re-declared.
+c2s_original_410m_outcome:
+  parity_status: failed_list_length_ratio
+  decision: DR-023
+  primary_receipt: runs/g5-c2s-parity/c2s_original_410m/parity.json   # sha256 633ccb84cc09f76f64e6c3c078d60deed57115c5ff74d1e4e146d72302645979
+  systems: [c2s_original_410m]
+# CellGemma HF<->vLLM distributional parity outcome (DR-004), recorded 2026-12-07 from runs/g5-cellgemma-parity
+# (72 profiles x 2 draws per engine; HF reference job 32018557, vLLM overlay job 32017261; both H100). Primary metrics
+# PASSED (D lower CI bounds: signed_jaccard -0.026, residual_pearson -0.044, signed_top50 -0.041; tolerance 0.05);
+# the declared engine-level finish_length rate bound FAILED (|0.368 - 0.3125| = 0.056 > 0.05). The verdict stays FAIL;
+# criteria are not re-declared. Consequence (plan fallback): production CellGemma generations use the HF reference
+# (configs/models/cellgemma.yaml generation_engine: hf_batch); vLLM CellGemma is used for nothing scored.
+cellgemma_e4b_outcome:
+  parity_status: failed_finish_length_rate
+  decision: DR-004
+  production_engine: hf_batch
+  primary_receipt: runs/g5-cellgemma-parity/cellgemma/parity.json   # sha256 87cd07aaac84424fb3af9fe16634f0d56ec13b769dcb76f00a2f31923f35307b
+  systems: [cellgemma_e4b]
+# C2S-Scale-2B HF<->vLLM greedy parity, recorded 2026-12-07 from runs/g5-c2s-parity (24 parity prompts; HF reference
+# and vLLM job 32003196, L40S). PASSED every declared criterion: jaccard_top100 mean 0.965 [0.941, 0.983],
+# residual_pearson 0.955 [0.936, 0.967], n_genes_ratio 1.006; official cell-type example exact match 3/3 on both
+# engines. Production c2s_scale_2b uses vLLM (its served config).
+c2s_scale_2b_outcome:
+  parity_status: passed
+  decision: null
+  primary_receipt: runs/g5-c2s-parity/c2s_scale_2b/parity.json   # sha256 4a3ac2d334d1ec41724e79a9e7509da560e34001c86b1fe82011752173b253de
+  systems: [c2s_scale_2b]
+# Endpoint-level sensitivity for a failed C2S parity, declared 2026-12-07 BEFORE any of its outputs exist. Report only:
+# it never changes a parity verdict. HF (reference engine) and vLLM regenerate the same dev parents; the scored
+# endpoints derived from each are compared.
+c2s_endpoint_sensitivity:
+  systems: [c2s_original_410m]
+  partition: dev
+  n_parents: 48                 # salted-hash sample of dev parents with a C2S-eligible context (seed below)
+  sample_salt: "pe-c2s-endpoint-sensitivity-v1"
+  metrics: [direction3_call_agreement, delta_hat_pearson_moved, jaccard_top100, n_genes_ratio]
+  role: report_only

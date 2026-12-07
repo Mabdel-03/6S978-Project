@@ -1,0 +1,20 @@
+{
+ "design_version": "pe-mech-v1",
+ "drafted_by": "claude-opus-5-5 (Perturb-Eval build agent)",
+ "family": "M01",
+ "files": [
+  "ref-m01-mechp-tg.json",
+  "ref-m01-mechp-tm.json",
+  "ref-m01-mechs-tg.json",
+  "ref-m01-mechs-tm.json"
+ ],
+ "frozen_on": "2026-12-07",
+ "note": "sha256 is MechanismReference.sha256() (canonical JSON of model_dump(mode='json'))",
+ "quote_check": "_quote_check.json",
+ "sha256": {
+  "ref-m01-mechp-tg.json": "6dc48754901c7c83f8109ac5d99db72847b557bd8f4fe39a629d6cb3b9e4d0c0",
+  "ref-m01-mechp-tm.json": "dd212d9f6b0734535e15c706d9406210674334f21475428bf338c18a2d35595c",
+  "ref-m01-mechs-tg.json": "bb71d3b48484e33e27c6cc8453485f93bddd946ba13ff8ec459eb83517ec7347",
+  "ref-m01-mechs-tm.json": "03d805bb8e824fe96c869ce7e2c30609d91abb5cebfcf49c23062650b6d4f41d"
+ }
+}

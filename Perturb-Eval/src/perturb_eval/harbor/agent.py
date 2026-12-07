@@ -29,7 +29,8 @@ from harbor.models.agent.context import AgentContext
 from pydantic import Field, TypeAdapter, ValidationError
 
 from .. import __version__
-from ..hashing import canonical_bytes, derived_seed, request_id as compute_request_id, sha256_bytes, sha256_obj
+from ..hashing import (canonical_bytes, derived_seed, live_audit_selected, request_id as compute_request_id,
+                       sha256_bytes, sha256_obj)
 from ..schemas.base import SCHEMA_VERSION
 from ..schemas.execution import ExecutionEnvelope, Usage
 from ..schemas.service import PROTOCOL_VERSION, ServiceResponse
@@ -60,11 +61,6 @@ class PerturbEvalOptions(AgentOptions):
     max_generated_tokens: int = Field(default=8192, gt=0)
     max_calls: int = Field(default=1, gt=0)
     max_profile_draws: int = Field(default=1, ge=0)
-
-
-def live_audit_selected(request_id: str, fraction: float) -> bool:
-    """Deterministic, outcome-blind selection from the request identity."""
-    return int(request_id[:8], 16) < int(fraction * 0x1_0000_0000)
 
 
 class PerturbEvalAgent(BaseAgent):

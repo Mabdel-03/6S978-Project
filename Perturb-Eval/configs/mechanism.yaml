@@ -1,0 +1,47 @@
+# M01 / M02 measured mechanism designs (spec §7 M01, M02, §7.2). Frozen before any outcome is read; a change is a
+# new mechanism-design version. Everything here is outcome-blind: arm membership comes from the D05 design
+# (DR-013), readouts from the pinned Reactome GMT, hypotheses from the readout definitions.
+schema_version: "1.0.0"
+design_version: pe-mech-v1
+
+adamson:
+  source_id: D05
+  store: GSM2406677_10X005
+  branches:                       # UPR sensor -> HGNC id (CRISPRi targets of the triple-sgRNA vectors)
+    ATF6: "HGNC:791"
+    ERN1: "HGNC:3449"
+    EIF2AK3: "HGNC:3255"
+  stressors:                      # partition by stressor, decided before outcomes: thapsigargin = dev, tunicamycin = test
+    thapsigargin_100nM_4h: dev
+    tunicamycin_4ugml_6h: test
+  excluded_contexts:
+    DMSO_6h: "unstressed: the UPR branches are not engaged, so branch-dependence hypotheses are not testable"
+  readout_programs:               # branch target programs (Reactome, pinned GMT sha below), members restricted to the store
+    - R-HSA-381183                # ATF6 (ATF6-alpha) activates chaperone genes
+    - R-HSA-381038                # XBP1(S) activates chaperone genes
+    - R-HSA-380994                # ATF4 activates genes in response to endoplasmic reticulum stress
+  readout_gmt:
+    path: raw/REF_REACTOME/ReactomePathways.gmt.zip
+    sha256: 6056fcd95dc8f09740c8bb64c2765bea1386ce91b9b19cd10bcd45d30451805c
+  min_members_in_universe: 5
+  label_column: label_x100        # program-label margin = 1.0 x eps_prog (control-only NT null)
+  # Split profiles (spec §8 discipline): within a profile every arm has ONE role. The supplied tier is TRAIN (its
+  # measured Δ is public support); every other sensor arm of the profile is a hidden target (dev or test by stressor).
+  # An arm public in one profile may be hidden in the other, exactly as across the G-profiles.
+  profiles:
+    MECH-S: {supplied: singles}   # hidden: the three pairs and the triple
+    MECH-P: {supplied: pairs}     # hidden: the three singles and the triple
+  m01:
+    outcome_arm: triple           # queried on every readout program
+    diagnostic_arms: hidden_tier  # the profile's hidden singles or pairs; query id doubles as the arm id
+    max_claims: 5
+  m02:
+    # Candidate mechanisms H_X = "induction of readout R under the stressor requires branch X": a knockdown that
+    # includes X lowers R (down vs NT); a knockdown that spares X leaves R within the margin (equivalent_mean).
+    # A candidate arm discriminates H_a from H_b iff its target set contains exactly one of {a, b} (the two
+    # hypotheses then predict different labels: a transparent partition criterion, not information gain).
+    # Candidates are the profile's hidden arms only (hidden tier + triple), so no follow-up is public support.
+    panels:
+      identifiable: all_hidden                    # 4 arms; exactly 2 discriminate
+      not_identifiable: non_discriminating_hidden # 2 arms; none discriminates
+    not_identifiable_option: not_identifiable_from_candidates

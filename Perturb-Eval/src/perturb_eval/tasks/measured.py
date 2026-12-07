@@ -16,6 +16,7 @@ from ..data.lineage_build import cond_node
 from ..schemas.base import SCHEMA_VERSION
 from .common import (PROMPT_VERSION, TaskRecord, balanced_shards, gene_annotation_evidence, opaque, output_contract,
                      parent_id)
+from ..scoring.episode_scorer import SCORER_VERSION
 
 MODALITY_PROTOCOL = {"crispri": "CRISPR interference (dCas9-KRAB) single-cell Perturb-seq",
                      "crispra": "CRISPR activation single-cell Perturb-seq",
@@ -67,9 +68,11 @@ def modality_of(intervention_key: str) -> str:
 def public_p03(sid: str, stem: str, panels, constructs, asset_of: Callable[[str, str], dict[str, Any]],
                symbol_of: Callable[[str], str | None], partitions: Iterable[str] = ("dev", "test"),
                profiles: Iterable[str] | None = None, view: str = "baseline_profile",
-               policy: LabelPolicy | None = None, exclude_combinations: bool = True) -> list[TaskRecord]:
+               policy: LabelPolicy | None = None, exclude_combinations: bool = True,
+               exclude_profiles: Iterable[str] = ("G08i", "G08e")) -> list[TaskRecord]:
     """``panels``: label-free panel rows of ONE store file; ``asset_of(context_key, control_group)`` -> asset record.
-    Combination arms (A+B) belong to P07/P08 and are excluded so no measured item is scored twice."""
+    Ownership (DR-015): combination arms (A+B) belong to P07/P08 and the G08 dose folds to P09, so P03 builds neither
+    and no measured direction3 item is scored twice."""
     pol = policy or LabelPolicy()
     parts = set(partitions)
     want = set(profiles) if profiles else None
@@ -78,6 +81,7 @@ def public_p03(sid: str, stem: str, panels, constructs, asset_of: Callable[[str,
     pan = panels[panels.partition.isin(parts)]
     if want is not None:
         pan = pan[pan.profile.isin(want)]
+    pan = pan[~pan.profile.isin(set(exclude_profiles))]
     for (prof, cid), g in pan.groupby(["profile", "condition_id"], sort=True):
         r = rows.loc[cid]
         if exclude_combinations and "+" in str(r.intervention_key):
@@ -145,7 +149,7 @@ def gold_p03(rec: TaskRecord, labels_by_key: dict[tuple[str, str, str], dict[str
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": "P03", "version": "pe-scorer-1.0.0", "config": {"label_column": label_col}},
+            "scorer": {"family": "P03", "version": SCORER_VERSION, "config": {"label_column": label_col}},
             "queries": qs, "mechanism_reference": None,
             "provenance": {"source_ids": [m["source_id"]], "lineage_component_ids": [m["node"]],
                            "split_profile": m["profile"], "partition": m["partition"],
@@ -156,7 +160,8 @@ P04_QUESTION = ("Predict the full response of the intervention relative to the m
                 "log1p(counts per 10,000) treated minus control, for every gene of the mapped universe given by the "
                 "baseline profile. Query q01 asks for the numeric change of every gene as a delta_profile artifact; "
                 "query q02 asks for genes ranked from most to least affected, each with the predicted sign, as a "
-                "ranked_genes artifact. Genes you do not predict count as missing, not as zero.")
+                "ranked_genes artifact. In q01, every gene of the universe you do not list is scored as a predicted "
+                "change of exactly 0 (no change); in q02, only the genes you list are ranked.")
 
 
 def public_p04(sid: str, stem: str, parents, constructs, assignments: dict[str, dict[str, str]],
@@ -195,14 +200,19 @@ def public_p04(sid: str, stem: str, parents, constructs, assignments: dict[str, 
         meta = {"family": "P04", "membership": member, "source_id": sid, "store": stem, "context_key": r.context_key,
                 "condition_id": r.condition_id, "node": r.node, "view": view, "modality": mod,
                 "cluster_id": "+".join(inter["targets"]), "asset": asset["handle"],
-                "target_ids": [] if mod == "chemical" else list(inter["targets"])}
+                "arm_kind": "combination" if "+" in str(r.intervention_key) else "single",
+                "target_ids": [] if mod == "chemical" else list(inter["targets"]),
+                "readthrough_ids": sorted({c for c in str(getattr(r, "readthrough_constituents", "") or "").split("|")
+                                           if c})}
         out.append(TaskRecord("P04", ep, None, meta))
     return out
 
 
 def gold_p04_arrays(outcomes, condition_id: str, target_ids: list[str], policy: LabelPolicy,
                     c_ref: float = 3.0) -> dict[str, Any]:
-    """Private vector gold for one condition from the stored outcomes (eligibility from the pooled control)."""
+    """Private vector gold for one condition from the stored outcomes (eligibility from the pooled control).
+    ``target_ids``: the directly targeted genes AND their readthrough constituents (the P03 panel rule,
+    data/labels.py), all excluded from the downstream metric."""
     import numpy as np
 
     i = outcomes.row[condition_id]
@@ -218,21 +228,37 @@ def gold_p04_arrays(outcomes, condition_id: str, target_ids: list[str], policy: 
             "affected_sign": sign}
 
 
-def gold_p04(rec: TaskRecord, arrays_sha256: str, policy: LabelPolicy, exposure: str) -> dict[str, Any]:
+P04_MIN_AFFECTED_FOR_RANK = 10  # q02 (signed ranking) needs at least this many affected eligible non-target genes
+
+
+def p04_n_affected(arrays: dict[str, Any]) -> int:
+    return int(((arrays["affected_sign"] != 0) & arrays["eligible"] & ~arrays["target"]).sum())
+
+
+def gold_p04(rec: TaskRecord, arrays_sha256: str, policy: LabelPolicy, exposure: str, *,
+             n_affected: int) -> dict[str, Any]:
     m = rec.meta
     prof, part = sorted(m["membership"].items())[0]
     q = {"eligible": True, "ineligibility_reason": None, "label_state": None,
          "categorical_label": f"vector_gold:{arrays_sha256}", "point_estimate": None, "interval": None,
          "accepted_alternatives": [], "cluster_id": m["cluster_id"], "experimental_units": [m["condition_id"]],
          "strata": {"source_id": m["source_id"], "context_key": m["context_key"], "modality": m["modality"],
-                    "exposure": exposure, "membership": ";".join(f"{p}={v}" for p, v in sorted(m["membership"].items()))}}
+                    "arm_kind": m.get("arm_kind", "single"), "exposure": exposure,
+                    "membership": ";".join(f"{p}={v}" for p, v in sorted(m["membership"].items()))}}
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": "P04", "version": "pe-scorer-1.0.0",
-                       "config": {"gold_profile_sha256": arrays_sha256, "c_ref": 3.0}},
+            "scorer": {"family": "P04", "version": SCORER_VERSION,
+                       "config": {"gold_profile_sha256": arrays_sha256, "c_ref": 3.0, "n_affected": n_affected,
+                                  "min_affected_for_rank": P04_MIN_AFFECTED_FOR_RANK}},
             "queries": [{**q, "query_id": "q01", "eligible_metrics": ["mae", "rmse", "pearson", "spearman"]},
-                        {**q, "query_id": "q02", "eligible_metrics": ["signed_precision_at_k", "signed_recall_at_k"]}],
+                        {**q, "query_id": "q02",
+                         "eligible_metrics": ["normalized_signed_precision_at_50", "signed_precision_at_k",
+                                              "signed_recall_at_k"],
+                         **({} if n_affected >= P04_MIN_AFFECTED_FOR_RANK else {
+                             "eligible": False, "categorical_label": None,
+                             "ineligibility_reason": f"fewer than {P04_MIN_AFFECTED_FOR_RANK} affected genes "
+                                                     f"({n_affected}; |delta| beyond c_ref*se and the margin)"})}],
             "mechanism_reference": None,
             "provenance": {"source_ids": [m["source_id"]], "lineage_component_ids": [m["node"]],
                            "split_profile": prof, "partition": part,
@@ -241,9 +267,10 @@ def gold_p04(rec: TaskRecord, arrays_sha256: str, policy: LabelPolicy, exposure:
 
 P05_QUESTION = ("For each queried gene program, predict how the program's activity changes under the intervention "
                 "relative to the matched control cells of the same context. A cell's program activity is the mean, over "
-                "the program's member genes listed in the evidence, of (log1p(counts per 10,000) minus the control mean) "
-                "divided by the control standard deviation, with both statistics taken from the matched control cells; "
-                "the program effect is the treated mean activity minus the control mean activity (scale "
+                "the program's member genes listed in the evidence, of (log1p(counts per 10,000) minus the gene's "
+                "control mean) divided by the gene's control standard deviation, where this standardizing mean and "
+                "standard deviation are fixed per context from ALL of its control cells; the program effect is the "
+                "treated cells' mean activity minus the matched control cells' mean activity (scale "
                 "program_activation, control-SD units). Answer up (increase larger than the margin), down (decrease "
                 "larger than the margin) or equivalent_mean (the true change lies within plus or minus the margin), "
                 "with a probability for each class; you may add predicted_effect on the same scale. This measures "
@@ -310,6 +337,7 @@ def public_p05(sid: str, stem: str, parents, assignments: dict[str, dict[str, st
                   "queries": queries, "output_contract": output_contract(), "prompt_version": PROMPT_VERSION,
                   "question": P05_QUESTION}
             meta = {"family": "P05", "membership": member, "source_id": sid, "store": stem,
+                    "arm_kind": "combination" if "+" in str(r.intervention_key) else "single",
                     "context_key": r.context_key, "condition_id": r.condition_id, "node": r.node, "view": view,
                     "shard": si, "n_shards": len(shards), "modality": mod,
                     "query_programs": {q["query_id"]: q["readout"]["id"] for q in queries},
@@ -341,11 +369,12 @@ def gold_p05(rec: TaskRecord, labels_by_key: dict[tuple[str, str], dict[str, Any
                    "strata": {"source_id": m["source_id"], "context_key": m["context_key"], "modality": m["modality"],
                               "program_source": m["program_sources"][prog],
                               "program_size": str(m["program_sizes"][prog]), "exposure": exposure,
+                              "arm_kind": m.get("arm_kind", "single"),
                               "membership": ";".join(f"{p}={v}" for p, v in sorted(m["membership"].items()))}})
     return {"schema_version": SCHEMA_VERSION, "episode_id": rec.episode_id, "truth_type": "measured_outcome",
             "inference_scope": policy.inference_scope, "label_policy_id": policy.name,
             "label_policy_sha256": policy.sha256(),
-            "scorer": {"family": "P05", "version": "pe-scorer-1.0.0", "config": {"label_column": label_col}},
+            "scorer": {"family": "P05", "version": SCORER_VERSION, "config": {"label_column": label_col}},
             "queries": qs, "mechanism_reference": None,
             "provenance": {"source_ids": [m["source_id"]], "lineage_component_ids": [m["node"]],
                            "split_profile": prof, "partition": part,

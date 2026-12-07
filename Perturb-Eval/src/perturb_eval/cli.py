@@ -11,6 +11,7 @@ import importlib
 import json
 import platform
 import shutil
+from collections import Counter
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -37,6 +38,29 @@ tasks_app = typer.Typer(no_args_is_help=True, help="Task generation: public asse
 app.add_typer(tasks_app, name="tasks")
 baselines_app = typer.Typer(no_args_is_help=True, help="Outcome-trained non-LLM baselines, train-only fits (G3)")
 app.add_typer(baselines_app, name="baselines")
+run_app = typer.Typer(no_args_is_help=True, help="Model runs: predict phase (GPU) of predict-then-package (G5/G6)")
+app.add_typer(run_app, name="run")
+
+
+def _deterministic_numerics(ctx: typer.Context) -> None:
+    """Data-construction commands refuse to run without the pinned BLAS kernel and one thread (DR-017)."""
+    if ctx.resilient_parsing or "--help" in sys.argv:
+        return
+    from .determinism import NondeterministicNumerics, require
+
+    try:
+        require()
+    except NondeterministicNumerics as e:
+        print(f"[determinism] refused: {e}", file=sys.stderr)
+        raise SystemExit(2)
+
+
+from .gx_cli import gx_app  # noqa: E402  (GX-b extended sources; DR-031)
+
+app.add_typer(gx_app, name="gx")
+
+for _grp in (data_app, splits_app, labels_app, tasks_app, baselines_app, gx_app):
+    _grp.callback()(_deterministic_numerics)
 
 
 def _receipt(obj: dict) -> None:
@@ -505,6 +529,7 @@ def labels_programs(only: Optional[list[str]] = typer.Option(None, "--only"),
     hgnc = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
     gmt = r / cfg["reactome"]["path"]
     if hashlib.sha256(gmt.read_bytes()).hexdigest() != cfg["reactome"]["gmt_sha256"]:
+        print(f"[programs] HARD STOP: {gmt} sha256 differs from configs/programs.yaml", file=sys.stderr)
         raise SystemExit(3)  # pinned GMT changed under us: checksum mismatch = hard stop
     progs = load_programs(cfg, r, lambda s: hgnc.resolve(s).hgnc_id)
     pol = LabelPolicy(bootstrap_draws=draws)
@@ -515,14 +540,31 @@ def labels_programs(only: Optional[list[str]] = typer.Option(None, "--only"),
     for sid, fname, stem, fmt, ctx, npz in _label_contexts(r, only, file):
         tabs = r / "canonical" / sid / "_tables"
         dest = r / "derived" / "labels" / v / sid / f"{npz.stem}.programs.parquet"
+        # written under a staging name and renamed only after it reproduces the public definition: a label file that
+        # disagrees with (or has no) public program asset never sits where a gold builder would read it
+        tmp = dest.with_name(f"{npz.stem}.programs.unverified.parquet")
         rep = build_context_program_labels(sid, stem, ctx, CSRStore(store_path_of(r, sid, fname)),
                                            pd.read_parquet(tabs / f"{stem}.constructs.parquet"),
-                                           pd.read_parquet(tabs / f"{stem}.features.parquet"), fmt, progs, pol, dest,
+                                           pd.read_parquet(tabs / f"{stem}.features.parquet"), fmt, progs, pol, tmp,
                                            min_members=int(cfg["min_members_in_universe"]), n_pseudo=n_pseudo)
         pub = pub_idx.get((sid, stem, ctx))
-        if pub is not None and (abs(pub["eps"]["eps_prog"] - rep["eps"]["eps_prog"]) > 0
-                                or sorted(pub["programs"]) != sorted(rep["programs"])):
+        if pub is None:
+            tmp.unlink(missing_ok=True)
+            tmp.with_suffix(".json").unlink(missing_ok=True)
+            out[dest.name] = {"skipped": "no public program asset for this context (labels not verifiable)"}
+            print(f"[programs] skip {sid}/{stem}/{ctx}: no public program asset", file=sys.stderr)
+            continue
+        if (abs(pub["eps"]["eps_prog"] - rep["eps"]["eps_prog"]) > 0
+                or sorted(pub["programs"]) != sorted(rep["programs"])):
+            tmp.unlink(missing_ok=True)
+            tmp.with_suffix(".json").unlink(missing_ok=True)
+            a, b = set(pub["programs"]), set(rep["programs"])
+            print(f"[programs] HARD STOP {sid}/{stem}/{ctx}: public eps_prog {pub['eps']['eps_prog']!r} vs labels "
+                  f"{rep['eps']['eps_prog']!r}; programs public-only {sorted(a - b)[:5]} labels-only "
+                  f"{sorted(b - a)[:5]} (n {len(a)} vs {len(b)})", file=sys.stderr)
             raise SystemExit(3)  # labels and the public program definition disagree: scorer cannot reproduce gold
+        tmp.replace(dest)
+        tmp.with_suffix(".json").replace(dest.with_suffix(".json"))
         out[dest.name] = {k: rep[k] for k in ("n_programs", "n_parents", "program_labels_sha256",
                                               "class_distribution_x100")} | {"eps_prog": rep["eps"]["eps_prog"],
                                                                             "n_dropped": len(rep["dropped_programs"])}
@@ -773,8 +815,94 @@ def baselines_evaluate(partition: str = typer.Option("dev", "--partition"),
     _receipt({"report": str(dest), "within_gene_auroc_macro": summ})
 
 
+@baselines_app.command("legacy")
+def baselines_legacy(release: str = typer.Option(..., "--release"),
+                     partition: list[str] = typer.Option(["dev"], "--partition"),
+                     allow_test: bool = typer.Option(False, "--allow-test", help="final grid only (G9)"),
+                     root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """P01/P02 legacy baselines fitted on ``legacy_fit_rows`` only (DR-029), scored with the vendored scorer."""
+    from .baselines.legacy import evaluate_release, fit_legacy, summary_markdown
+    from .data.hgnc import HGNC
+    from .data.importers.perturbqa import load_all
+    from .evidence.knowledge import Knowledge
+
+    if "test" in partition and not allow_test:
+        raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
+    r = resolve_root(root)
+    ref = r / "raw" / "REF_HGNC"
+    hgnc = HGNC(ref / "hgnc_complete_set.txt")
+    kn = Knowledge(r / "raw" / "REF_REACTOME" / "ReactomePathways.gmt.zip",
+                   r / "raw" / "REF_REACTOME" / "ReactomePathwaysRelation.txt", hgnc,
+                   hierarchy_csv=ref / "hgnc_hierarchy.csv", gene_has_family_csv=ref / "hgnc_gene_has_family.csv")
+    fits = fit_legacy(load_all(r / "raw" / "D01" / "perturbqa_datasets"), lambda s_: hgnc.resolve(s_).hgnc_id, kn)
+    tag = "+".join(sorted(partition))
+    dest = r / "reports" / "baselines" / "legacy" / release / tag
+    rep = evaluate_release(r, release, partition, fits, kn, dest=dest)
+    (dest / "summary.json").write_text(json.dumps(rep, indent=1, sort_keys=True, allow_nan=False) + "\n")
+    (dest / "summary.md").write_text(summary_markdown(rep))
+    _receipt({"report": str(dest / "summary.json"), "episodes_scored": rep["episodes_scored"],
+              "within_gene_auroc_macro": {k: (c.get("auroc") or {}).get("macro_over_groups")
+                                          for k, c in rep["cells"].items()},
+              "accuracy": {k: c.get("accuracy") for k, c in rep["cells"].items()}})
+
+
+@baselines_app.command("episodes")
+def baselines_episodes(family: list[str] = typer.Option(["P03", "P04", "P07"], "--family"),
+                       partition: str = typer.Option("dev", "--partition"),
+                       allow_test: bool = typer.Option(False, "--allow-test", help="final grid only (G9)"),
+                       profile: Optional[list[str]] = typer.Option(None, "--profile"),
+                       baseline: Optional[list[str]] = typer.Option(None, "--baseline",
+                                                                    help="default: every registered baseline"),
+                       variant: Optional[list[str]] = typer.Option(None, "--variant", help="P07 variants"),
+                       source: Optional[str] = typer.Option(None, "--source",
+                                                            help="task version under derived/tasks (default: the "
+                                                                 "split version), a release name, or a directory"),
+                       max_parents: Optional[int] = typer.Option(None, "--max-parents",
+                                                                 help="outcome-blind salted sample per profile"),
+                       out: Optional[str] = typer.Option(None, "--out"),
+                       write_profiles: bool = typer.Option(False, "--write-profiles",
+                                                          help="also write every P04 profile .npz"),
+                       no_cells: bool = typer.Option(False, "--no-cells", help="skip aggregate.cells_of"),
+                       only: Optional[list[str]] = typer.Option(None, "--only",
+                                                                help="sources loaded as fit contexts (default all, "
+                                                                     "as `baselines evaluate`)"),
+                       root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """P03/P04/P07 baselines as per-episode submissions on the PUBLIC episodes, fitted per (profile, context) on
+    TRAIN arms (as `baselines evaluate`), scored with the vendored scorer into aggregation rows (DR-036 comparators)."""
+    from .baselines.episodes import load_inputs, run_episodes
+    from .baselines.models import BASELINES
+
+    if partition == "test" and not allow_test:
+        raise SystemExit("refusing: test-partition baselines are reserved for the final grid (--allow-test, G9)")
+    r = resolve_root(root)
+    ctxs, splits, kn, v = load_inputs(r, only)
+    src = source or v
+    tag = "+".join(sorted(profile)) if profile else "all"
+    if max_parents is not None:
+        tag += f"_sample{max_parents}"
+    dest = Path(out) if out else r / "derived" / "baselines" / v / "episodes" / Path(src).name / partition / tag
+    run = run_episodes(r, src, family, partition, baseline or BASELINES, profile, dest, allow_test, contexts=ctxs,
+                       splits=splits, knowledge=kn, variants=variant, max_parents=max_parents,
+                       write_profiles=write_profiles, with_cells=not no_cells)
+    rep = run.report
+
+    def _pick(s: dict) -> dict:
+        if "q01" in s:
+            return {"episodes": s["n_episodes"], "q01_failed": s["q01"]["n_eligible"] - s["q01"]["n_scored"],
+                    "all_pearson": s["q01"]["mean_all_pearson"], "skill_vs_no_change": s["q01"]["skill_vs_no_change"],
+                    "skill_vs_mean_shift": s["q01"].get("skill_mse_vs_mean_shift"),
+                    "q02_signed_p50": s["q02"]["mean_normalized_signed_precision_at_50"]}
+        return {"episodes": s["n_episodes"], "eligible": s["n_eligible"], "failed": s["n_failed"],
+                "balanced_accuracy": s.get("balanced_accuracy")}
+    _receipt({"report": str(dest / "summary.json"), "selection": rep["selection"]["n_parents"],
+              "summary": {k: _pick(s) for k, s in rep["summary"].items()},
+              "dev_best": {k: x["best"] for k, x in rep["dev_best"].items()}, "seconds": rep["seconds"]})
+
+
 @tasks_app.command("assets")
 def tasks_assets(only: Optional[list[str]] = typer.Option(None, "--only"),
+                 library_only: bool = typer.Option(False, "--library-only",
+                                                   help="only (re)write controls/library.json; asset bytes untouched"),
                  root: Optional[str] = typer.Option(None, "--root")) -> None:
     """Matched-control pseudobulk assets (control cells only) for every store context / plate group."""
     import pandas as pd
@@ -790,6 +918,21 @@ def tasks_assets(only: Optional[list[str]] = typer.Option(None, "--only"),
     hgnc = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
     out = r / "derived" / "public_assets" / v / "controls"
     recs = []
+    if library_only:
+        from .tasks.assets import control_library_sizes
+
+        lp = out / "library.json"
+        lib = json.loads(lp.read_text()) if lp.exists() else {}
+        for sid, fname, meta, fmt in file_specs(only):
+            sp = store_path(r, sid, fname)
+            tabs = r / "canonical" / sid / "_tables"
+            lib.update(control_library_sizes(CSRStore(sp), pd.read_parquet(tabs / f"{sp.name}.constructs.parquet"),
+                                             fmt, sid, sp.name))
+        idx = json.loads((out / "index.json").read_text())
+        missing = sorted(set(idx) - set(lib))
+        lp.write_text(json.dumps(lib, indent=1, sort_keys=True))
+        _receipt({"n_handles": len(lib), "assets_without_library": missing[:20], "path": str(lp)})
+        return
     for sid, fname, meta, fmt in file_specs(only):
         sp = store_path(r, sid, fname)
         tabs = r / "canonical" / sid / "_tables"
@@ -917,10 +1060,689 @@ def tasks_support(family: str = typer.Option("P06", "--family"),
     _receipt({"exports": summary, "audit": "passed"})
 
 
+@run_app.command("cellgemma-hf-plan")
+def run_cellgemma_hf_plan(run_id: str = typer.Option(..., "--run-id"), family: list[str] = typer.Option(..., "--family"),
+                          partition: list[str] = typer.Option([], "--partition"),
+                          view_filter: list[str] = typer.Option([], "--episode-view"),
+                          limit: Optional[int] = typer.Option(None, "--limit"),
+                          sample_seed: int = typer.Option(0, "--sample-seed"),
+                          episode_ids_file: Optional[str] = typer.Option(None, "--episode-ids"),
+                          draws: list[int] = typer.Option([0], "--draw"), view: str = typer.Option("full", "--view"),
+                          extra_draw_ids: Optional[str] = typer.Option(None, "--extra-draw-ids"),
+                          extra_draws: list[int] = typer.Option([], "--extra-draw"),
+                          audit_fraction: float = typer.Option(0.02, "--audit-fraction"),
+                          tag: str = typer.Option("main", "--tag"),
+                          task_set: str = typer.Option("v0.1.0", "--task-set"),
+                          root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """DR-004 planning pass (CPU): every CellGemma generation a `run predict` with the SAME arguments will read, incl.
+    its live-audit regenerations, not yet in the run's cache -> runs/<run>/cellgemma/plans/hf_needed.<tag>.jsonl
+    (input of slurm/pe_cellgemma_prod.sbatch). Public episodes only; nothing is generated or written to the cache."""
+    from .hashing import live_audit_selected
+    from .models import cellgemma as _cg
+    from .models.cellgemma_plan import engine_name as _cg_engine
+    from .models.manifest import model_manifest_sha256, system_config_sha256
+    from .runs.predict import build_request
+    from .services.cellgemma_engine import CellGemmaEngine
+
+    r = resolve_root(root)
+    system = "cellgemma_e4b"
+    eng_name = _cg_engine()
+    if eng_name != "hf-cellgemma":
+        raise SystemExit(f"configs/models/cellgemma.yaml generation_engine is not hf_batch ({eng_name})")
+    man, cfg_sha = model_manifest_sha256(system), system_config_sha256(system, eng_name)
+    items, _ = _predict_items(r, family, partition, view_filter, limit, sample_seed, episode_ids_file, draws,
+                              extra_draw_ids, extra_draws, task_set)
+    coll: dict = {}
+    eng = CellGemmaEngine(_cellgemma_runtime(r, run_id, None, None, None, collector=coll), None)
+    st: Counter = Counter()
+    n_audit = 0
+    for it in items:
+        req = build_request(it, run_id=run_id, system_id=system, system_config_sha256=cfg_sha,
+                            model_manifest_sha256=man, view=view, max_generated_tokens=_cg.MAX_NEW_TOKENS,
+                            timeout_s=1800.0)
+        st[eng.predict(req).status] += 1
+        if live_audit_selected(req.request_id, audit_fraction):
+            n_audit += 1
+            eng.predict(req.model_copy(update={"bypass_ledger": True}))
+    d = r / "runs" / run_id / "cellgemma" / "plans"
+    d.mkdir(parents=True, exist_ok=True)
+    out = d / f"hf_needed.{tag}.jsonl"
+    rows = [coll[k] for k in sorted(coll)]
+    out.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in rows))
+    _receipt({"run_id": run_id, "system_config_sha256": cfg_sha, "n_requests": len(items), "n_audit_requests": n_audit,
+              "request_status_placeholder": dict(st), "n_needed": len(rows),
+              "n_needed_audit": sum(1 for x in rows if x["audit"]),
+              "by_decoder": dict(Counter(x["decoder"] for x in rows)), "plan": str(out)})
+
+
+@run_app.command("predict")
+def run_predict(system: str = typer.Option(..., "--system"), run_id: str = typer.Option(..., "--run-id"),
+                family: list[str] = typer.Option(..., "--family"),
+                partition: list[str] = typer.Option([], "--partition"), view_filter: list[str] = typer.Option(
+                    [], "--episode-view", help="filter on the episode's meta view (e.g. metadata_only)"),
+                limit: Optional[int] = typer.Option(None, "--limit", help="seeded sample per family"),
+                sample_seed: int = typer.Option(0, "--sample-seed"),
+                episode_ids_file: Optional[str] = typer.Option(None, "--episode-ids"),
+                draws: list[int] = typer.Option([0], "--draw"), view: str = typer.Option("full", "--view"),
+                extra_draw_ids: Optional[str] = typer.Option(
+                    None, "--extra-draw-ids", help="file of episode ids that also get every --extra-draw"),
+                extra_draws: list[int] = typer.Option([], "--extra-draw"),
+                base_url: Optional[str] = typer.Option(None, "--base-url"),
+                api_key_file: Optional[str] = typer.Option(None, "--api-key-file"),
+                served_model: Optional[str] = typer.Option(None, "--served-model"),
+                concurrency: int = typer.Option(32, "--concurrency"),
+                audit_fraction: float = typer.Option(0.02, "--audit-fraction"),
+                task_set: str = typer.Option("v0.1.0", "--task-set", help="task store under derived/tasks/: v0.1.0 "
+                                             "(released families) or v0.1.0-calib (train-only calibration set)"),
+                writer: str = typer.Option("local", "--writer"), hardware: Optional[str] = typer.Option(None, "--hardware"),
+                tool_run_id: Optional[str] = typer.Option(
+                    None, "--tool-run-id", help="composite systems: the finished cellgemma_e4b run whose profile "
+                    "cache supplies the tool block (locked per run)"),
+                root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Ledger every planned (episode, draw) of a chat system through the front-end core (exit 3 = hard stop)."""
+    import secrets
+
+    from .data.hgnc import HGNC
+    from .hashing import sha256_obj
+    from .models.manifest import (ManifestError, model_manifest_sha256, serve_spec, serving, system_class,
+                                  system_config_sha256)
+    from .models.prompting import PublicAssets
+    from .runs.predict import PlanItem, ServedConfigMismatch, check_served, run_plan, select_episodes
+    from .schemas.episode import Episode
+    from .services.app import FrontEnd, FrontEndConfig
+    from .services.openai_engine import ChatEngine
+
+    r = resolve_root(root)
+    is_cg = system_class(system) == "cellgemma"
+    is_cw = system_class(system) == "cellwhisperer"
+    is_c2s = system in (serving().get("profile_systems") or {})
+    is_comp = system_class(system) == "composite"
+    if is_cw:
+        from .models.manifest import load_lock, registry
+        from .services.cw_engine import CWClient, check_cw_served, cw_parity_status
+        from .services.cw_engine import engine_name as cw_engine_name
+
+        cw_reg = registry()["systems"][system]
+        engine_name = cw_engine_name(cw_reg)
+    else:
+        from .models.cellgemma_plan import engine_name as _cg_engine
+
+        engine_name = (_cg_engine() if is_cg else "vllm-c2s" if is_c2s else "vllm-composite" if is_comp
+                       else "vllm-chat")
+    cg_hf = is_cg and engine_name == "hf-cellgemma"
+    if not cg_hf and not (base_url and api_key_file and served_model):
+        print("[predict] --base-url, --api-key-file and --served-model are required for a served system",
+              file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        ss = serve_spec(system)
+        srv_all = serving()
+        man, cfg_sha = model_manifest_sha256(system), system_config_sha256(system, engine_name)
+        key = Path(api_key_file).read_text().strip() if api_key_file else None
+        if cg_hf:  # DR-004: no server; generations were made by the locked HF reference (pe_cellgemma_prod.sbatch)
+            from .models.manifest import load_lock, verify_snapshot
+
+            if base_url:
+                raise ManifestError("hf-cellgemma is served from its pre-generated cache; do not pass --base-url")
+            probs = verify_snapshot(load_lock(system))
+            if probs:
+                raise ServedConfigMismatch("snapshot differs from lock: " + "; ".join(probs[:5]))
+            srv = None
+            served = {"engine": "hf_batch", "snapshot": load_lock(system)["snapshot"], "mode": "cache_only"}
+        elif is_cw:  # served == declared: the worker's /health identity vs the lock and the cw_worker block
+            srv = srv_all["cw_worker"]
+            cw_client = CWClient(base_url, key, timeout=1800.0)
+            try:
+                cw_ident = cw_client.health()
+            except Exception as e:  # noqa: BLE001 - an unreachable worker cannot be verified
+                raise ServedConfigMismatch(f"CellWhisperer worker identity unavailable: {e}") from e
+            probs = check_cw_served(cw_ident, load_lock(system), srv)
+            if probs:
+                raise ServedConfigMismatch("; ".join(probs[:12]))
+            cw_parity = cw_parity_status(system)  # DR-020: carried by every CW result (hard stop if undeclared)
+            served = {k: cw_ident.get(k) for k in ("worker_version", "snapshot", "ckpt_sha256", "versions",
+                                                    "code_sha256", "device", "batching", "decoding")}
+        else:
+            comp = srv_all["composite_systems"][system] if is_comp else None
+            srv = None if is_cg else (srv_all["profile_systems"][system] if is_c2s
+                                      else srv_all["chat_systems"][comp["chat"] if is_comp else system])
+            import os as _os
+
+            bad_env = {k: _os.environ.get(k) for k, v in (srv_all["vllm_defaults"].get("env") or {}).items()
+                       if _os.environ.get(k) != str(v)}
+            if bad_env:
+                raise ManifestError(f"serving env differs from the declared vllm_defaults.env: {bad_env}")
+            served = check_served(base_url, key, served_model, ss["path"], ss["max_model_len"])
+    except (ManifestError, ServedConfigMismatch) as e:
+        print(f"[predict] HARD STOP (served != declared): {e}", file=sys.stderr)
+        raise SystemExit(3)
+    v = "v0.1.0"
+    if is_comp:  # the tool source is part of the run's identity: one CellGemma run per composite run, locked
+        if not tool_run_id:
+            print("[predict] composite systems need --tool-run-id (a finished cellgemma_e4b run)", file=sys.stderr)
+            raise SystemExit(2)
+        tsrc = {"tool": comp["tool"], "tool_run_id": tool_run_id,
+                "cache_dir": str(r / "runs" / tool_run_id / "cellgemma")}
+        if not (Path(tsrc["cache_dir"]) / "profiles").is_dir():
+            print(f"[predict] HARD STOP: no CellGemma profile cache at {tsrc['cache_dir']}", file=sys.stderr)
+            raise SystemExit(3)
+        lockp = r / "runs" / run_id / "composite" / f"{system}.tool_source.json"
+        if lockp.exists() and json.loads(lockp.read_text()) != tsrc:
+            print(f"[predict] HARD STOP: {lockp} names another tool source ({lockp.read_text().strip()}); a run "
+                  "cannot mix CellGemma sources", file=sys.stderr)
+            raise SystemExit(3)
+        lockp.parent.mkdir(parents=True, exist_ok=True)
+        if not lockp.exists():
+            lockp.write_text(json.dumps(tsrc, sort_keys=True) + "\n")
+    items, extra_ids = _predict_items(r, family, partition, view_filter, limit, sample_seed, episode_ids_file, draws,
+                                      extra_draw_ids, extra_draws, task_set)
+    run_dir = r / "runs" / run_id
+    hg = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
+
+    def gene_id_of(g: str):
+        g = g.strip()
+        if g in hg.by_id:
+            return g
+        return hg.approved.get(g) or hg.approved.get(g.upper())
+
+    if is_cw:
+        from .services.cw_engine import CWEngine, ZStore
+
+        assets = PublicAssets(r / "derived" / "public_assets" / v)
+        zs = None if cw_reg["drop_embedding"] else ZStore(run_dir / "cellwhisperer" / "z", cw_client, assets, hg,
+                                                          cw_ident)
+        eng = CWEngine(system, cw_reg, srv, srv_all["cw_tracks"][cw_reg["track"]], cw_client, zs, cw_ident,
+                       report_path=run_dir / "parse" / f"{system}.{writer}.jsonl", hardware=hardware,
+                       parity=cw_parity)
+        max_gen = int(srv["max_new_tokens"])
+    elif is_cg:
+        from .models import cellgemma as _cg
+        from .models.calibration import Calibrator
+        from .models.cellgemma_plan import cellgemma_cfg
+        from .models.manifest import LOCK_DIR
+        from .services.cellgemma_engine import CellGemmaEngine
+
+        cal_name = cellgemma_cfg().get("calibrator")
+        cal = Calibrator.from_json((LOCK_DIR.parent / "calibrators" / cal_name).read_text()) if cal_name else None
+        cg_rt = _cellgemma_runtime(r, run_id, base_url, key, served_model)
+        eng = CellGemmaEngine(cg_rt, cal, report_path=run_dir / "parse" / f"{system}.{writer}.jsonl",
+                              hardware=hardware)
+        max_gen = _cg.MAX_NEW_TOKENS
+    elif is_c2s:
+        from .models.calibration import Calibrator
+        from .models.manifest import LOCK_DIR
+        from .services.c2s_engine import C2SEngine, C2SRuntime
+
+        cal = (Calibrator.from_json((LOCK_DIR.parent / "calibrators" / srv["calibrator"]).read_text())
+               if srv.get("calibrator") else None)
+        rt = C2SRuntime(system, r / "derived" / "public_assets" / v, run_dir / system, man, ss["max_model_len"],
+                        base_url=base_url, api_key=key, served_model=served_model, decoding=srv["decoding"],
+                        top_genes=int(srv["top_genes"]))
+        eng = C2SEngine(rt, cal, report_path=run_dir / "parse" / f"{system}.{writer}.jsonl", hardware=hardware)
+        max_gen = ss["max_model_len"]
+    elif is_comp:
+        from .services.composite_engine import CompositeEngine
+
+        eng = CompositeEngine(system, base_url, key, served_model, srv,
+                              PublicAssets(r / "derived" / "public_assets" / v),
+                              _cellgemma_runtime(r, tool_run_id, None, None, None), comp, gene_id_of=gene_id_of,
+                              report_path=run_dir / "parse" / f"{system}.{writer}.jsonl", hardware=hardware)
+        max_gen = int(srv["max_new_tokens"])
+    else:
+        eng = ChatEngine(system, base_url, key, served_model, srv, PublicAssets(r / "derived" / "public_assets" / v),
+                         gene_id_of=gene_id_of, report_path=run_dir / "parse" / f"{system}.{writer}.jsonl",
+                         hardware=hardware)
+        max_gen = int(srv["max_new_tokens"])
+    core = FrontEnd(FrontEndConfig(run_id=run_id, system_id=system, system_config_sha256=cfg_sha,
+                                   model_manifest_sha256=man, token=secrets.token_hex(16), run_dir=run_dir,
+                                   writer=writer), eng)
+    summ = run_plan(core, items, run_id=run_id, system_id=system, system_config_sha256=cfg_sha,
+                    model_manifest_sha256=man, view=view, max_generated_tokens=max_gen,
+                    timeout_s=1800.0, concurrency=concurrency, audit_fraction=audit_fraction,
+                    log=lambda s: print(s, flush=True))
+    summ.update(families=family, task_set=task_set, partitions=partition, episode_views=view_filter, limit=limit, draws=draws,
+                extra_draws=extra_draws, n_extra_draw_episodes=len(extra_ids),
+                served_model=served, hgnc_sha256=hg.sha256, engine=eng.name, config_engine=engine_name,
+                writer=writer)
+    if is_comp:
+        summ.update(tool_source=tsrc, composite=comp)
+    if is_cg:  # DR-004: the engine that generated every profile, and the vLLM parity outcome that chose it
+        from .models.cellgemma_plan import generation_engine as _cg_gen
+        from .models.parity_status import parity_outcome
+
+        summ.update(generation_engine=_cg_gen(), parity=parity_outcome(system),
+                    generation_accounting=cg_rt.generation_accounting())
+    if is_cw:
+        from .models import cw_prompting as _cwp
+
+        summ.update(parity_status=cw_parity["parity_status"], parity=cw_parity, protocol=_cwp.CW_PROTOCOL_VERSION,
+                    transport_retries=cw_client.n_retries)
+    out = run_dir / "predict" / f"{system}.{writer}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(summ, indent=1, sort_keys=True, default=str))
+    _receipt({k: summ[k] for k in ("n_requests", "status", "failure_codes", "tokens", "generation_wall_s",
+                                    "live_audit", "infra_errors", "parity_status") if k in summ})
+    if summ["infra_errors"]:
+        raise SystemExit(4)
+
+
+def _cellgemma_runtime(r: Path, run_id: str, base_url: Optional[str], key: Optional[str],
+                       served_model: Optional[str], engine: Optional[str] = None, collector: Optional[dict] = None):
+    from .models.cellgemma_plan import cellgemma_cfg
+    from .models.manifest import load_lock, model_manifest_sha256
+    from .services.cellgemma_engine import CellGemmaRuntime
+
+    v = "v0.1.0"
+    return CellGemmaRuntime(Path(load_lock("cellgemma_e4b")["snapshot"]), cellgemma_cfg(),
+                            r / "derived" / "public_assets" / v, r / "runs" / run_id / "cellgemma",
+                            model_manifest_sha256("cellgemma_e4b"), base_url=base_url, api_key=key,
+                            served_model=served_model, engine=engine, collector=collector)
+
+
+def _predict_items(r: Path, family: list[str], partition: list[str], view_filter: list[str], limit: Optional[int],
+                   sample_seed: int, episode_ids_file: Optional[str], draws: list[int],
+                   extra_draw_ids: Optional[str], extra_draws: list[int],
+                   task_set: str = "v0.1.0") -> tuple[list, set[str]]:
+    """The (episode, draw) plan of a predict run; shared by `run predict` and `run cellgemma-hf-plan`."""
+    from .hashing import sha256_obj
+    from .runs.predict import PlanItem, select_episodes
+    from .schemas.episode import Episode
+
+    if task_set not in ("v0.1.0", "v0.1.0-calib"):
+        raise SystemExit(f"unknown task set {task_set}")
+    task_root = r / "derived" / "tasks" / task_set
+    ids = set(Path(episode_ids_file).read_text().split()) if episode_ids_file else None
+    extra_ids = set(Path(extra_draw_ids).read_text().split()) if extra_draw_ids else set()
+    items = []
+    for fam in family:
+        for ep, m in select_episodes(task_root, fam, partition or None, view_filter or None, limit, sample_seed, ids):
+            e = Episode.model_validate(ep)
+            ds = list(draws) + ([d for d in extra_draws if d not in draws] if e.episode_id in extra_ids else [])
+            for d in ds:
+                items.append(PlanItem(e, sha256_obj(e), d, fam))
+    return items, extra_ids
+
+
+def _plan_specs(rt, rows: list[dict], hg) -> list[tuple[dict, object]]:
+    from .schemas.episode import Intervention
+
+    out = []
+    for row in rows:
+        it = Intervention.model_validate(row["intervention"])
+        sym = {t: hg.by_id[t]["symbol"] for t in it.targets if t in hg.by_id}
+        out.append((row, rt.spec([it], row["handle"], sym)))
+    return out
+
+
+@models_app.command("cellgemma-plan")
+def models_cellgemma_plan(purpose: str = typer.Option("parity", "--purpose", help="parity | calibration"),
+                          n: int = typer.Option(60, "--n"), run_id: str = typer.Option(..., "--run-id"),
+                          profile: list[str] = typer.Option([], "--profile", help="split profiles that must agree"),
+                          root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Write a CellGemma profile plan (native inputs only; label-free) and the HF prompts file for it."""
+    from .data.hgnc import HGNC
+    from .models.cellgemma_plan import measured_conditions, select
+
+    r = resolve_root(root)
+    rows = select(measured_conditions(r), purpose, n if purpose == "parity" else None, profiles=profile or None)
+    rt = _cellgemma_runtime(r, run_id, None, None, None)
+    hg = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
+    d = r / "runs" / run_id / "cellgemma" / "plans"
+    d.mkdir(parents=True, exist_ok=True)
+    plan, prompts, skipped = [], [], Counter()
+    for row, spec in _plan_specs(rt, rows, hg):
+        if spec is None:
+            skipped["unsupported_or_no_decoder"] += 1
+            continue
+        pr = rt.prompt(spec)
+        plan.append({**row, "key": spec.key, "text": spec.text, "notes": spec.notes,
+                     "prompt_sha256": hashlib.sha256(pr.encode()).hexdigest()})
+        prompts.append({"id": spec.key, "prompt": pr})
+    dedup = {p["key"]: p for p in plan}
+    (d / f"{purpose}.plan.jsonl").write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in dedup.values()))
+    seen, pr_rows = set(), []
+    for x in prompts:
+        if x["id"] not in seen:
+            seen.add(x["id"])
+            pr_rows.append(x)
+    (d / f"{purpose}.prompts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in pr_rows))
+    _receipt({"purpose": purpose, "n_rows": len(rows), "n_profiles": len(dedup), "skipped": dict(skipped),
+              "by_decoder": dict(Counter(x["decoder"] for x in dedup.values())),
+              "by_source": dict(Counter(x["source_id"] for x in dedup.values())),
+              "plan": str(d / f"{purpose}.plan.jsonl")})
+
+
+@models_app.command("cellgemma-parity")
+def models_cellgemma_parity(run_id: str = typer.Option(..., "--run-id"),
+                            root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """HF-vs-vLLM distributional parity report (criteria: configs/models/parity.yaml). Exit 1 if it fails."""
+    from .models.cellgemma_parity import analyze
+
+    r = resolve_root(root)
+    run_dir = r / "runs" / run_id
+    rows = [json.loads(x) for x in (run_dir / "cellgemma" / "plans" / "parity.plan.jsonl").read_text().splitlines()
+            if x.strip()]
+    rt = _cellgemma_runtime(r, run_id, None, None, None)
+    rep = analyze(run_dir, rt, rows, run_dir / "cellgemma" / "hf" / "parity.hf.jsonl")
+    card = run_dir / "cellgemma" / "hf" / "card.json"
+    if card.exists():
+        c = json.loads(card.read_text())
+        rep["card_example"] = {k: v for k, v in c.items() if k not in ("text", "text_head")}
+    (run_dir / "cellgemma" / "parity.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+    _receipt({k: rep[k] for k in ("n_profiles", "passed", "failures")} | {
+        "metrics": {m: {k: v for k, v in x.items() if k in ("cross_mean", "within_hf_mean", "within_vllm_mean",
+                                                             "D_mean", "D_ci", "passed")}
+                    for m, x in rep["metrics"].items()}, "rates": rep["rates"],
+        "card_example": rep.get("card_example")})
+    if not rep["passed"]:
+        raise SystemExit(1)
+
+
+def _profile_runtime(r: Path, system: str, run_id: str, base_url: Optional[str], key: Optional[str],
+                     served_model: Optional[str]):
+    from .models.manifest import model_manifest_sha256, serve_spec, serving, system_class
+
+    if system_class(system) == "cellgemma":
+        return _cellgemma_runtime(r, run_id, base_url, key, served_model)
+    from .services.c2s_engine import C2SRuntime
+
+    blk = serving()["profile_systems"][system]
+    return C2SRuntime(system, r / "derived" / "public_assets" / "v0.1.0", r / "runs" / run_id / system,
+                      model_manifest_sha256(system), int(blk["max_model_len"]), base_url=base_url, api_key=key,
+                      served_model=served_model, decoding=blk["decoding"], top_genes=int(blk["top_genes"]))
+
+
+def _plan_rows_specs(r: Path, system: str, rt, plan: str) -> list:
+    from .data.hgnc import HGNC
+    from .models.manifest import system_class
+
+    hg = HGNC(r / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
+    rows = [json.loads(x) for x in Path(plan).read_text().splitlines() if x.strip()]
+    out = []
+    for row, spec in _plan_specs(rt, rows, hg):
+        if system_class(system) == "cellgemma" and (spec is None or spec.key != row["key"]):
+            print(f"[profile] HARD STOP: plan row {row['condition_id']} key changed "
+                  f"({row['key'][:12]} -> {spec.key[:12] if spec else None})", file=sys.stderr)
+            raise SystemExit(3)
+        if spec is not None:
+            out.append((row, spec))
+    return out
+
+
+@models_app.command("profile-prompts")
+def models_profile_prompts(system: str = typer.Option(..., "--system"), run_id: str = typer.Option(..., "--run-id"),
+                           plan: str = typer.Option(..., "--plan"), out: str = typer.Option(..., "--out"),
+                           root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Export the exact prompts of a plan for one profile system ({id: profile key, prompt}); offline."""
+    r = resolve_root(root)
+    rt = _profile_runtime(r, system, run_id, None, None, None)
+    rows = _plan_rows_specs(r, system, rt, plan)
+    seen, lines = set(), []
+    for _row, sp in rows:
+        if sp.key not in seen:
+            seen.add(sp.key)
+            lines.append(json.dumps({"id": sp.key, "prompt": rt.prompt(sp)}) + "\n")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text("".join(lines))
+    _receipt({"system": system, "n_prompts": len(lines), "out": out})
+
+
+@models_app.command("calibrate")
+def models_calibrate(system: str = typer.Option(..., "--system"), run_id: str = typer.Option(..., "--run-id"),
+                     family: list[str] = typer.Option(["P01", "P02"], "--family"),
+                     task_set: str = typer.Option("v0.1.0-calib", "--task-set"),
+                     name: str = typer.Option("legacy.v1", "--name", help="calibrator version: locks/calibrators/"
+                                              "<system>.<name>.json (frozen; a refit needs a new name)"),
+                     root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Plan B5: fit the train-only closed-class calibrator of a profile system (CellGemma, C2S) from the cached native
+    profiles of the TRAIN calibration set (run `run predict --task-set v0.1.0-calib --partition train` first). Features
+    are captured from the real engine readout; folds group by perturbation; L2 by out-of-fold log loss. Writes the
+    frozen calibrator and a report; naming it in the system config is a separate, deliberate step."""
+    from collections import Counter
+
+    from .access import assert_train_only, check_path
+    from .models import calibrate as C
+    from .models.manifest import LOCK_DIR, model_manifest_sha256, system_class, system_config_sha256
+    from .runs.predict import build_request
+    from .services.engine import EngineUnavailable
+
+    if task_set != "v0.1.0-calib":
+        raise SystemExit("calibrators are fitted on the train-only calibration task set only")
+    r = resolve_root(root)
+    cls = system_class(system)
+    if cls == "cellgemma":
+        from .models.cellgemma_plan import engine_name
+        from .services.cellgemma_engine import CellGemmaEngine as Eng
+
+        eng_name = engine_name()
+    elif cls == "c2s":
+        from .services.c2s_engine import C2SEngine as Eng
+
+        eng_name = "vllm-c2s"
+    else:
+        raise SystemExit(f"{system}: only profile systems (cellgemma, c2s) have calibrators")
+    man, cfg_sha = model_manifest_sha256(system), system_config_sha256(system, eng_name)
+    items, _ = _predict_items(r, family, ["train"], ["baseline_profile"], None, 0, None, [0], None, [], task_set)
+    rt = _profile_runtime(r, system, run_id, None, None, None)  # no server: cache-only
+    eng = Eng(rt, None)
+    eng.capture = []
+    st: Counter = Counter()
+    for it in items:
+        req = build_request(it, run_id=run_id, system_id=system, system_config_sha256=cfg_sha,
+                            model_manifest_sha256=man, view="full", max_generated_tokens=16384, timeout_s=1800.0)
+        try:
+            st[eng.predict(req).status] += 1
+        except EngineUnavailable as e:
+            st["profile_not_cached"] += 1
+            if st["profile_not_cached"] <= 3:
+                print(f"[calibrate] missing profile: {e}", file=sys.stderr)
+    golds, gold_sha = {}, {}
+    for fam in family:
+        gp = check_path(r / "derived" / "tasks" / task_set / fam / "private" / "gold.jsonl", "fit_train")
+        rows = [json.loads(x) for x in gp.read_text().splitlines() if x.strip()]
+        assert_train_only([g["provenance"]["partition"] for g in rows], f"{system} calibration ({fam})")
+        golds.update({g["episode_id"]: g for g in rows})
+        gold_sha[fam] = hashlib.sha256(gp.read_bytes()).hexdigest()
+    if st["profile_not_cached"]:
+        print(f"[calibrate] {st['profile_not_cached']} of {len(items)} episodes lack cached profiles; fitting on the "
+              "rest (reported)", file=sys.stderr)
+    cal, rep = C.fit_all(eng.capture, golds)
+    rep.update(system=system, run_id=run_id, task_set=task_set, families=family, name=name,
+               system_config_sha256_at_capture=cfg_sha, model_manifest_sha256=man, episodes=dict(st),
+               n_episodes=len(items), gold_sha256=gold_sha)
+    print(json.dumps({k: rep[k] for k in ("episodes", "n_captured", "calibrator_sha256")}, sort_keys=True))
+    for kind, kr in rep["kinds"].items():
+        msg = {k: kr.get(k) for k in ("status", "n_rows", "n_clusters", "class_counts", "l2")}
+        for arm in ("cv_fitted", "cv_uncalibrated", "cv_base_rate"):
+            if arm in kr:
+                msg[arm] = {m: round(v, 4) for m, v in kr[arm].items() if isinstance(v, float)}
+        print(f"[calibrate] {kind}: {json.dumps(msg, sort_keys=True)}")
+    if cal is None:
+        print("[calibrate] nothing fitted", file=sys.stderr)
+        raise SystemExit(1)
+    lock = LOCK_DIR.parent / "calibrators" / f"{system}.{name}.json"
+    C.write(cal, rep, lock, r / "runs" / run_id / "calibration" / f"{system}.{name}.report.json")
+    print(f"[calibrate] wrote {lock} (sha256 {cal.sha256()[:12]}); name it in the system config to use it")
+
+
+@models_app.command("c2s-parity")
+def models_c2s_parity(system: str = typer.Option(..., "--system"), run_id: str = typer.Option(..., "--run-id"),
+                      plan: str = typer.Option(..., "--plan"), root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """C2S HF-vs-vLLM greedy parity report (criteria: configs/models/parity.yaml `c2s`). Exit 1 if it fails."""
+    from .models.c2s_parity import analyze
+
+    r = resolve_root(root)
+    rt = _profile_runtime(r, system, run_id, None, None, None)
+    rows = _plan_rows_specs(r, system, rt, plan)
+    specs = {}
+    for row, sp in rows:
+        sp.notes = {**sp.notes, "decoder": row.get("decoder")}
+        specs[sp.key] = sp
+    sysdir = r / "runs" / run_id / system
+    rep = analyze(sysdir, rt, [row for row, _ in rows], specs)
+    (sysdir / "parity.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+    _receipt({k: rep[k] for k in ("n_prompts", "passed", "failures", "metrics")} | {"celltype": rep.get("celltype")})
+    if not rep["passed"]:
+        raise SystemExit(1)
+
+
+@run_app.command("pilot-plan")
+def run_pilot_plan(name: str = typer.Option("pilot_g6", "--name"), root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Freeze the G6 dev-pilot selection (outcome-blind, paired views) under runs/_plans/<name>/ (exit 3 if a
+    family's frozen selection would change)."""
+    from .runs.pilot import PlanChanged, write_plan
+
+    try:
+        _receipt(write_plan(resolve_root(root), name))
+    except PlanChanged as e:
+        print(f"[pilot-plan] HARD STOP: {e}", file=sys.stderr)
+        raise SystemExit(3)
+
+
+@run_app.command("profile-generate")
+def run_profile_generate(system: str = typer.Option(..., "--system"),
+                         run_id: str = typer.Option(..., "--run-id"), plan: Optional[str] = typer.Option(None, "--plan"),
+                         draws: list[int] = typer.Option([0], "--draw"),
+                         base_url: str = typer.Option(..., "--base-url"),
+                         api_key_file: str = typer.Option(..., "--api-key-file"),
+                         served_model: str = typer.Option(..., "--served-model"),
+                         concurrency: int = typer.Option(64, "--concurrency"),
+                         celltype: Optional[str] = typer.Option(None, "--celltype",
+                                                                help="C2S card example inputs {id, sentence}"),
+                         writer: str = typer.Option("local", "--writer"),
+                         hardware: Optional[str] = typer.Option(None, "--hardware"),
+                         root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Generate (or reuse) the native profiles of a plan on the served system (exit 3 = served != declared)."""
+    import time as _t
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    from .models.manifest import ManifestError, serve_spec
+    from .runs.predict import ServedConfigMismatch, check_served
+
+    r = resolve_root(root)
+    try:
+        ss = serve_spec(system)
+        key = Path(api_key_file).read_text().strip()
+        served = check_served(base_url, key, served_model, ss["path"], ss["max_model_len"])
+    except (ManifestError, ServedConfigMismatch) as e:
+        print(f"[profile] HARD STOP (served != declared): {e}", file=sys.stderr)
+        raise SystemExit(3)
+    rt = _profile_runtime(r, system, run_id, base_url, key, served_model)
+    sysdir = r / "runs" / run_id / ("cellgemma" if system == "cellgemma_e4b" else system)
+    sysdir.mkdir(parents=True, exist_ok=True)
+    from .models.parity_status import parity_outcome
+
+    summ: dict = {"run_id": run_id, "system": system, "served_model": served, "hardware": hardware, "writer": writer,
+                  "parity": parity_outcome(system)}
+    if celltype:
+        from .engines.c2s_hf import CARD_CELLTYPE
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        res = []
+        for x in (json.loads(y) for y in Path(celltype).read_text().splitlines() if y.strip()):
+            words = x["sentence"].split()
+            prompt = CARD_CELLTYPE.format(num_genes=len(words), organism=x.get("organism", "Homo sapiens"),
+                                          cell_sentence=" ".join(words))
+            body = {"model": served_model, "prompt": prompt, "max_tokens": 20, "temperature": 0.0, "n": 1}
+            req = urllib.request.Request(f"{base_url}/v1/completions", data=json.dumps(body).encode(), method="POST",
+                                         headers={"content-type": "application/json", "authorization": f"Bearer {key}"})
+            with opener.open(req, timeout=600) as resp:
+                j = json.loads(resp.read())
+            res.append({"id": x["id"], "answer": j["choices"][0]["text"].strip(),
+                        "finish_reason": j["choices"][0].get("finish_reason"),
+                        "completion_tokens": (j.get("usage") or {}).get("completion_tokens")})
+        (sysdir / f"celltype.vllm.{writer}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in res))
+        summ["celltype"] = [x["answer"] for x in res]
+    n_err = 0
+    if plan:
+        specs = [sp for _row, sp in _plan_rows_specs(r, system, rt, plan)]
+        jobs = [(sp, d) for sp in {sp.key: sp for sp in specs}.values() for d in draws]
+        t0, n_new, fin, toks = _t.monotonic(), 0, Counter(), []
+        with ThreadPoolExecutor(concurrency) as ex:
+            futs = {ex.submit(rt.generation, sp, d): (sp.key, d) for sp, d in jobs}
+            for k, f in enumerate(as_completed(futs), 1):
+                try:
+                    rec, now = f.result()
+                    n_new += int(now)
+                    fin[rec.get("finish_reason")] += 1
+                    toks.append(rec.get("completion_tokens") or 0)
+                except Exception as e:  # noqa: BLE001 - infra errors are counted and fail the job (exit 4)
+                    n_err += 1
+                    print(f"[profile] {futs[f][0][:12]} d{futs[f][1]}: {type(e).__name__}: {e}", flush=True)
+                if k % 25 == 0 or k == len(jobs):
+                    print(f"[profile] {k}/{len(jobs)} new={n_new} err={n_err} {_t.monotonic() - t0:.0f}s", flush=True)
+        summ.update(plan=plan, n_profiles=len({sp.key for sp in specs}), draws=draws, n_jobs=len(jobs),
+                    generated_now=n_new, errors=n_err, finish_reasons=dict(fin),
+                    completion_tokens={"sum": int(sum(toks)), "mean": (sum(toks) / len(toks)) if toks else None,
+                                       "max": max(toks) if toks else None},
+                    wall_s=round(_t.monotonic() - t0, 1))
+    (sysdir / f"generate.{writer}.json").write_text(json.dumps(summ, indent=1, sort_keys=True, default=str))
+    _receipt({k: v for k, v in summ.items() if k not in ("served_model",)})
+    if n_err:
+        raise SystemExit(4)
+
+
 def store_path_of(r: Path, sid: str, fname: str) -> Path:
     from .data.build import store_path
 
     return store_path(r, sid, fname)
+
+
+harbor_app = typer.Typer(no_args_is_help=True, help="Harbor task trees rendered from an immutable release (G4)")
+app.add_typer(harbor_app, name="harbor")
+
+
+@tasks_app.command("build")
+def tasks_build(release: str = typer.Option(..., "--release", help="release name under $PE/releases"),
+                family: list[str] = typer.Option(..., "--family"),
+                root: Optional[str] = typer.Option(None, "--root"),
+                dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    """Assemble an immutable release from built families (spec §20 `tasks build`): strict validation, every episode's
+    oracle graded through the real verifier, referenced public assets hash-checked and copied. Hard stop = exit 3."""
+    from .release_build import ReleaseHardStop, assemble
+
+    fams, sets = [], {}
+    for f in family:  # "P03" or "P03@v0.1.0-view-metadata_only" (a paired-view task set, DGN)
+        fam, _, ts = f.partition("@")
+        fams.append(fam)
+        if ts:
+            sets[fam] = ts
+    try:
+        res = assemble(resolve_root(root), release, fams, dry_run=dry_run, task_sets=sets or None,
+                       log=lambda m: print(m, file=sys.stderr, flush=True))
+    except ReleaseHardStop as e:
+        print(f"HARD STOP {e}", file=sys.stderr)
+        raise typer.Exit(3)
+    _receipt(res)
+
+
+@harbor_app.command("render")
+def harbor_render(release: str = typer.Option(..., "--release"),
+                  backend: str = typer.Option("singularity", "--backend", help="singularity | docker"),
+                  family: list[str] = typer.Option(..., "--family"),
+                  partition: list[str] = typer.Option(..., "--partition", help="dev | test (repeatable)"),
+                  episode_ids: Optional[str] = typer.Option(None, "--episode-ids", help="file, one id per line"),
+                  subset: Optional[str] = typer.Option(None, "--subset", help="subset directory name"),
+                  root: Optional[str] = typer.Option(None, "--root"),
+                  dry_run: bool = typer.Option(False, "--dry-run")) -> None:
+    """Render Harbor task trees for a release subset (merkle verified first; immutable subset directory)."""
+    from .release import ReleaseConflictError
+    from .release_build import ReleaseHardStop, render_subset
+
+    if backend not in ("singularity", "docker"):
+        raise typer.BadParameter("backend must be singularity or docker")
+    ids = None
+    if episode_ids:
+        ids = [x.strip() for x in Path(episode_ids).read_text().splitlines() if x.strip()]
+    try:
+        res = render_subset(resolve_root(root), release, backend=backend, families=family, partitions=partition,
+                            episode_ids=ids, subset=subset, dry_run=dry_run,
+                            log=lambda m: print(m, file=sys.stderr, flush=True))
+    except (ReleaseHardStop, ReleaseConflictError) as e:
+        print(f"HARD STOP {e}", file=sys.stderr)
+        raise typer.Exit(3)
+    _receipt(res)
 
 
 def main() -> None:  # pragma: no cover

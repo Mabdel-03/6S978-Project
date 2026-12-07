@@ -11,13 +11,13 @@ families:
   P04: {track: prediction, title: "Quantitative / signed-rank profile", sources: [D02, D03, D04, D05, D06, D08, D10, D11],
         status: enabled, prediction_kinds: [numeric_delta, signed_rank]}
   P05: {track: prediction, title: "Program activation", sources: [D02, D03, D04, D05, D06, D10, D11], status: enabled,
-        prediction_kinds: [program_activation]}
+        prediction_kinds: [direction3], notes: "program readouts on scale program_activation"}
   P06: {track: prediction, title: "Context dependence", sources: [D02, D03, D06, D10, D11], status: enabled,
-        prediction_kinds: [context_change, direction3]}
+        prediction_kinds: [direction3], notes: "context contrast C = delta_B - delta_A, scale context_contrast_mean_log1p_tp10k"}
   P07: {track: prediction, title: "Combination outcome", sources: [D04, D05, D08], status: enabled,
-        prediction_kinds: [combination_direction3, numeric_delta], notes: "Adamson descriptive only"}
+        prediction_kinds: [direction3], notes: "Adamson descriptive only; the double's P04/P05 items carry strata arm_kind=combination"}
   P08: {track: prediction, title: "Interaction", sources: [D04, D05, D08], status: enabled,
-        prediction_kinds: [interaction_sign, numeric_delta]}
+        prediction_kinds: [direction3], notes: "interaction I = d_AB - d_A - d_B, scale interaction_mean_log1p_tp10k"}
   P09: {track: prediction, title: "Dose / strength response", sources: [D06, D09, D11], status: enabled,
         prediction_kinds: [dose_shape, direction3], notes: "P09t = Jost titration series"}
   P10: {track: prediction, title: "Cross-modality target matching", sources: [D02, D06, D11], status: conditional,
@@ -25,9 +25,11 @@ families:
   P11: {track: prediction, title: "Temporal response", sources: [], status: planned,
         prediction_kinds: [], blocked_reason: "no repeated-time source in v0.1"}
   I01: {track: interpretation, title: "Annotated gene-group interpretation (PerturbQA GSE)", sources: [D01],
-        status: enabled, prediction_kinds: [free_explanation], reward_scope: protocol_only}
+        status: enabled, prediction_kinds: [free_explanation], reward_scope: compatibility_diagnostic,
+        notes: "77 annotated groups (52 pert + 25 gene), all test/G00, development_exposed; verifier = PerturbQA
+          ROUGE-1 recall (compatibility only); rubric pending_judge (DR-001); contract failures score 0"}
   I02: {track: interpretation, title: "Observed-signature mechanism/process discrimination", sources: [D02, D03, D04, D05],
-        status: enabled, prediction_kinds: [class_choice]}
+        status: enabled, prediction_kinds: [class_choice, free_explanation]}
   M01: {track: mechanism, title: "Supported mechanistic commitments", sources: [D05, D04], status: enabled,
         prediction_kinds: [free_explanation, direction3], reward_scope: mixed}
   M02: {track: mechanism, title: "Discriminating intervention and follow-up prediction", sources: [D04, D05, D08, D09],
@@ -35,13 +37,16 @@ families:
   M03: {track: mechanism, title: "Empirical rescue / pathway order", sources: [], status: blocked_missing_arms,
         prediction_kinds: [], blocked_reason: "no complete verified rescue design; routed to P08"}
   M04: {track: mechanism, title: "PertReason reference replication", sources: [D07], status: enabled,
-        prediction_kinds: [class_choice, free_explanation]}
+        prediction_kinds: [class_choice], variants: [no_path, reference_path_conditioned],
+        notes: "reference profile; official test folds = test, valid = dev (reconstructed prompts); no_path entity
+          set is graph-field dependent and reference_path_conditioned shows outcome-consistent paths (DR-018);
+          claims scored only as a reference-path overlap diagnostic"}
   S01: {track: synthetic, title: "Signed-path composition", sources: [synthetic], status: enabled,
         prediction_kinds: [direction3, synthetic_value]}
   S02: {track: synthetic, title: "Nonlinear gates, redundancy, bypass", sources: [synthetic], status: enabled,
-        prediction_kinds: [synthetic_choice, direction3]}
-  S03: {track: synthetic, title: "Ambiguity and experimental discrimination", sources: [synthetic], status: enabled,
         prediction_kinds: [synthetic_choice]}
+  S03: {track: synthetic, title: "Ambiguity and experimental discrimination", sources: [synthetic], status: enabled,
+        prediction_kinds: [synthetic_choice, synthetic_value]}
 
 # spec §11.2 capability matrix by system class (P01-P03 | P04 | P05-P09 | I/M | S)
 capabilities:

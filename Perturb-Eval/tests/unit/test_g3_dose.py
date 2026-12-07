@@ -1,6 +1,7 @@
 """P09 dose shape: label-sequence shapes are never forced monotone; incomplete or unresolved series are unresolved."""
 
 from perturb_eval.data.dose import dose_shape
+from perturb_eval.scoring.episode_scorer import SCORER_VERSION
 
 
 def test_dose_shapes():
@@ -12,6 +13,22 @@ def test_dose_shapes():
     assert dose_shape(["up", "unresolved", "up", "up"]) == "unresolved"
     assert dose_shape(["up", "up", "up"]) == "unresolved"  # missing level is never imputed
     assert dose_shape(["up", "ineligible", "up", "up"]) == "unresolved"
+    # a constant non-zero series is monotone in its own sign (regression: all-down used to be "increasing")
+    assert dose_shape(["down"] * 4) == "monotone_decreasing"
+    assert dose_shape(["up"] * 4) == "monotone_increasing"
+    assert dose_shape(["down", "down", "equivalent_mean", "equivalent_mean"]) == "monotone_increasing"
+    assert dose_shape(["up", "up", "equivalent_mean", "equivalent_mean"]) == "monotone_decreasing"
+
+
+def test_dose_shape_sign_symmetry():
+    """Flipping every label's sign flips increasing<->decreasing and leaves flat/nonmonotone/unresolved alone."""
+    import itertools
+
+    flip = {"up": "down", "down": "up", "equivalent_mean": "equivalent_mean"}
+    swap = {"monotone_increasing": "monotone_decreasing", "monotone_decreasing": "monotone_increasing"}
+    for seq in itertools.product(["up", "down", "equivalent_mean"], repeat=4):
+        a, b = dose_shape(list(seq)), dose_shape([flip[x] for x in seq])
+        assert b == swap.get(a, a), (seq, a, b)
 
 
 def test_p09_episodes_gold_and_oracle(tmp_path):
@@ -37,13 +54,19 @@ def test_p09_episodes_gold_and_oracle(tmp_path):
                         "source_id": "D06", "store": "s", "series_complete": True, "doses": doses, "gene": genes,
                         "pool": "expression_stratified", "rank": range(48)})
 
-    class _R:
-        control_group = "P1+P2"
+    import hashlib
 
-    asset = {"handle": "ctrl-0123456789ab", "gene_universe_sha256": "a" * 64, "sha256": "b" * 64, "n_cells": 50}
-    recs, sk = public_p09(pan, lambda c: _R(), lambda c, g: asset,
-                          lambda p, c: {"handle": "sup-" + __import__("hashlib").sha256(c.encode()).hexdigest()[:12],
-                                         "sha256": "c" * 64, "n_cells": 60})
+    class _R:  # each dose arm sits on its own plate pair (DR-014)
+        def __init__(self, c):
+            self.control_group = f"plate{c}+plate9"
+
+    def asset_of(c, g):
+        return {"handle": "ctrl-" + hashlib.sha256(g.encode()).hexdigest()[:12], "gene_universe_sha256": "a" * 64,
+                "sha256": hashlib.sha256(g.encode()).hexdigest(), "n_cells": 50}
+
+    recs, sk = public_p09(pan, lambda c: _R(c), asset_of,
+                          lambda p, c: {"handle": "sup-" + hashlib.sha256(c.encode()).hexdigest()[:12],
+                                        "sha256": "c" * 64, "n_cells": 60}, symbol_of=lambda h: "SYM" + h[5:])
     assert {r.meta["variant"] for r in recs} == {"hidden", "dose_support"} and not sk
     for r in recs:
         ep = Episode.model_validate(r.episode)
@@ -53,6 +76,19 @@ def test_p09_episodes_gold_and_oracle(tmp_path):
             assert bad not in blob, bad
         if r.meta["variant"] == "dose_support":
             assert len(ep.support_observations) == 2 and len(ep.interventions) == 2
+            assert ep.information_regime.value == "support"
+        else:
+            assert ep.information_regime.value == "closed"
+        # one context and one plate-matched control per dose; every arm bound to its own dose's control
+        assert len(ep.baseline_inputs) == 4 and len({b.handle for b in ep.baseline_inputs}) == 4
+        ctl = {b.context_id: b.handle for b in ep.baseline_inputs}
+        arms = [*ep.interventions, *(x for o in ep.support_observations for x in o.interventions)]
+        assert {a.context_id for a in arms} <= set(ctl) and len({a.context_id for a in arms}) == len(arms)
+        for a in arms:
+            want = asset_of(None, f"plate{r.meta['doses'][str(a.dose.value)]}+plate9")["handle"]
+            assert ctl[a.context_id] == want
+        assert ep.evidence and ep.evidence[0].kind == "gene_annotation"
+        assert all(f"{q.readout.id}=SYM{q.readout.id[5:]}" in ep.evidence[0].text for q in ep.queries)
     lab = {("G08i", f"c{int(d)}", g): {"label_e010": "up" if d > 50 else "equivalent_mean", "eligible": True,
                                        "delta": 0.3, "lower": 0.15, "upper": 0.45} for d in parts for g in genes}
     shapes = {("G08i", "CHEM:dex", ctx, g): {"shape": "monotone_increasing" if k % 3 else "unresolved"}
@@ -64,7 +100,7 @@ def test_p09_episodes_gold_and_oracle(tmp_path):
     (t / "episode.json").write_bytes(canonical_bytes(ep))
     (t / "gold.json").write_bytes(canonical_bytes(gold))
     (t / "receipt.json").write_text(json.dumps({"episode_id": ep.episode_id, "episode_public_sha256": sha256_obj(ep),
-                                                "scorer_version": "pe-scorer-1.0.0"}))
+                                                "scorer_version": SCORER_VERSION}))
     art = tmp_path / "art"
     art.mkdir()
     sub = submission_bytes(oracle_submission(ep, gold))

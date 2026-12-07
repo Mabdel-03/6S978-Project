@@ -1,0 +1,181 @@
+# Declared serving + sampling configuration per chat (text-QA) system (spec §11, §12.4; plan "Model systems").
+# The system_config_sha256 of a system is the hash of its registry entry (systems.yaml) together with this block,
+# the prompt protocol version and the engine name; the model_manifest_sha256 is the hash of its lock
+# (repo, revision, files_digest). The front-end refuses any request whose hashes differ (served == declared).
+#
+# Sampling follows each checkpoint's vendor recommendation (Qwen3 model card / generation_config.json);
+# checkpoints without vendor sampling use their transformers default (greedy), recorded as such.
+# Caps FROZEN at G6 (spec §12.3; DR-033): Qwen3 thinking 16,384 (raised once from the 8,192 engineering cap after
+# the pilot showed in-progress reasoning truncated on S03; never changed again), all other caps as piloted.
+schema_version: "1.0.0"
+vllm_defaults:
+  dtype: bfloat16
+  gpu_memory_utilization: 0.88
+  seed: 0
+  enable_prefix_caching: true
+  generation_config: vllm   # checkpoint generation_config.json never overrides the declared sampling below
+  env:                      # exported by slurm/pe_predict.sbatch; `run predict` refuses to run if they differ
+    VLLM_USE_FLASHINFER_SAMPLER: "0"   # FlashInfer's sampler JIT needs nvcc (absent on ORCD nodes); PyTorch sampler
+    VLLM_USE_DEEP_GEMM: "0"            # vLLM 0.21 warms up DeepGEMM FP8 kernels on Hopper even for bf16; not installed
+chat_systems:
+  qwen3_1p7b_think:
+    max_model_len: 32768
+    max_new_tokens: 16384   # DR-033 (was 8192 in pilot-g6-20261207)
+    sampling: {temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0}
+    chat_template_kwargs: {enable_thinking: true}
+    system_role: native
+    sampling_source: "Qwen3 model card, thinking mode"
+  qwen3_1p7b_nothink:
+    max_model_len: 32768
+    max_new_tokens: 8192   # DR-035 (was 2048 in pilot-g6-20261207)
+    sampling: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0}
+    chat_template_kwargs: {enable_thinking: false}
+    system_role: native
+    sampling_source: "Qwen3 model card, non-thinking mode"
+  qwen3_8b_think:
+    max_model_len: 32768
+    max_new_tokens: 16384   # DR-033 (was 8192 in pilot-g6-20261207)
+    sampling: {temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0}
+    chat_template_kwargs: {enable_thinking: true}
+    system_role: native
+    sampling_source: "Qwen3 model card, thinking mode"
+  qwen3_8b_nothink:
+    max_model_len: 32768
+    max_new_tokens: 8192   # DR-035 (was 2048 in pilot-g6-20261207)
+    sampling: {temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0}
+    chat_template_kwargs: {enable_thinking: false}
+    system_role: native
+    sampling_source: "Qwen3 model card, non-thinking mode"
+  mistral_7b_instruct_v0p2:
+    max_model_len: 32768
+    max_new_tokens: 8192   # DR-035 (was 2048 in pilot-g6-20261207)
+    sampling: {temperature: 0.0}
+    chat_template_kwargs: {}
+    system_role: merge_into_first_user   # the v0.2 template rejects a system role
+    sampling_source: "no vendor sampling in generation_config.json; transformers default (greedy)"
+  gemma4_e4b_it:
+    max_model_len: 32768
+    max_new_tokens: 8192   # DR-035 (was 4096 in pilot-g6-20261207)
+    sampling: {temperature: 1.0, top_p: 0.95, top_k: 64}
+    chat_template_kwargs: {}
+    system_role: native
+    sampling_source: "generation_config.json @4ecc2ba6"
+# Profile (cell-sentence) systems served with vLLM /v1/completions (DR-006: frozen perturbation completion is
+# exploratory). Tutorial 10 of vandijklab/cell2sentence @6599c9d5, as ported in models/c2s.py: greedy decoding
+# (upstream calls generate without sampling settings and the checkpoints' generation configs set none), generation
+# limit 4 x genes + 32 capped by the context, control sentence = top 1,000 genes of the matched-control profile.
+profile_systems:
+  c2s_original_410m:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
+  c2s_scale_2b:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
+  c2s_scale_27b:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "upstream greedy (cell2sentence helpers call HF generate without sampling settings)"
+  # Exact parent of c2s_original_410m (DR-027): same template, decoding and readout; Pythia-410M has 2,048 positions
+  # (C2S-410M: 8,192), so the control sentence is the top 200 genes (prompt + 4 x 200 + 32 generated tokens fit).
+  pythia_410m:
+    max_model_len: 2048
+    decoding: {temperature: 0.0}
+    top_genes: 200
+    template: t10
+    calibrator: null
+    decoding_source: "same greedy decoding as its C2S child (base LM; no vendor sampling)"
+  # Adapted C2S (DR-024; regime adapted): train-only tutorial-10 fine-tunes of the two C2S parents. Same template,
+  # decoding, context and readout as the parent, so any difference is the fine-tune. Weights and locks come from
+  # $PE/models/adapted/<system>/ (training/export.py); each system is evaluated only on its own split profile's test.
+  c2s_410m_adapted_legacy:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "parent c2s_original_410m decoding (upstream greedy)"
+  c2s_410m_adapted_g02:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "parent c2s_original_410m decoding (upstream greedy)"
+  c2s_2b_adapted_legacy:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "parent c2s_scale_2b decoding (upstream greedy)"
+  c2s_2b_adapted_g02:
+    max_model_len: 8192
+    decoding: {temperature: 0.0}
+    top_genes: 1000
+    template: t10
+    calibrator: null
+    decoding_source: "parent c2s_scale_2b decoding (upstream greedy)"
+# CellWhisperer (spec §11.5; systems cellwhisperer_v1*): one py3.10 worker process (engines/cw_worker.py, env pe-cw)
+# serves every variant (same locked weights); `run predict` compares its /health identity with this block and the
+# lock (any difference = hard stop, exit 3). Variant semantics (track, drop_embedding) live in systems.yaml.
+cw_worker:
+  worker_version: pe-cw-worker-1
+  conv_mode: mistral_instruct             # CellWhisperer's own LLaVA template ("[INST] {question}\n<image> [/INST]")
+  image_layout: question_newline_image    # CellWhisperer training layout: Z_CW as the single <image> after the question
+  tokenizer_model_max_length: 2048        # released config value; NOT lifted (longer spliced prompt -> length_limit)
+  max_new_tokens: 1024                    # the official LLaVA model_worker cap
+  num_projector_tokens: 8
+  decoding: {do_sample: false, num_beams: 1, repetition_penalty: 1.0}
+  decoding_source: >-
+    greedy: the checkpoint's generation_config.json sets only bos/eos (transformers default = greedy) and the
+    bio_reasoning cw_bench port scores CellWhisperer with greedy generation; the web demo's temperature 0.2 /
+    top_p 0.7 / repetition_penalty 1.2 are UI defaults, not checkpoint settings, and are not used
+  dtype: torch.bfloat16                   # chat model (LLaVA training dtype)
+  clip_dtype: torch.float32               # CLIP transcriptome tower as released (load_cellwhisperer_model)
+  geneformer_max_tokens: 2048
+  tokenizer_class: LlamaTokenizer         # slow sentencepiece tokenizer, as in LLaVA training
+  released_tokenizer_padding_side: right
+  max_batch: 8                            # generation batched across requests (left padding) -> not bit-reproducible
+  batch_wait_s: 0.05
+  score_token_budget: 24000
+  score_max_batch: 64
+  versions: {python: 3.10.21, torch: 2.1.2+cu121, transformers: 4.48.3, llava: 1.2.2.post1, cellwhisperer: 0.1.0}
+  code_sha256:                            # sha256 over sorted (path, bytes) of the installed package's .py files
+    cellwhisperer: 2c74f453c2a5737f866ca3ef35b28423071965b3f32a53d3ef69c7d142e87d4e   # epigen/cellwhisperer@29843cf
+    llava: 0509b956bb04445b33c430ee24cb714e56db277b0ad36bc1026a033201883cfb           # CellWhisperer LLaVA fork @59a00c2
+    geneformer: ceeaae8cb1472eff819a8f5e00025e6837420b0dc115a37074bf04b36a432ac3      # src-mirror Geneformer @1720385
+  pythonpath_mirrors: [src-mirror/Geneformer-1720385, src-mirror/UCE-436f999]
+cw_tracks:
+  generate:
+    endpoint: /generate
+    protocol: pe-cw-protocol-3            # DR-020: one conversation per answerable query (protocol 2 answered only q01)
+    conversations: one per answerable query (shared header + exactly one query line + format line)
+    answer_format: "'qNN: <label>' with optional '(p)'; strict (models/cw_prompting.py)"
+    assistant_prefix: "the conversation's query id + ':'"   # CellWhisperer's own eval prefills an answer prefix; parsed as prefix + continuation
+    max_new_tokens_per_conversation: 1024 # = cw_worker.max_new_tokens (official cap), applied per conversation; not lowered
+    inflight_conversations: 32            # engine-side bound on concurrent /generate calls (4 worker batches of 8)
+    merge: "ok if any query answered; none answered -> length_limit if every conversation hit a length limit, else invalid_output"
+  loglik:
+    endpoint: /score
+    length_norm: mean                     # per-token mean log P(option | prompt, 'qNN:'), softmax over options
+    assistant_prefix: "qNN:"
+# Composite systems (DR-026): the chat component's server, sampling, caps and parser, plus a CellGemma tool block read
+# from a finished cellgemma_e4b run's profile cache (cache-only; `run predict --tool-run-id`, locked per run).
+# tool_mode: real | shuffled (Δ̂ permuted across decoder genes; ablation) | withheld (fixed "no prediction"; ablation).
+# top_k: increases and decreases listed per condition; top_k_profile: the same for episodes with P04 vector queries.
+# draw_map same_draw: composite draw d reads CellGemma draw d.
+composite_systems:
+  cellgemma_plus_qwen3_8b:              {chat: qwen3_8b_think, tool: cellgemma_e4b, tool_mode: real,     top_k: 25, top_k_profile: 50, draw_map: same_draw}
+  cellgemma_plus_qwen3_8b_shuffledtool: {chat: qwen3_8b_think, tool: cellgemma_e4b, tool_mode: shuffled, top_k: 25, top_k_profile: 50, draw_map: same_draw}
+  cellgemma_plus_qwen3_8b_withheldtool: {chat: qwen3_8b_think, tool: cellgemma_e4b, tool_mode: withheld, top_k: 25, top_k_profile: 50, draw_map: same_draw}

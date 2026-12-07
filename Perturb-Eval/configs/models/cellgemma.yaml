@@ -1,0 +1,31 @@
+# CellGemma adapter configuration (DR-016). Part of cellgemma_e4b's system_config_sha256.
+# Decoder per measured store, by the card's rule "pick the decoder whose dataset best matches your assay, cell context
+# and normalization" (e.g. k562 for K562 CRISPRi). Adamson (D05, K562 CRISPRi) uses k562.
+schema_version: "1.0.0"
+decoders:
+  D02/K562_essential_raw_singlecell_01: k562
+  D02/K562_gwps_raw_singlecell_01: k562
+  D02/rpe1_raw_singlecell_01: rpe1
+  D03/GSE264667_hepg2_raw_singlecell_01: hepg2
+  D03/GSE264667_jurkat_raw_singlecell_01: jurkat
+  D04/NormanWeissman2019_filtered: norman
+  D05/GSM2406677_10X005: k562
+  D06/SrivatsanTrapnell2020_sciplex3: sciplex
+# Library-size target of the pseudocell: the decoder's released control cells where the release has them (k562,
+# tahoe), else the matched controls' median library size (public controls/library.json).
+target_sum: {released_first: true, fallback: matched_control_median_library_size}
+sampling: {temperature: 0.7, top_k: 64, top_p: 0.95}
+max_new_tokens: 8192
+max_model_len: 16384
+stop_token_ids: [106, 1]   # <turn|>, <eos>
+# Readout of closed-class queries: probabilities from a train-only calibrator over model-derived features
+# (calibrators/<version>.json, hash in the system config). Before a calibrator is frozen, the uncalibrated monotone
+# map is used and the run is marked `uncalibrated` (pilot only).
+calibrator: null
+# Generation engine (DR-004). The declared HF<->vLLM distributional parity FAILED (runs/g5-cellgemma-parity,
+# engine-level finish_length rate gap 0.056 > 0.05; primary metrics passed), so production generations come from
+# the HF reference code (engines/cellgemma_hf.py, the parity reference, bf16, HF-native sampling) in resumable batch
+# jobs that fill the run's content-addressed profile cache; `run predict` then serves CellGemma from that cache only.
+# The engine is part of every profile key (namespaced cache) and of the system config hash.
+generation_engine: hf_batch
+hf_batch: {batch_size: 8, dtype: bfloat16, sampler: transformers_generate_do_sample, seed: per_batch_sha256_of_members}

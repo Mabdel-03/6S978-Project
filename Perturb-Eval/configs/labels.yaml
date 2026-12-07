@@ -1,0 +1,32 @@
+# Frozen label policy (G3). Written by `perturb-eval labels summarize --freeze` from train/dev only.
+class_sufficiency_rule: each of up/down/equivalent_mean >= 10% of determinate labels
+  per family x source
+class_sufficient_at_primary:
+  D02: false
+  D03: false
+  D04: false
+  D05: false
+  D06: true
+policy:
+  bootstrap_draws: 2000
+  confidence_level: 0.95
+  effect_scale: mean_log1p_tp10k_delta
+  equivalence_margin: 0.1
+  inference_scope: conditional_screen
+  min_control_detection: 0.1
+  min_control_mean: 0.1
+  name: conditional_bootstrap_max_t_v1
+  pairing_fields: []
+  resampling_unit: cell
+  seed: 20261206
+  simultaneous_family: parent_episode_query_panel
+  variance_floor: 0.005
+  zero_information_policy: ineligible_if_zero_variance_and_undetected
+policy_sha256: 3ab092a1370b558b71aaa39460fce0c41c6e02ee03e3cd47275a18c511d6d09f
+primary_epsilon: 0.1
+schema_version: 1.0.0
+sensitivity_epsilons:
+- 0.05
+- 0.2
+split_version: v0.1.0
+summary_sha256: 011e3881a9b0f0305e8cdc53ce409588d6cb5793cacc2fe5eea434f7e1f609a9

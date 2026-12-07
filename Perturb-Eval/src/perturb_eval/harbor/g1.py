@@ -31,6 +31,7 @@ from ..hashing import canonical_bytes, opaque_id, sha256_bytes, sha256_file, sha
 from ..paths import PKG_ROOT, resolve_root
 from ..services.discovery import ServiceEntry, read_services, register_service
 from ..services.ledger import count_events
+from ..scoring.episode_scorer import SCORER_VERSION
 from ..tasks.smoke import oracle_submission_obj, smoke_bundle
 from .jobs import agent_entry, builtin_agent, job_config, probe_agent, validate_job, write_job
 from .render import TaskBundle, patch_scorer_version, render_probe_task, render_task, roundtrip_check
@@ -226,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
         render_probe_task(tasks / "probe" / probe_name, bundle_for(probe_name), sif_path=sif, sif_sha256=sif_sha,
                           hidden_paths=hidden)
         shutil.copytree(tasks / "smoke" / name, tasks / "regrade" / name)
-        new_ver = "pe-scorer-1.0.0+g1regrade"
+        new_ver = f"{SCORER_VERSION}+g1regrade"
         patch_scorer_version(tasks / "regrade" / name, new_ver)
         ck.add("no_dockerfiles_in_singularity_tree",
                not list((tasks).rglob("Dockerfile")) and not list(tasks.rglob("environment")), "rglob")

@@ -1,0 +1,173 @@
+{
+ "architectures": [
+  "LlavaLlamaForCausalLM"
+ ],
+ "components": {
+  "biobert": "dmis-lab/biobert-v1.1@551ca18efd7f052c8dfa0b01c94c2a8e68bc5488",
+  "cellwhisperer_code": "epigen/cellwhisperer@29843cf308704e019048424b0c3b98179628358a",
+  "chat_archive": "Mistral-7B-Instruct-v0.2__cellwhisperer_clip_v1___default.tar.gz",
+  "chat_archive_sha256": "8c7215e71272a0f3775583811e0ca69cde0e307a6932be2e75e209bbafda1567",
+  "chat_base": "mistralai/Mistral-7B-Instruct-v0.2@63a8b081895390a26e140280378bc85ec8bce07a",
+  "clip_ckpt_sha256": "f152d591d6f9cbd8b7f7a8f73e2e5874585124568be297f142284911a8c539a6",
+  "geneformer_code": "17203854502b6da7f730f5b8a61ed6bbdaef1ba4",
+  "geneformer_weights_hf_revision": "9d41e7053af8a702003d99305cee01cd34b62ab7",
+  "llava_code": "59a00c2bc9883c610206b82d33e8c8ce12d2cd80",
+  "uce_code": "436f99952c7a2e35eb447b2f21d5c83990ec03e2"
+ },
+ "files": {
+  "cellwhisperer_clip_v1.ckpt": {
+   "blob": "f152d591d6f9cbd8b7f7a8f73e2e5874585124568be297f142284911a8c539a6",
+   "bytes": 1463915796,
+   "sha256": "f152d591d6f9cbd8b7f7a8f73e2e5874585124568be297f142284911a8c539a6"
+  },
+  "chat/default/config.json": {
+   "blob": "11d151fa2e13a6622daba4dd3fbd9d130bee83cef5abe1eac5cbc30aedc45534",
+   "bytes": 1156,
+   "sha256": "11d151fa2e13a6622daba4dd3fbd9d130bee83cef5abe1eac5cbc30aedc45534"
+  },
+  "chat/default/generation_config.json": {
+   "blob": "daeebe28ce3b1af3fcd69bbd039b838616198b8a2cfc00a622130ef08a01972d",
+   "bytes": 111,
+   "sha256": "daeebe28ce3b1af3fcd69bbd039b838616198b8a2cfc00a622130ef08a01972d"
+  },
+  "chat/default/model-00001-of-00004.safetensors": {
+   "blob": "4147d3a46c1809706b1d201d46dab502ce588daf5749b5afd1c13a5bb5194a1c",
+   "bytes": 4943162336,
+   "sha256": "4147d3a46c1809706b1d201d46dab502ce588daf5749b5afd1c13a5bb5194a1c"
+  },
+  "chat/default/model-00002-of-00004.safetensors": {
+   "blob": "2f22d31902c16515c6bc1847293f41410eefa4b0f8a8074a801ce4a12df5ba46",
+   "bytes": 4999819336,
+   "sha256": "2f22d31902c16515c6bc1847293f41410eefa4b0f8a8074a801ce4a12df5ba46"
+  },
+  "chat/default/model-00003-of-00004.safetensors": {
+   "blob": "bd9a0786b08ad970db714a698bfc9bb5073c70a3a844a6c744c5c9bebb40aed2",
+   "bytes": 4412655704,
+   "sha256": "bd9a0786b08ad970db714a698bfc9bb5073c70a3a844a6c744c5c9bebb40aed2"
+  },
+  "chat/default/model-00004-of-00004.safetensors": {
+   "blob": "19ea98e91df2494a583ff5ef011c06f43faa5616ec059f8b5125ae2337e1e82a",
+   "bytes": 2409693520,
+   "sha256": "19ea98e91df2494a583ff5ef011c06f43faa5616ec059f8b5125ae2337e1e82a"
+  },
+  "chat/default/model.safetensors.index.json": {
+   "blob": "73e2a7b4d155d85245e1197adfc3da7958c11651440f342b25472edfc81a8f5f",
+   "bytes": 24230,
+   "sha256": "73e2a7b4d155d85245e1197adfc3da7958c11651440f342b25472edfc81a8f5f"
+  },
+  "chat/default/special_tokens_map.json": {
+   "blob": "719833ff26ac897a3ec8ed946028a135de2a351470af59b4008744ab1f0ee9b7",
+   "bytes": 438,
+   "sha256": "719833ff26ac897a3ec8ed946028a135de2a351470af59b4008744ab1f0ee9b7"
+  },
+  "chat/default/tokenizer.model": {
+   "blob": "dadfd56d766715c61d2ef780a525ab43b8e6da4de6865bda3d95fdef5e134055",
+   "bytes": 493443,
+   "sha256": "dadfd56d766715c61d2ef780a525ab43b8e6da4de6865bda3d95fdef5e134055"
+  },
+  "chat/default/tokenizer_config.json": {
+   "blob": "5b219f9212f7263269898c799cc9d9be2326e853bf1e497f1c412f3a274d0597",
+   "bytes": 1463,
+   "sha256": "5b219f9212f7263269898c799cc9d9be2326e853bf1e497f1c412f3a274d0597"
+  },
+  "cw_root/config.yaml": {
+   "blob": "97126abd32d0efff8548bcfd5c2ce015b948d07bd3220d2cbfb814bc6feb4af6",
+   "bytes": 6755,
+   "sha256": "97126abd32d0efff8548bcfd5c2ce015b948d07bd3220d2cbfb814bc6feb4af6"
+  },
+  "cw_root/resources/ensembl_gene_symbol_map.csv": {
+   "blob": "8c743c48e19513eda54d8b44f9362c70f00c23d6c41fbad00c9f92adf568e3bf",
+   "bytes": 1024241,
+   "sha256": "8c743c48e19513eda54d8b44f9362c70f00c23d6c41fbad00c9f92adf568e3bf"
+  },
+  "cw_root/resources/geneformer-12L-30M/config.json": {
+   "blob": "a82b9cf2cb830be227bfbbe5a4c5d62723f49fac892ca37c541d0ef40a0e1de9",
+   "bytes": 567,
+   "sha256": "a82b9cf2cb830be227bfbbe5a4c5d62723f49fac892ca37c541d0ef40a0e1de9"
+  },
+  "cw_root/resources/geneformer-12L-30M/pytorch_model.bin": {
+   "blob": "812f8d85e5ecf9d64c268f052f6ece2c1906bc4f1aecf70d5144b2598386b615",
+   "bytes": 158467410,
+   "sha256": "812f8d85e5ecf9d64c268f052f6ece2c1906bc4f1aecf70d5144b2598386b615"
+  },
+  "geneformer/gene_median_dictionary.pkl": {
+   "blob": "b3b589bb5ec75040d05fc44dd6bf0184cf87f3c362cf158d196a6ed3b7fe5f39",
+   "bytes": 940965,
+   "sha256": "b3b589bb5ec75040d05fc44dd6bf0184cf87f3c362cf158d196a6ed3b7fe5f39"
+  },
+  "geneformer/token_dictionary.pkl": {
+   "blob": "ab9dc40973fa5224d77b793e2fd114cacf3d08423ed9c4c49caf0ba9c7f218f1",
+   "bytes": 788424,
+   "sha256": "ab9dc40973fa5224d77b793e2fd114cacf3d08423ed9c4c49caf0ba9c7f218f1"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/refs/main": {
+   "blob": "d910ff5d813890f0561c8f3e35953b49f64cd9c79748e4fb1ffe83e819277397",
+   "bytes": 40,
+   "sha256": "d910ff5d813890f0561c8f3e35953b49f64cd9c79748e4fb1ffe83e819277397"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/config.json": {
+   "blob": "d506e8d0cfd5223472678e897cb294f6765d2e4695d39445a6e486cf853e62e8",
+   "bytes": 462,
+   "sha256": "d506e8d0cfd5223472678e897cb294f6765d2e4695d39445a6e486cf853e62e8"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/pytorch_model.bin": {
+   "blob": "8e87cb27d889186c442feff2bea53f8cce2c5fc24d4bc88bf08ccd3821b138dc",
+   "bytes": 433286112,
+   "sha256": "8e87cb27d889186c442feff2bea53f8cce2c5fc24d4bc88bf08ccd3821b138dc"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/special_tokens_map.json": {
+   "blob": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3",
+   "bytes": 112,
+   "sha256": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/tokenizer_config.json": {
+   "blob": "0f6d13e6f4da6f9e24f22ada6bc3be571123d858d7c0c05a8a7cd55a9c23c2e8",
+   "bytes": 49,
+   "sha256": "0f6d13e6f4da6f9e24f22ada6bc3be571123d858d7c0c05a8a7cd55a9c23c2e8"
+  },
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/vocab.txt": {
+   "blob": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02",
+   "bytes": 213450,
+   "sha256": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02"
+  }
+ },
+ "files_digest": "b333cf8ff915436eaeb97361cf7ef5f2132d4c417553c75020490f7bc6276507",
+ "hgnc_sha256": "e6f1e245ac6bf195bb71f5b7f0f19f0eff29aebb566efa93a75caae8d0d90526",
+ "license": "GPL-3.0 (CellWhisperer code); model weights per the author release (S18)",
+ "max_position_embeddings": 32768,
+ "mm_hidden_size": 2048,
+ "mm_projector_type": "mlp2x_8t_gelu",
+ "model_type": "llava_llama",
+ "provenance": {
+  "cellwhisperer_clip_v1.ckpt": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/cellwhisperer_clip_v1.ckpt",
+  "chat/default/config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/config.json",
+  "chat/default/generation_config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/generation_config.json",
+  "chat/default/model-00001-of-00004.safetensors": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/model-00001-of-00004.safetensors",
+  "chat/default/model-00002-of-00004.safetensors": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/model-00002-of-00004.safetensors",
+  "chat/default/model-00003-of-00004.safetensors": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/model-00003-of-00004.safetensors",
+  "chat/default/model-00004-of-00004.safetensors": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/model-00004-of-00004.safetensors",
+  "chat/default/model.safetensors.index.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/model.safetensors.index.json",
+  "chat/default/special_tokens_map.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/special_tokens_map.json",
+  "chat/default/tokenizer.model": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/tokenizer.model",
+  "chat/default/tokenizer_config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/chat/default/tokenizer_config.json",
+  "cw_root/config.yaml": "/orcd/compute/bcs/001/mabdel03/perturb-eval/src-mirror/cellwhisperer-29843cf/config.yaml",
+  "cw_root/resources/ensembl_gene_symbol_map.csv": "generated",
+  "cw_root/resources/geneformer-12L-30M/config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/geneformer-12L-30M/config.json",
+  "cw_root/resources/geneformer-12L-30M/pytorch_model.bin": "/orcd/compute/bcs/001/mabdel03/bioreason/ext/cw_weights/geneformer-12L-30M/pytorch_model.bin",
+  "geneformer/gene_median_dictionary.pkl": "/orcd/compute/bcs/001/mabdel03/perturb-eval/src-mirror/Geneformer-1720385/geneformer/gene_median_dictionary.pkl",
+  "geneformer/token_dictionary.pkl": "/orcd/compute/bcs/001/mabdel03/perturb-eval/src-mirror/Geneformer-1720385/geneformer/token_dictionary.pkl",
+  "hf_hub/models--dmis-lab--biobert-v1.1/refs/main": "HF refs/main of dmis-lab/biobert-v1.1",
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/cache/hf/hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/config.json",
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/pytorch_model.bin": "/orcd/compute/bcs/001/mabdel03/bioreason/cache/hf/hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/pytorch_model.bin",
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/special_tokens_map.json": "/orcd/compute/bcs/001/mabdel03/bioreason/cache/hf/hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/special_tokens_map.json",
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/tokenizer_config.json": "/orcd/compute/bcs/001/mabdel03/bioreason/cache/hf/hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/tokenizer_config.json",
+  "hf_hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/vocab.txt": "/orcd/compute/bcs/001/mabdel03/bioreason/cache/hf/hub/models--dmis-lab--biobert-v1.1/snapshots/551ca18efd7f052c8dfa0b01c94c2a8e68bc5488/vocab.txt"
+ },
+ "repo_id": "author:cellwhisperer_clip_v1",
+ "resolved_utc": "2026-12-07T02:21:30Z",
+ "revision": "f152d591d6f9cbd8b7f7a8f73e2e5874585124568be297f142284911a8c539a6",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/cellwhisperer_v1/snapshot",
+ "system_id": "cellwhisperer_v1_noz",
+ "tokenizer_model_max_length": 2048
+}

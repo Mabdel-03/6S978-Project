@@ -21,6 +21,7 @@ _DISCRETE_CANDIDATES = {PredictionKind.class_choice, PredictionKind.synthetic_ch
 def oracle_submission(ep: Episode, gold: Gold) -> dict[str, Any]:
     gq = {q.query_id: q for q in gold.queries}
     answers = []
+    free_text = False
     for q in ep.queries:
         g = gq[q.query_id]
         a: dict[str, Any] = {"query_id": q.query_id, "prediction_kind": q.prediction_kind.value,
@@ -29,7 +30,10 @@ def oracle_submission(ep: Episode, gold: Gold) -> dict[str, Any]:
         truth = g.categorical_label if g.categorical_label is not None else (
             g.label_state.value if g.label_state is not None else None)
         classes = q.candidates if q.prediction_kind in _DISCRETE_CANDIDATES else q.classes
-        if not g.eligible or (classes and truth not in classes and q.prediction_kind.value != "numeric_delta"):
+        if q.prediction_kind is PredictionKind.free_explanation and g.eligible and truth is not None:
+            a["label"] = truth  # I01: the reference summary itself (ROUGE-1 recall 1.0); rationale set below
+            free_text = True
+        elif not g.eligible or (classes and truth not in classes and q.prediction_kind.value != "numeric_delta"):
             a.update({"abstain": True})
         elif classes:
             a.update({"label": truth, "probabilities": {c: (1.0 if c == truth else 0.0) for c in classes}})
@@ -40,8 +44,11 @@ def oracle_submission(ep: Episode, gold: Gold) -> dict[str, Any]:
         else:
             a.update({"abstain": True})
         answers.append(a)
-    return {"schema_version": SCHEMA_VERSION, "episode_id": ep.episode_id, "answers": answers, "claims": [],
-            "profile_artifacts": []}
+    out = {"schema_version": SCHEMA_VERSION, "episode_id": ep.episode_id, "answers": answers, "claims": [],
+           "profile_artifacts": []}
+    if free_text:
+        out["rationale"] = "Oracle answer: the reference annotation."
+    return out
 
 
 def oracle_profiles(arrays: dict[str, Any]) -> dict[str, bytes]:

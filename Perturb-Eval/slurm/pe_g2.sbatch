@@ -12,7 +12,8 @@
 set -euo pipefail
 PE=/orcd/compute/bcs/001/mabdel03/perturb-eval
 cd /orcd/data/manoli/001/mabdel03/6S978-Proj/Perturb-Eval
-export XDG_CACHE_HOME="$PE/cache" OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8
+export XDG_CACHE_HOME="$PE/cache" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"  # DR-017: 1 BLAS thread + numpy SIMD pin
+unset OPENBLAS_CORETYPE  # DR-017 amendment 2: a forced core type is forbidden
 echo "[pe-g2] node $(hostname) job ${SLURM_JOB_ID:-local} $(date -u +%FT%TZ)"
 set +e
 "$PE/envs/pe-orch/bin/python" -m perturb_eval.data.g2 --root "$PE" ${1:-}

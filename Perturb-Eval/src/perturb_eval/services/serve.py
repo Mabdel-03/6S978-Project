@@ -49,6 +49,10 @@ def build_engine(args):
         from .mock_engine import MockEngine
 
         return MockEngine(args.mock_mode, Path(args.answers) if args.answers else None, hang_s=args.hang_s)
+    if args.engine == "replay":
+        from .replay_engine import ReplayOnlyEngine
+
+        return ReplayOnlyEngine(args.system_id, deterministic=args.deterministic)
     if args.engine == "socket":
         from .socket_engine import SocketEngine
 
@@ -64,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--system-id", required=True)
     ap.add_argument("--system-config-sha256", required=True)
     ap.add_argument("--model-manifest-sha256", required=True)
-    ap.add_argument("--engine", choices=["mock", "socket"], required=True)
+    ap.add_argument("--engine", choices=["mock", "socket", "replay"], required=True)
     ap.add_argument("--mock-mode", default="oracle")
     ap.add_argument("--answers")
     ap.add_argument("--hang-s", type=float, default=3600.0)

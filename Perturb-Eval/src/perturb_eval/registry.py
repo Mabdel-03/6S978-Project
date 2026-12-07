@@ -76,7 +76,10 @@ def unresolved_report() -> dict[str, list[str]]:
         issues = []
         if str(s.get("revision", "")).upper() == "UNRESOLVED":
             issues.append("revision")
-        if not (locks / f"{sid}.json").exists():
+        if s.get("class") == "composite":  # no weights of its own: its manifest is its components' locks
+            issues += [f"component {c} lock not yet resolved" for c in s["components"]
+                       if not (locks / f"{c}.json").exists()]
+        elif not (locks / f"{sid}.json").exists():
             issues.append("model lock (per-file sha256) not yet resolved")
         if issues:
             out[f"system:{sid}"] = issues

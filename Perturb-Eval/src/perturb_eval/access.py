@@ -37,10 +37,17 @@ def _purpose(p: Purpose | str | None) -> Purpose:
         raise PermissionError(f"unknown data-access purpose {p!r}") from None
 
 
+# Private objects that hold TRAIN labels only (the profile-model calibration set, plan B5). ``fit_train`` may read
+# them; the caller must still ``assert_train_only`` over the rows it uses.
+TRAIN_ONLY_PRIVATE_MARKERS = ("/derived/tasks/v0.1.0-calib/",)
+
+
 def check_path(path: str | Path, purpose: Purpose | str | None) -> Path:
     pur = _purpose(purpose)
     s = str(Path(path).resolve())
     is_private = any(m in s + "/" for m in PRIVATE_MARKERS)
+    if is_private and pur is Purpose.fit_train and any(m in s for m in TRAIN_ONLY_PRIVATE_MARKERS):
+        return Path(s)
     if is_private and pur in (Purpose.construct_public, Purpose.predict, Purpose.fit_train):
         raise PermissionError(f"purpose {pur.value} may not read private object {s}")
     return Path(s)

@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
 from perturb_eval.data.exposure import ExposureIndex, condition_table
+
+REDACTED_NAME_SHA256 = {"ed6a8a91348db9d14d5c97d317cab3bee0abb61ef9e5baf6cabbb1903a163935",
+                        "a2bd0b5da12d5e19568bc7a05b7bdcee856424bf8307f49fa872bb5399ef06cd"}
 
 SYM = {"ATF6": "HGNC:791", "XBP1": "HGNC:12801", "AARS": "HGNC:20", "AARS1": "HGNC:20"}
 INV = {"entries": [
@@ -65,5 +70,7 @@ def test_locked_inventory_is_redacted_and_loadable():
     p = Path(__file__).resolve().parents[2] / "locks" / "exposure" / "inventory.v1.json"
     d = json.loads(p.read_text())
     txt = p.read_text()
-    assert "hmor" not in txt and "lesterhg" not in txt and len(d["redaction"]["full_sha256"]) == 64
+    # collaborator account names are checked by hash so the public repo never spells them out
+    tokens = {hashlib.sha256(t.encode()).hexdigest() for t in re.findall(r"[A-Za-z0-9_]+", txt)}
+    assert not tokens & REDACTED_NAME_SHA256 and len(d["redaction"]["full_sha256"]) == 64
     assert len(d["entries"]) == 24

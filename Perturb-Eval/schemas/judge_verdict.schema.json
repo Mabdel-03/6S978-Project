@@ -57,7 +57,7 @@
           "title": "Molecular Semantics"
         },
         "rationale": {
-          "maxLength": 800,
+          "maxLength": 1200,
           "title": "Rationale",
           "type": "string"
         },
@@ -113,7 +113,7 @@
       "type": "string"
     },
     "overall_note": {
-      "maxLength": 800,
+      "maxLength": 1200,
       "title": "Overall Note",
       "type": "string"
     }

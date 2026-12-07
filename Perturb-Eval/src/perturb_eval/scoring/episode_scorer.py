@@ -15,7 +15,10 @@ from ..schemas.episode import Episode, Query
 from ..schemas.gold import Gold, GoldQuery
 from ..schemas.submission import PROB_EXACT_TOL, Answer, Submission
 
-SCORER_VERSION = "pe-scorer-1.0.0"
+# The vendored grader tree (harbor.render.VENDORED) is locked per version in locks/scorer.lock.json: any change to it
+# needs a bump here, a new lock entry and a gold rebuild (release assembly refuses older gold).
+SCORER_VERSION = "pe-scorer-1.2.0"
+I01_SUMMARY_MAX_WORDS = 32  # default when the gold scorer config does not state it
 
 DISCRETE = {
     PredictionKind.binary_de, PredictionKind.binary_direction, PredictionKind.direction3,
@@ -153,10 +156,73 @@ def score_query(q: Query, g: GoldQuery, ans: Answer | None, cfg: dict[str, Any],
     raise ValueError(f"no scorer for prediction kind {pk}")
 
 
+def _words(text: str | None) -> int:
+    return len(text.split()) if text else 0
+
+
+def _score_i01(episode: Episode, gq: dict[str, GoldQuery], answers: dict[str, Answer], submission: Submission,
+               cfg: dict[str, Any]) -> list[QueryResult]:
+    """I01: contract checks, then the PerturbQA compatibility metric (ROUGE-1 recall of the summary). The rubric is
+    judged later (``pending_judge``); a contract failure scores 0 and is never sent to a judge."""
+    from .metrics import rouge1_recall_perturbqa
+
+    smax = int(cfg.get("summary_max_words", I01_SUMMARY_MAX_WORDS))
+    rmax = episode.output_contract.rationale_max_words or int(cfg.get("rationale_max_words", 200))
+    rat = (submission.rationale or "").strip()
+    out = []
+    for q in episode.queries:
+        g = gq[q.query_id]
+        if not g.eligible:
+            out.append(QueryResult(q.query_id, False, False, None, "ineligible", {"reason": g.ineligibility_reason}))
+            continue
+        a = answers.get(q.query_id)
+        fail = None
+        if a is None:
+            fail = "missing_answer"
+        elif a.abstain:
+            fail = "abstained"
+        elif a.prediction_kind is not q.prediction_kind:
+            fail = "wrong_prediction_kind"
+        elif a.effect_scale is not q.effect_scale:
+            fail = "wrong_effect_scale"
+        elif not (a.label or "").strip():
+            fail = "missing_explanation"
+        elif _words(a.label) > smax:
+            fail = "summary_over_word_cap"
+        elif not rat:
+            fail = "missing_rationale"
+        elif _words(rat) > rmax:
+            fail = "rationale_over_word_cap"
+        info = {"summary_words": _words(a.label) if a else 0, "rationale_words": _words(rat)}
+        if fail:
+            out.append(QueryResult(q.query_id, True, True, 0.0, fail, {"judge_eligible": False, **info}))
+            continue
+        r1 = rouge1_recall_perturbqa(a.label or "", gold_label(g) or "")
+        out.append(QueryResult(q.query_id, True, True, r1, "scored",
+                               {"rouge1_recall_perturbqa": r1, "n_claims": len(submission.claims),
+                                "rubric": "pending_judge", "judge_eligible": True, **info}))
+    return out
+
+
+def _m04_diagnostics(qrs: list[QueryResult], submission: Submission, cfg: dict[str, Any]) -> None:
+    """M04: reference-path overlap of stated claims (diagnostic detail only; the reward stays class correctness)."""
+    from .metrics import reference_path_overlap
+
+    claims = [(c.subject, c.relation.value, c.object) for c in submission.claims]
+    ov = reference_path_overlap(claims, cfg.get("reference_triplets", []), cfg.get("entity_set", []))
+    for r in qrs:
+        if r.scored:
+            r.detail["reference_path_overlap"] = ov
+
+
 def _score_profile_queries(episode: Episode, gq: dict[str, GoldQuery], answers: dict[str, Answer],
                            profiles: dict | None, gold_arrays: dict | None) -> list[QueryResult]:
-    """P04: q kind numeric_delta <- the delta_profile artifact; signed_rank <- the ranked_genes artifact."""
-    from .profile_scorer import score_delta_profile, score_ranked
+    """P04: q kind numeric_delta <- the delta_profile artifact; signed_rank <- the ranked_genes artifact.
+
+    ``profiles``: kind -> (genes, values, {"effect_scale", "reference_frame"}) from the grader. The answer must match
+    the query's kind and scale; the artifact must be in the query's reference frame and on the query's scale, or (for
+    numeric_delta only) on a declared native model scale, which earns scale-free metrics only."""
+    from .profile_scorer import NATIVE_DELTA_SCALES, score_delta_profile, score_ranked
 
     if gold_arrays is None:
         raise ValueError("P04 gold arrays missing from the trusted tests bundle")  # verifier error
@@ -167,18 +233,39 @@ def _score_profile_queries(episode: Episode, gq: dict[str, GoldQuery], answers: 
             out.append(QueryResult(q.query_id, False, False, None, "ineligible", {"reason": g.ineligibility_reason}))
             continue
         a = answers.get(q.query_id)
+        fail = None
         if a is None:
-            out.append(QueryResult(q.query_id, True, True, 0.0, "missing_answer", {}))
-            continue
-        if a.abstain:
-            out.append(QueryResult(q.query_id, True, True, 0.0, "abstained", {}))
+            fail = "missing_answer"
+        elif a.prediction_kind is not q.prediction_kind:
+            fail = "wrong_prediction_kind"
+        elif a.effect_scale is not q.effect_scale:
+            fail = "wrong_effect_scale"
+        elif a.abstain:
+            fail = "abstained"
+        if fail:
+            out.append(QueryResult(q.query_id, True, True, 0.0, fail, {}))
             continue
         kind = "delta_profile" if q.prediction_kind is PredictionKind.numeric_delta else "ranked_genes"
         art = (profiles or {}).get(kind)
         if art is None:
             out.append(QueryResult(q.query_id, True, True, 0.0, f"missing_{kind}", {}))
             continue
-        m = score_delta_profile(gold_arrays, *art) if kind == "delta_profile" else score_ranked(gold_arrays, *art)
+        genes, values, meta = art
+        scale, frame = meta["effect_scale"], meta["reference_frame"]
+        want_frame = q.reference_frame.value if q.reference_frame is not None else None
+        if frame != want_frame:
+            out.append(QueryResult(q.query_id, True, True, 0.0, "wrong_reference_frame",
+                                   {"artifact_reference_frame": frame}))
+            continue
+        allowed = {q.effect_scale.value} | (set(NATIVE_DELTA_SCALES) if kind == "delta_profile" else set())
+        if scale not in allowed:
+            out.append(QueryResult(q.query_id, True, True, 0.0, "wrong_profile_scale", {"artifact_effect_scale": scale}))
+            continue
+        if kind == "delta_profile":
+            m = score_delta_profile(gold_arrays, genes, values, numeric=(scale == q.effect_scale.value))
+        else:
+            m = score_ranked(gold_arrays, genes, values)
+        m["artifact_effect_scale"] = scale
         out.append(QueryResult(q.query_id, True, True, float(m["reward"]), "scored", m))
     return out
 
@@ -192,13 +279,22 @@ def score_episode(episode: Episode, gold: Gold, status: Status | str, submission
     if set(gq) != {q.query_id for q in episode.queries}:
         raise ValueError("gold/episode query sets differ")  # verifier error, not a model failure
     cfg = gold.scorer.config
+    fam = gold.scorer.family
     n_eligible = sum(1 for g in gold.queries if g.eligible)
     scorable = [q for q in episode.queries if gq[q.query_id].eligible
-                and (q.prediction_kind not in PROTOCOL_ONLY or gold.scorer.family == "P04")]
+                and (q.prediction_kind not in PROTOCOL_ONLY or fam in ("P04", "I01"))]
     reward_scope = "objective" if scorable else "protocol_only"
+    if fam == "I01" and scorable:
+        reward_scope = "compatibility_diagnostic"
 
     def _all_fail(stat: str) -> EpisodeScore:
-        qrs = [score_query(q, gq[q.query_id], None, cfg, notes) for q in episode.queries]
+        if fam == "I01":
+            qrs = [QueryResult(q.query_id, True, True, 0.0, stat, {"judge_eligible": False})
+                   if gq[q.query_id].eligible else
+                   QueryResult(q.query_id, False, False, None, "ineligible",
+                               {"reason": gq[q.query_id].ineligibility_reason}) for q in episode.queries]
+        else:
+            qrs = [score_query(q, gq[q.query_id], None, cfg, notes) for q in episode.queries]
         return EpisodeScore(0.0, 0.0, 0.0, n_eligible, stat, reward_scope, qrs, notes)
 
     st = status.value if isinstance(status, Status) else status
@@ -218,10 +314,14 @@ def score_episode(episode: Episode, gold: Gold, status: Status | str, submission
         notes.append("too many claims")
         return _all_fail("invalid_output")
     answers = {a.query_id: a for a in submission.answers}
-    if gold.scorer.family == "P04":
+    if fam == "P04":
         qrs = _score_profile_queries(episode, gq, answers, profiles, gold_arrays)
+    elif fam == "I01":
+        qrs = _score_i01(episode, gq, answers, submission, cfg)
     else:
         qrs = [score_query(q, gq[q.query_id], answers.get(q.query_id), cfg, notes) for q in episode.queries]
+    if fam == "M04":
+        _m04_diagnostics(qrs, submission, cfg)
     scored = [r for r in qrs if r.scored]
     reward = sum(r.correct or 0.0 for r in scored) / len(scored) if scored else 0.0
     answered = [r for r in scored if r.status == "scored"]

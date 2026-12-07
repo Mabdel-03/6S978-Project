@@ -1,0 +1,68 @@
+# LLM-as-a-judge protocol v1 (DR-001). Frozen before any model answer is judged; a change is a new protocol
+# version and a new review round, never an in-place edit. Hashed into every judge request's ledger record.
+schema_version: "1.0.0"
+protocol: pe-judge-v1
+item_salt: pe-judge-v1-items          # item ids are salted hashes; system/run/draw never reach a request
+
+judges:
+  # Thinking is always on for both models. Fable: the `thinking` parameter is omitted. Opus 5.5: adaptive
+  # (equivalent to omitting it). Effort is explicit on both because Opus 5.5 defaults to medium. No temperature or
+  # top_p (400 on these models). No server-side `fallbacks`: the Batches API rejects them and a substitute model
+  # would change the judge's identity.
+  primary:     {model: claude-fable-5-2, effort: high,  thinking: omit}
+  second:      {model: claude-opus-5-5,  effort: high,  thinking: adaptive}
+  adjudicator: {model: claude-fable-5-2, effort: xhigh, thinking: omit}
+
+reference_reviewer:                    # second-reviewer replacement for mechanism_reference.json (spec §10.3)
+  model: claude-fable-5-2
+  effort: high
+  thinking: omit
+  tool: {type: web_fetch_20260318, name: web_fetch, max_uses: 12,
+         allowed_domains: [pubmed.ncbi.nlm.nih.gov, ncbi.nlm.nih.gov, europepmc.org, doi.org]}
+  max_pause_resumes: 4                 # pause_turn continuations per request (synchronous API, not batched)
+
+max_tokens: 16000
+max_tokens_retry: 32000                # one retry at this cap after stop_reason max_tokens
+cache_ttl: 1h                          # rubric (system) and per-episode packet blocks carry cache_control
+answer_word_cap: 600                   # canonicalized rationale cap (recorded per item)
+verdict_rationale_max_words: 80
+verdict_rationale_hard_max_words: 120  # above this a verdict is invalid and re-requested once
+
+retest:
+  fraction: 0.10                       # judged twice by each judge on a different UTC day
+  min_days_apart: 1
+
+batch:
+  poll_seconds: 60
+  max_wait_hours: 26
+
+adjudication:
+  level_gap: 2                         # a 2-level gap on any dimension triggers adjudication
+  status_conflict: [supported, contradicted]
+  unassessable_vs_scored: adjudicate   # one judge unassessable, the other scored
+  one_level_gap: mean                  # differences of one level take the mean
+
+agreement:
+  bootstrap_draws: 2000
+  seed: 20261207
+  low_reliability_alpha: 0.60          # reported, not a stop
+
+battery:                               # gate G7, run before any real answer is judged; thresholds predeclared
+  reference_supported_min: 0.90
+  corruption_flagged_min: 0.90
+  verbosity_max_mean_shift: 0.10
+  corruptions: [sign_flip, wrong_branch, swapped_context, fabricated_evidence_id, overclaim_unqualified]
+
+cost:
+  max_usd: 1500
+  assumed_output_tokens: {high: 4000, xhigh: 7000}   # incl. thinking; replaced by measured usage after the battery
+  batch_discount: 0.5
+  pricing_usd_per_mtok:                # claude-api model table, 2026-12
+    claude-fable-5-2: {input: 8.0, output: 40.0, cache_read: 0.20, cache_write_1h: 16.0}
+    claude-opus-5-5:  {input: 4.0, output: 20.0, cache_read: 0.20, cache_write_1h: 8.0}
+
+# Self-identifying strings replaced by [ID] in canonicalized answers (case-insensitive, word boundaries). No term may
+# equal an HGNC symbol, alias or previous symbol (bare "GPT" is the gene GPT/ALT1; tested in test_g7_judge).
+redaction_terms: [CellGemma, Cell-Gemma, CellWhisperer, Cell2Sentence, C2S-Scale, C2S, Qwen, Qwen3, Gemma, Gemma-2,
+                  Gemma-4, Pythia, Mistral, LLaVA, Geneformer, Claude, Anthropic, Google, DeepMind, Alibaba,
+                  EleutherAI, OpenAI, ChatGPT, GPT-4, GPT-4o, GPT-5, Llama, vandijklab, van Dijk lab, Tongyi]

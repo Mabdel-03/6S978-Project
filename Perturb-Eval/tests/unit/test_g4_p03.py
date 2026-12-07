@@ -96,3 +96,28 @@ def test_public_builder_runs_under_private_read_guard(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["1", "blocked"]
+
+
+def test_public_p03_leaves_g08_dose_folds_to_p09():
+    """DR-015 ownership: G08 dose folds belong to P09 (and doubles to P07/P08); P03 never builds them."""
+    cons, panels, asset = _inputs()
+    both = pd.concat([panels, panels.assign(profile="G08i"), panels.assign(profile="G08e")], ignore_index=True)
+    recs = public_p03("D02", "K562_gwps", both, cons, lambda c, g: asset, lambda h: None)
+    assert {r.meta["profile"] for r in recs} == {"G02"}
+
+
+def test_train_in_profiles_stratum_marks_arms_public_elsewhere():
+    from perturb_eval.tasks.build import add_train_elsewhere_strata
+
+    assign = {"G01": {"n": "test", "m": "train"}, "G02": {"n": "train"}, "G04": {"n": "dev"}}
+    golds = [{"episode_id": "e1", "queries": [{"strata": {}}, {"strata": {}}]},
+             {"episode_id": "e2", "queries": [{"strata": {}}]}]
+    metas = {"e1": {"node": "n"}, "e2": {"node": "x"}}
+    add_train_elsewhere_strata(golds, metas, "P03", assign)
+    assert golds[0]["queries"][1]["strata"]["train_in_profiles"] == "G02"
+    assert golds[1]["queries"][0]["strata"]["train_in_profiles"] == "none"
+    g9 = [{"episode_id": "d", "queries": [{"strata": {}}]}]
+    m9 = {"d": {"doses": {"10.0": "a", "100.0": "b", "1000.0": "c", "10000.0": "dd"}, "nodes": ["m", "n", "x", "y"],
+                "held_out_doses": [100.0, 1000.0]}}
+    add_train_elsewhere_strata(g9, m9, "P09", assign)  # node m (10 nM, a TRAIN dose) is support, not scored
+    assert g9[0]["queries"][0]["strata"]["train_in_profiles"] == "G02"

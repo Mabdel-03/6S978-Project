@@ -73,6 +73,9 @@ class RequestLedger:
     def get(self, request_id: str) -> dict[str, Any] | None:
         return self._index.get(request_id)
 
+    def request_ids(self) -> list[str]:
+        return sorted(self._index)
+
     def append(self, *, request_id: str, request_sha256: str, response: dict[str, Any],
                engine: str, created_utc: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         resp_bytes = canonical_bytes(response)

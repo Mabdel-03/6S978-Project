@@ -1,0 +1,30 @@
+{
+ "base_files_digest": "9a092235940c192d537f45691dc7d78e23e3e3b4b3f9381411ec94483fc7c3df",
+ "base_revision": "6212145e0131d3744171739ea5232afc6aaa7c76",
+ "index_sha256": "f78b945cbcd57796ee9ec44896ff90ad7ef9540ba6b3dafe4643e53aa083adde",
+ "n_placeholders": 18,
+ "overlay_dir": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/overlays/cellgemma-e4b-6212145e0131",
+ "placeholders": [
+  "model.layers.24.self_attn.k_norm.weight",
+  "model.layers.25.self_attn.k_norm.weight",
+  "model.layers.26.self_attn.k_norm.weight",
+  "model.layers.27.self_attn.k_norm.weight",
+  "model.layers.28.self_attn.k_norm.weight",
+  "model.layers.29.self_attn.k_norm.weight",
+  "model.layers.30.self_attn.k_norm.weight",
+  "model.layers.31.self_attn.k_norm.weight",
+  "model.layers.32.self_attn.k_norm.weight",
+  "model.layers.33.self_attn.k_norm.weight",
+  "model.layers.34.self_attn.k_norm.weight",
+  "model.layers.35.self_attn.k_norm.weight",
+  "model.layers.36.self_attn.k_norm.weight",
+  "model.layers.37.self_attn.k_norm.weight",
+  "model.layers.38.self_attn.k_norm.weight",
+  "model.layers.39.self_attn.k_norm.weight",
+  "model.layers.40.self_attn.k_norm.weight",
+  "model.layers.41.self_attn.k_norm.weight"
+ ],
+ "schema_version": "1.0.0",
+ "shard_sha256": "bfa13d3b8aa0fa931868ca3440d98b13f8b82f38c6e98040e662e201b893ef19",
+ "system_id": "cellgemma_e4b"
+}

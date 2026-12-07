@@ -54,7 +54,7 @@ def test_parse_strict_per_query(tmp_path):
     ans = [{"query_id": q, "probabilities": {"up": 0.2, "down": 0.3, "equivalent_mean": 0.5}} for q in qs]
     ans[1]["probabilities"] = {"up": 0.334, "down": 0.333, "equivalent_mean": 0.334}  # rounding -> renormalized
     ans[2]["probabilities"] = {"up": 0.9, "down": 0.9, "equivalent_mean": 0.1}  # invalid -> dropped
-    ans[3]["probabilities"] = {"up": 1.0, "down": 0.0}  # wrong keys -> dropped
+    ans[3]["probabilities"] = {"up": 1.0, "sideways": 0.0}  # unknown key -> dropped
     ans.append(dict(ans[4]))  # duplicate -> both dropped
     text = "<think>blah {\"answers\": []}</think>\nHere you go:\n```json\n" + json.dumps({"answers": ans}) + "\n```"
     sub, prof, rep = parse(text, ep)
@@ -84,3 +84,34 @@ def test_p04_gene_lists_become_profiles():
     sub, prof, rep = parse(text, ep)
     assert [p["kind"] for p in prof] == ["delta_profile", "ranked_genes"]
     assert prof[0]["genes"] == ["HGNC:5", "HGNC:7"] and prof[0]["values"] == [-0.4, 0.2]  # first entry wins
+
+
+def test_renormalization_tolerance_scales_with_two_decimal_rounding():
+    from perturb_eval.models.prompting import RENORM_TOL, renorm_tol
+
+    assert renorm_tol(3) == RENORM_TOL == 0.02
+    assert abs(renorm_tol(13) - 0.065) < 1e-12  # 13 options x 0.08 = 1.04 is rounding, not an error
+    ep, _ = _p03_episode()
+    q = ep.queries[0]
+    opts = list(q.candidates or q.classes)
+    assert len(opts) == 3
+    off = {o: v for o, v in zip(opts, (0.35, 0.35, 0.34))}  # 1.04: beyond 3-option rounding -> answer absent
+    _, _, rep = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": off}]}), ep)
+    assert rep.dropped.get(q.query_id, "").startswith("probabilities_sum_")
+    ok = {o: v for o, v in zip(opts, (0.34, 0.34, 0.33))}  # 1.01: rounding -> renormalized
+    _, _, rep2 = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": ok}]}), ep)
+    assert q.query_id in rep2.renormalized
+
+
+def test_omitted_options_carry_zero_mass_and_unknown_keys_invalidate():
+    ep, _ = _p03_episode()
+    q = ep.queries[0]
+    opts = list(q.candidates or q.classes)
+    _, _, rep = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": {opts[1]: 1.0}}]}), ep)
+    assert q.query_id in rep.zero_filled and q.query_id not in rep.dropped
+    _, _, rep2 = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": {opts[1]: 0.6}}]}), ep)
+    assert rep2.dropped[q.query_id].startswith("probabilities_sum_")  # a partial list must still sum to 1
+    _, _, rep3 = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": {"sideways": 1.0}}]}), ep)
+    assert rep3.dropped[q.query_id] == "probability_keys_mismatch"
+    _, _, rep4 = parse(json.dumps({"answers": [{"query_id": q.query_id, "probabilities": {}}]}), ep)
+    assert rep4.dropped[q.query_id] == "probability_keys_mismatch"

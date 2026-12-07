@@ -1,0 +1,89 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "feature_direction_grounding": {
+      "enum": [
+        0,
+        1,
+        2,
+        "unassessable",
+        "not_applicable"
+      ],
+      "title": "Feature Direction Grounding"
+    },
+    "independent_support": {
+      "enum": [
+        0,
+        1,
+        2,
+        "unassessable",
+        "not_applicable"
+      ],
+      "title": "Independent Support"
+    },
+    "item_id": {
+      "title": "Item Id",
+      "type": "string"
+    },
+    "membership_grounding": {
+      "enum": [
+        0,
+        1,
+        2,
+        "unassessable",
+        "not_applicable"
+      ],
+      "title": "Membership Grounding"
+    },
+    "n_claims_assessed": {
+      "maximum": 20,
+      "minimum": 0,
+      "title": "N Claims Assessed",
+      "type": "integer"
+    },
+    "n_unsupported_claims": {
+      "maximum": 20,
+      "minimum": 0,
+      "title": "N Unsupported Claims",
+      "type": "integer"
+    },
+    "process_correctness": {
+      "enum": [
+        0,
+        1,
+        2,
+        "unassessable",
+        "not_applicable"
+      ],
+      "title": "Process Correctness"
+    },
+    "rationale": {
+      "maxLength": 1200,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "unsupported_specificity": {
+      "enum": [
+        0,
+        1,
+        2,
+        "unassessable",
+        "not_applicable"
+      ],
+      "title": "Unsupported Specificity"
+    }
+  },
+  "required": [
+    "item_id",
+    "process_correctness",
+    "unsupported_specificity",
+    "membership_grounding",
+    "feature_direction_grounding",
+    "independent_support",
+    "n_claims_assessed",
+    "n_unsupported_claims",
+    "rationale"
+  ],
+  "title": "InterpretationVerdict",
+  "type": "object"
+}

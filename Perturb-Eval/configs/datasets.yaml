@@ -115,29 +115,57 @@ sources:
     accession: "GEO:GSE146194"
     doi_or_url: "https://doi.org/10.1038/s41587-020-0470-y"
     species: human
-    modality: [crispri]
-    rights: {data_license: "GEO public", redistribution: unresolved}
-    unresolved: ["download pending", "combination-arm inventory"]
+    modality: [crispri, crispra]
+    rights: {data_license: "GEO public (NCBI places no restrictions; submitter rights not waived)",
+             licence_url: "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html", redistribution: unresolved}
+    gx_status: {inventory: done, licence: recorded,
+                lineage_plan: "target links D02 (K562 CRISPRi, same lab; exp1-5 27/30, exp6 40/41, exp7 102/104 targets; exp7 121/268 guides identical to D02 GWPS = hard links); D09 targets in exp6/exp7; exp8 CRISPRa K562 shares 15/63 targets with D04",
+                qc_plan: "good_coverage & number_of_cells==1; >=50 cells per arm; Gene Expression rows only for library size; integral counts proven",
+                combination_audit: "exp6: 36/37 cross-gene pairs complete (A, B, A+B each >=50 cells); exp7/exp8 same-gene dual guides only",
+                card: docs/dataset_cards/D08.md}
+    exposure_note: "cellgemma_e4b exposure_possible (Replogle lab K562 CRISPRi; targets shared with D02 = Replogle 2022)"
+    lineage_parents: [D02, D04]
+    unresolved: ["QARS (exp1-5) ambiguous in HGNC (QARS1 previous symbol vs EPRS1 alias); pin by guide coordinates",
+                 "exp1-5 gem groups are five different 10x chemistries: platform-stratified only",
+                 "redistribution (GEO)"]
   D09:
     title: "Jost 2020 CRISPRi titration (extended)"
     accession: "GEO:GSE132080"
     doi_or_url: "https://doi.org/10.1038/s41587-019-0387-5"
     species: human
     modality: [crispri]
-    rights: {data_license: "GEO public", redistribution: unresolved}
-    unresolved: ["download pending"]
+    rights: {data_license: "GEO public (NCBI places no restrictions; submitter rights not waived)",
+             licence_url: "https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html", redistribution: unresolved}
+    gx_status: {inventory: done, licence: recorded, lineage_plan: "hard links D02 (21/25 identical parent guides, 25/25 targets)",
+                qc_plan: "good_coverage & single identity; >=50 cells per guide; integral counts proven", card: docs/dataset_cards/D09.md}
+    exposure_note: "cellgemma_e4b exposure_possible (shares guides, targets and cell line with D02 = Replogle 2022)"
+    lineage_parents: [D02]
+    unresolved: ["P09t knockdown-strength rule (measured target knockdown; freeze before use)",
+                 "redistribution (GEO)"]
   D10:
     title: "Parse 10M PBMC cytokines (extended)"
     doi_or_url: "https://www.parsebiosciences.com/datasets/10-million-human-pbmcs-in-a-single-experiment/"
     species: human
     modality: [cytokine]
-    rights: {data_license: "CC-BY-NC-4.0", redistribution: not_allowed}
-    unresolved: ["acquisition path (registration?)", "download pending"]
+    rights: {data_license: "CC-BY-NC-4.0", licence_url: "https://creativecommons.org/licenses/by-nc/4.0/",
+             redistribution: not_allowed}
+    gx_status: {status: blocked_license, card: docs/dataset_cards/D10.md,
+                reason: "download links on the publisher page are behind a HubSpot 'View Dataset' registration form (non-dismissable modal); no registration-free archival copy (GEO/ArrayExpress/Zenodo/figshare/CELLxGENE/Parse-owned HF); third-party HF re-uploads are candidates only"}
+    exposure_note: "cellgemma_e4b exposure_confirmed (Parse in training data)"
+    unresolved: ["blocked_license: Parse download requires a registration form (https://www.parsebiosciences.com/datasets/10-million-human-pbmcs-in-a-single-experiment/); user decision needed",
+                 "download, inventory, QC and lineage pending unblock"]
   D11:
     title: "Tahoe-100M subset (extended)"
-    accession: "hf:tahoebio/Tahoe-100M"
+    accession: "hf:tahoebio/Tahoe-100M@349e2a55f5538a3e73b32a06c6bdd8e9e87011e8"
     doi_or_url: "https://huggingface.co/datasets/tahoebio/Tahoe-100M"
     species: human
     modality: [chemical]
-    rights: {data_license: "CC0-1.0", redistribution: allowed}
-    unresolved: ["subset selection after coverage/overlap audit", "revision pin"]
+    rights: {data_license: "CC0-1.0", licence_url: "https://huggingface.co/datasets/tahoebio/Tahoe-100M/blob/349e2a55f5538a3e73b32a06c6bdd8e9e87011e8/LICENSE.md",
+             redistribution: allowed}
+    gx_status: {inventory: "done (design metadata; subset rule R-D11-1 frozen)", licence: recorded,
+                lineage_plan: "D06 same compound x A549 soft links via PubChem CID; P10 joint(study+modality+context) to D02",
+                qc_plan: "plate-matched DMSO_TF; pass_filter=full; >=50 cells per arm; integrality at store build",
+                subset: configs/selections/D11_tahoe_subset.yaml, card: docs/dataset_cards/D11.md}
+    exposure_note: "cellgemma_e4b exposure_confirmed (Tahoe in training data)"
+    unresolved: ["ChEMBL audit of single primary targets before P10 (Tahoe targets are GPT-4o + MedChemExpress)",
+                 "raw-count integrality of float32 expressions: sampled check passed (25 shards); full pass at store build"]

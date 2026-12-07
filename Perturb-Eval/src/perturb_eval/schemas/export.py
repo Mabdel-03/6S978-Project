@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from .judge import InterpretationVerdict, ReferenceReview
 from . import (
     Condition, Episode, ExecutionEnvelope, Gold, JudgeVerdict, ModelManifest, ResultRow, RunConfig,
     ServiceRequest, ServiceResponse, SourceLock, Submission,
@@ -25,6 +26,8 @@ SCHEMAS = {
     "run": RunConfig,
     "result": ResultRow,
     "judge_verdict": JudgeVerdict,
+    "interpretation_verdict": InterpretationVerdict,
+    "reference_review": ReferenceReview,
 }
 
 

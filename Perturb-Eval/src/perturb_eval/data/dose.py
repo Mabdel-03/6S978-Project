@@ -6,8 +6,9 @@ interval on the same panel. The panel is common to the series (outcome-blind, pa
 gene's dose trajectory is defined.
 
 Dose shape per gene, from the four per-dose direction3 labels (down=-1, equivalent=0, up=+1) in dose order:
-``flat`` (all equivalent), ``monotone_increasing`` (non-decreasing, not constant), ``monotone_decreasing``
-(non-increasing, not constant), otherwise ``nonmonotone``. Any unresolved/ineligible dose label, or a dose level that
+``flat`` (all equivalent), ``monotone_increasing`` (non-decreasing and not constant, or constant ``up``),
+``monotone_decreasing`` (non-increasing and not constant, or constant ``down``), otherwise ``nonmonotone``. A constant
+non-zero series is monotone in its own sign: "down at every dose" is a decreasing response, never an increasing one. Any unresolved/ineligible dose label, or a dose level that
 was not measured/QC-passing, makes the shape ``unresolved`` (never imputed: an absent measurement is not a dose
 range, spec §7 P09). The shape is a LABEL-SEQUENCE shape on the declared margin, reported as such.
 """
@@ -28,12 +29,16 @@ DOSE_ORDER_NM = (10.0, 100.0, 1000.0, 10000.0)
 _SIGN = {"down": -1, "equivalent_mean": 0, "up": 1}
 
 
-def dose_shape(labels: list[str | None]) -> str:
-    if len(labels) != len(DOSE_ORDER_NM) or any(lab not in _SIGN for lab in labels):
+def dose_shape(labels: list[str | None], order: tuple[float, ...] = DOSE_ORDER_NM) -> str:
+    """``order``: the series' frozen level order (default D06; D11 Tahoe and D09 KD-1 levels pass their own,
+    DR-031 §6)."""
+    if len(labels) != len(order) or any(lab not in _SIGN for lab in labels):
         return "unresolved"
     s = [_SIGN[lab] for lab in labels]  # type: ignore[index]
     if all(x == 0 for x in s):
         return "flat"
+    if len(set(s)) == 1:  # constant up / constant down: the shape is the sign (a constant series is both
+        return "monotone_increasing" if s[0] > 0 else "monotone_decreasing"  # non-decreasing and non-increasing)
     if all(b >= a for a, b in zip(s, s[1:])):
         return "monotone_increasing"
     if all(b <= a for a, b in zip(s, s[1:])):
@@ -57,7 +62,12 @@ def dose_series(parents) -> dict[str, dict[float, Any]]:
 
 def build_dose_labels(sid: str, stem: str, context_key: str, store, constructs, features, fmt, outcomes,
                       splits: dict[str, dict[str, str]], resp: dict[str, dict[str, Any]], policy: LabelPolicy,
-                      split_version: str, out_labels, out_panels, profiles=("G08i", "G08e")) -> dict[str, Any]:
+                      split_version: str, out_labels, out_panels, profiles=("G08i", "G08e"),
+                      dose_order: tuple[float, ...] = DOSE_ORDER_NM,
+                      row_extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``dose_order`` (default D06) and ``row_extra`` (constant columns, e.g. D11 ``dose_plate_confounded``) are
+    GX-b additions (DR-031 §6); the defaults reproduce the core D06 output exactly."""
+    extra = dict(row_extra or {})
     import pandas as pd
 
     from ..tasks.panels import PanelContext, select_panel
@@ -106,18 +116,19 @@ def build_dose_labels(sid: str, stem: str, context_key: str, store, constructs, 
                                       policy, a.condition_id)
                 per_dose[d] = res.labels
                 for i, g in enumerate(panel.genes):
-                    rows.append({"profile": prof, "partition": parts[d] or "unassigned", "compound_id": comp,
+                    rows.append({**extra, "profile": prof, "partition": parts[d] or "unassigned", "compound_id": comp,
                                  "dose_nM": d, "condition_id": a.condition_id, "node": a.node, "gene": g,
                                  "pool": pool_of[g], "delta": float(res.delta[i]), "se": float(res.se[i]),
                                  "lower": float(res.lower[i]), "upper": float(res.upper[i]),
                                  "eligible": bool(res.eligible[i]), "label_e010": res.labels[i]})
-            complete = all(d in arms for d in DOSE_ORDER_NM)
+            complete = all(d in arms for d in dose_order)
             for i, g in enumerate(panel.genes):
-                labs = [per_dose[d][i] if d in per_dose else None for d in DOSE_ORDER_NM]
-                shapes.append({"profile": prof, "compound_id": comp, "context_key": context_key, "gene": g,
-                               "series_complete": complete, "shape": dose_shape(labs) if complete else "unresolved",
+                labs = [per_dose[d][i] if d in per_dose else None for d in dose_order]
+                shapes.append({**extra, "profile": prof, "compound_id": comp, "context_key": context_key, "gene": g,
+                               "series_complete": complete,
+                               "shape": dose_shape(labs, dose_order) if complete else "unresolved",
                                "labels": "|".join(lab or "missing" for lab in labs)})
-            base = {"profile": prof, "partition": hp.pop(), "compound_id": comp, "context_key": context_key,
+            base = {**extra, "profile": prof, "partition": hp.pop(), "compound_id": comp, "context_key": context_key,
                     "source_id": sid, "store": stem, "series_complete": complete,
                     "doses": json.dumps({str(d): {"condition_id": a.condition_id, "node": a.node,
                                                   "partition": parts[d] or "unassigned"}
@@ -135,6 +146,6 @@ def build_dose_labels(sid: str, stem: str, context_key: str, store, constructs, 
     sdf = pd.DataFrame(shapes)
     rep = {"source_id": sid, "store": stem, "context_key": context_key, "stats": dict(stats), "sha256": out,
            "shape_distribution": {p: dict(Counter(d.shape)) for p, d in sdf.groupby("profile")} if len(sdf) else {},
-           "policy_sha256": policy.sha256(), "dose_order_nM": list(DOSE_ORDER_NM)}
+           "policy_sha256": policy.sha256(), "dose_order_nM": list(dose_order)}
     out_labels.with_suffix(".json").write_text(json.dumps(rep, indent=1, sort_keys=True, default=str))
     return rep

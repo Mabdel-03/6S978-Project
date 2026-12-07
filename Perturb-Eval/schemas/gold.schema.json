@@ -428,7 +428,8 @@
         "measured_outcome",
         "curated_causal_evidence",
         "knowledge_graph_reference",
-        "synthetic_exact"
+        "synthetic_exact",
+        "curated_annotation"
       ],
       "title": "TruthType",
       "type": "string"

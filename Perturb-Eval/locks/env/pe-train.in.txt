@@ -1,0 +1,23 @@
+# pe-train input lock (adapted-C2S fine-tunes, DR-024). torch / transformers / tokenizers / safetensors / accelerate /
+# datasets / huggingface-hub pinned to the pe-vllm versions so the weights load and tokenize identically in the
+# trainer and in the vLLM server. The resolved `uv pip freeze` is locks/env/pe-train.txt.
+torch==2.11.0
+triton==3.6.0
+transformers==5.23.0
+tokenizers==0.23.3
+safetensors==0.8.0
+accelerate==1.16.0
+datasets==5.0.1
+huggingface-hub==1.33.0
+sentencepiece==0.2.3
+protobuf==7.36.2
+numpy==2.3.5
+scipy==1.18.1
+pandas==3.1.1
+pyarrow==26.0.1
+pyyaml==6.0.4
+pydantic==2.14.4
+typer==0.29.2
+httpx==0.28.1
+orjson
+pytest==9.2.0

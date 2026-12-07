@@ -1,0 +1,89 @@
+# Adapted C2S systems (regime `adapted`, separate tables; DR-024). Train-only fine-tunes of the locked C2S parents on
+# perturbation prediction with the upstream cell2sentence tutorial-10 recipe, re-expressed in OUR inference protocol
+# (models/c2s.py TEMPLATE_T10, top-1,000-gene pseudobulk sentences). Every value below was fixed before any adapted
+# output existed; a change is a new data/recipe version, never a silent re-run.
+schema_version: "1.0.0"
+decision: DR-024
+split_version: v0.1.0
+
+upstream:   # what tutorial 10 does (read at the pinned commit; recorded, not executed)
+  repo: vandijklab/cell2sentence
+  commit: 6599c9d5
+  notebook: tutorials/c2s_tutorial_10_perturbation_response_prediction.ipynb
+  trainer: src/cell2sentence/csmodel.py CSModel.fine_tune + utils.tokenize_loss_on_response (HF Trainer)
+  prompt: "TEMPLATE_T10 verbatim (custom_input_prompt_template); answer_template '{perturbed_cell_sentence}.'"
+  loss_on_response_only: true          # labels -100 on the prompt; loss on response tokens + EOS
+  learning_rate: 1.0e-5
+  lr_scheduler_type: cosine
+  warmup_steps: 0                       # TrainingArguments default
+  num_train_epochs: 1                   # max_steps=500 in the notebook is labelled "shortened for tutorial purposes"
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4        # effective batch 8
+  bf16: true                            # mixed precision over the fp32 weights from_pretrained loaded (transformers 4.x)
+  optimizer: adamw_torch                # TrainingArguments default: betas 0.9/0.999, eps 1e-8, weight_decay 0.0
+  max_grad_norm: 1.0
+  max_length: max_position_embeddings   # collator truncates at the model context (8,192 here)
+  eval_steps: 50
+  max_eval_samples: 500
+  top_k_genes: 200                      # "normally would use full cell sentence"; we use our inference length 1,000
+  pairing: "each perturbed cell paired with one random single control cell (global pool)"
+  seed: 1234
+
+recipe:     # what we run; every difference from `upstream` is listed in DR-024 "Deviations"
+  learning_rate: 1.0e-5
+  lr_scheduler: cosine                  # transformers.get_cosine_schedule_with_warmup(num_warmup_steps=0)
+  warmup_steps: 0
+  epochs: 1
+  micro_batch: 1                        # no padding; token-weighted loss over the effective batch
+  grad_accum: 8                         # effective batch 8 (= upstream 2 x 4)
+  optimizer: {name: adamw, betas: [0.9, 0.999], eps: 1.0e-8, weight_decay: 0.0}
+  max_grad_norm: 1.0
+  precision: fp32_master_bf16_autocast
+  max_model_len: 8192
+  shuffle_seed: 1234                    # upstream SEED
+  response_special_tokens: false        # response tokenized without special tokens (no stray BOS inside Gemma inputs)
+
+data:
+  version: pe-c2s-adapt-data-1
+  seed_salt: "perturb-eval/v0.1.0/c2s-adapted/data"
+  top_genes: 1000                       # = models/c2s.py TOP_GENES (inference control sentence length)
+  train_resamples: {G00: 16, G02: 4}    # deterministic (control subset, perturbed subset) draws per training arm.
+                                        # G00 keeps 2,184 train arms vs 12,915 for G02 (any-subset test exclusion and
+                                        # the dev carve-out remove most PerturbQA targets): 16 vs 4 draws gives a
+                                        # similar number of optimizer steps (~4.4k vs ~6.5k). Fixed before any output.
+  control_cells: 2000                   # control pseudobulk = random min(n_matched_control, 2000) matched-control cells
+  perturbed_fraction: 0.8               # target pseudobulk = random ceil(0.8 n) cells of the arm (no replacement)
+  dev_eval_arms: 128                    # salted-hash dev subset for periodic dev loss (1 draw each)
+  dev_salt: "perturb-eval/v0.1.0/c2s-adapted/dev"
+  sanity_arms: 32                       # first 32 of the dev subset (same salted order)
+  arm_rule: "primary QC-passing construct of the condition; else the QC-passing construct with most cells (ties by construct id)"
+  g00:
+    subsets: {k562: K562, k562_set: K562, rpe1: RPE1, hepg2: HepG2, jurkat: Jurkat}
+    stores:                            # measured D02/D03 stores of the PerturbQA contexts (K562: both Replogle screens)
+      - [D02, K562_essential_raw_singlecell_01]
+      - [D02, K562_gwps_raw_singlecell_01]
+      - [D02, rpe1_raw_singlecell_01]
+      - [D03, GSE264667_hepg2_raw_singlecell_01]
+      - [D03, GSE264667_jurkat_raw_singlecell_01]
+
+early_stopping:
+  evals_per_epoch: 12                   # eval every max(50, total_steps // 12) optimizer steps, plus step 0 and the end
+  min_eval_every: 50
+  patience: 3                           # stop after 3 evals without a new best dev loss
+  select: best_dev_loss                 # exported weights = the best-dev-loss evaluation point
+
+checkpoint:
+  every_minutes: 30                     # full state (fp32 weights, AdamW, scheduler, step, curve); also on SIGTERM
+
+sanity:     # dev-only; declared before any adapted output exists (DR-024)
+  batch: 8                              # left-padded greedy HF batches (sanity, not parity)
+  valid_min_genes: 100                  # valid = >= 100 distinct in-universe genes ...
+  valid_max_bad_word_frac: 0.20         # ... and <= 20% unknown or repeated words
+  near_copy_position_match: 0.95        # near copy = >= 95% of the first 100 genes at the control's exact rank
+  celltype_inputs: runs/g5-c2s-parity/inputs/celltype.jsonl   # the card example cells (relative to $PE)
+
+systems:
+  c2s_410m_adapted_legacy: {parent: c2s_original_410m, profile: G00, attn_implementation: sdpa, gradient_checkpointing: false, save_dtype: float32}
+  c2s_410m_adapted_g02:    {parent: c2s_original_410m, profile: G02, attn_implementation: sdpa, gradient_checkpointing: false, save_dtype: float32}
+  c2s_2b_adapted_legacy:   {parent: c2s_scale_2b, profile: G00, attn_implementation: eager, gradient_checkpointing: true, save_dtype: bfloat16}
+  c2s_2b_adapted_g02:      {parent: c2s_scale_2b, profile: G02, attn_implementation: eager, gradient_checkpointing: true, save_dtype: bfloat16}

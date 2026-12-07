@@ -82,7 +82,17 @@ def standardizer(z0: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def project(z: np.ndarray, mu: np.ndarray, sd: np.ndarray, W: np.ndarray) -> np.ndarray:
-    return ((z - mu) / sd) @ W
+    """Per-cell program activity = mean over members of (z − μ0)/σ0, in float64.
+
+    BLAS-free (DR-017 amendment 2): members are gathered and reduced with numpy's axis-0 add, which accumulates the
+    member rows in a fixed sequential order. The result does not depend on the BLAS kernel or CPU (``zs @ W`` did)."""
+    zs = (z - mu) / sd
+    out = np.empty((z.shape[0], W.shape[1]), dtype=np.float64)
+    for j in range(W.shape[1]):
+        idx = np.flatnonzero(W[:, j])
+        g = np.ascontiguousarray(zs[:, idx].T, dtype=np.float64)  # (members × cells)
+        out[:, j] = np.add.reduce(g, axis=0) / len(idx)
+    return out
 
 
 def eps_prog_from_null(p_ctrl: np.ndarray, arm_sizes: list[int], policy: LabelPolicy, source: str, context: str,
@@ -125,9 +135,10 @@ def program_space(store, constructs, features, fmt: dict[str, Any], context_key:
 
 def build_program_asset(sid: str, stem: str, context_key: str, store, constructs, features, fmt: dict[str, Any],
                         programs: dict[str, dict[str, Any]], policy: LabelPolicy, out_dir: Path,
-                        min_members: int = 10, n_pseudo: int = 200) -> dict[str, Any]:
+                        min_members: int = 10, n_pseudo: int = 200, handle_kind: str = "prog") -> dict[str, Any]:
     """PUBLIC, control-only program definition for one context: member indices into the mapped universe, the control
-    mean/SD standardizer and the null margin eps_prog. Never touches a treated cell or an outcome file."""
+    mean/SD standardizer and the null margin eps_prog. Never touches a treated cell or an outcome file.
+    ``handle_kind`` namespaces the handle (P05 "prog"; the M01/M02 readout set "mechprog")."""
     from ..tasks.assets import universe_sha256
     from ..tasks.common import opaque
 
@@ -136,7 +147,7 @@ def build_program_asset(sid: str, stem: str, context_key: str, store, constructs
                              n_pseudo)
     nz = [np.flatnonzero(sp["W"][:, j]) for j in range(len(sp["names"]))]
     ptr = np.concatenate([[0], np.cumsum([len(x) for x in nz])]).astype(np.int64)
-    handle = opaque("prog", sid, stem, context_key, prefix="prog")
+    handle = opaque(handle_kind, sid, stem, context_key, prefix="prog")
     out_dir.mkdir(parents=True, exist_ok=True)
     dest, tmp = out_dir / f"{handle}.npz", out_dir / f".{handle}.tmp.npz"
     np.savez(tmp, hgnc_ids=np.array(sp["ids"]), control_mean_log1p_tp10k=sp["mu"], control_sd_log1p_tp10k=sp["sd"],

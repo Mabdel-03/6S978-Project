@@ -87,7 +87,12 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
         if path.read_bytes() != data:
             raise RuntimeError(f"content-addressed path {path} already holds different bytes")
         return
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    import threading
+    import uuid
+
+    # unique per writer: concurrent threads (or processes) may write the same content-addressed path; each renames
+    # its own complete temp file over it (identical bytes), so no writer can lose or tear another's file
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex[:8]}")
     with open(tmp, "wb") as f:
         f.write(data)
         f.flush()

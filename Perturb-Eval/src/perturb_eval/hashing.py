@@ -60,5 +60,10 @@ def derived_seed(episode_id: str, draw_index: int, salt: str = "pe-seed-v1") -> 
     return int(sha256_obj({"e": episode_id, "d": draw_index, "s": salt})[:8], 16)
 
 
+def live_audit_selected(request_id: str, fraction: float) -> bool:
+    """Deterministic, outcome-blind live-audit selection from the request identity (plan: 2% of every run)."""
+    return int(request_id[:8], 16) < int(fraction * 0x1_0000_0000)
+
+
 def opaque_id(*parts: str, salt: str, prefix: str = "pe-", n: int = 12) -> str:
     return prefix + sha256_obj({"p": list(parts), "salt": salt})[:n]

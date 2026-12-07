@@ -1,0 +1,36 @@
+# I02 - observed-signature process discrimination (spec §7 I02; plan: 8-12 HGNC classes from G02 train/dev only).
+# Every value here is fixed BEFORE `signatures classes` runs; changing any of it changes the design hash.
+design_version: pe-i02-v1
+profile: G02   # the episodes' split profile; every published signature is a TRAIN arm of it (SupportPolicy)
+stores:
+  D02: [K562_essential_raw_singlecell_01, rpe1_raw_singlecell_01]
+  D03: [GSE264667_hepg2_raw_singlecell_01, GSE264667_jurkat_raw_singlecell_01]
+excluded_stores:
+  K562_gwps_raw_singlecell_01: "near-replicate of the essential screen in the same K562 context (C2 soft link): one signature per gene and context"
+# candidate classes: HGNC LEAF gene groups whose name describes a molecular machine or process (not a domain family)
+candidate_family_regex: "(complex|subunits|ribosomal proteins|proteasome|nucleoporins|polymerase|synthetases|exosome|chaperonin|spliceosom)"
+# G02-train genes are hashed into a private DESIGN half (class selection) and a published EVALUATION half;
+# G02-dev arms join the private selection pool; G02-test arms are never used by I02.
+design_fraction: 0.5
+eval_dev_fraction: 0.3        # of evaluation genes -> I02 dev (pilot); the rest -> I02 test
+signal:                        # evidence sufficiency of one signature (t = delta / max(se, se_floor), target excluded)
+  t_min: 5.0
+  n_min: 10                    # at least n_min eligible genes with |t| >= t_min
+  t_clip: 10.0
+  se_floor: 0.005
+sufficiency:                   # class selection on the private pool only (leave-one-GENE-out nearest centroid)
+  min_design_genes: 6          # distinct genes of the class in the pool with a sufficient signature
+  min_pool_conditions: 8
+  min_centroid_members: 2      # other pool conditions of the class in the same context
+  auroc_min: 0.75              # one-vs-rest AUROC of centroid correlation over pool conditions
+  n_classes_max: 12
+  n_classes_target_min: 8
+signature:
+  n_down: 20
+  n_up: 20
+  n_background: 10             # matched irrelevant genes (|t| < background_t_max), expression-decile matched
+  background_t_max: 1.0
+none_option: insufficient_evidence
+max_claims: 5
+rationale_max_words: 200
+views: [full, evidence_only, name_only, background_removed, members_masked, corrupted, conflicting_metadata]

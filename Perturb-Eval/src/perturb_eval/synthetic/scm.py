@@ -6,10 +6,12 @@ intervened structural equations in topological order. They must agree exactly (u
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import random
 from dataclasses import dataclass, field
 from fractions import Fraction
+from typing import Any, Iterable
 
 
 @dataclass(frozen=True)
@@ -100,3 +102,69 @@ def direction3(delta: Fraction | float, margin: float) -> str:
     if abs(d) <= margin:
         return "equivalent_mean"
     return "up" if d > 0 else "down"
+
+
+# ---------------------------------------------------------------- helpers shared by the S01-S03 generators
+def directed_paths(edges: Iterable[tuple[Any, Any]], src: Any, dst: Any,
+                   blocked: Iterable[Any] = ()) -> list[tuple[Any, ...]]:
+    """Every directed path ``src -> dst`` (node tuples) in a DAG that avoids ``blocked`` nodes.
+
+    Same blocking semantics as ``effect_symbolic``: a do()-ed node other than ``src`` cuts every path through it.
+    """
+    children: dict[Any, list[Any]] = {}
+    for p, c in edges:
+        children.setdefault(p, []).append(c)
+    for v in children.values():
+        v.sort()
+    block = set(blocked) - {src}
+    out: list[tuple[Any, ...]] = []
+    stack: list[tuple[Any, ...]] = [(src,)]
+    while stack:
+        path = stack.pop()
+        for ch in children.get(path[-1], []):
+            if ch in block:
+                continue
+            if ch == dst:
+                out.append(path + (ch,))
+            else:
+                stack.append(path + (ch,))
+    return sorted(out)
+
+
+def topology_id(nodes: Iterable[Any], edges: Iterable[tuple[Any, Any]], colors: dict[Any, str] | None = None,
+                prefix: str = "topo") -> str:
+    """Isomorphism-invariant id of a directed graph: a 1-Weisfeiler-Lehman hash over in/out neighbour multisets.
+
+    Isomorphic graphs always receive the same id, so *distinct ids prove non-isomorphism*; a collision between
+    non-isomorphic graphs can only merge classes, which makes a holdout check conservative, never optimistic.
+    ``colors`` optionally labels nodes (e.g. gate kinds for S02 compositions).
+    """
+    nodes = list(nodes)
+    edges = list(edges)
+    idx = {n: i for i, n in enumerate(nodes)}
+    ins: list[list[int]] = [[] for _ in nodes]
+    outs: list[list[int]] = [[] for _ in nodes]
+    for p, c in edges:
+        outs[idx[p]].append(idx[c])
+        ins[idx[c]].append(idx[p])
+    cmap = colors or {}
+    col = [f"{cmap.get(n, '')}/{len(ins[i])}/{len(outs[i])}" for i, n in enumerate(nodes)]
+    for _ in range(len(nodes)):
+        col = [_h(col[i] + "<" + ",".join(sorted(col[j] for j in ins[i])) + ">"
+                  + ",".join(sorted(col[j] for j in outs[i]))) for i in range(len(nodes))]
+    return f"{prefix}-{_h(f'{len(nodes)}/{len(edges)}/' + ','.join(sorted(col)))[:12]}"
+
+
+def _h(s: str) -> str:
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+def fmt_exact(x: Fraction | int) -> str:
+    """Exact decimal text of a dyadic rational (all synthetic constants are dyadic, so floats are exact too)."""
+    x = Fraction(x)
+    if x.denominator == 1:
+        return str(x.numerator)
+    f = float(x)
+    if Fraction(f) != x:
+        raise ValueError(f"{x} is not exactly representable; synthetic constants must be dyadic")
+    return repr(f)
