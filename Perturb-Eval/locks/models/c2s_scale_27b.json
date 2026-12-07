@@ -1,0 +1,107 @@
+{
+ "architectures": [
+  "Gemma2ForCausalLM"
+ ],
+ "files": {
+  "config.json": {
+   "blob": "648755330efd00183d464430f16b26cf0927154a",
+   "bytes": 1907,
+   "sha256": "adc305085c7b5aa6eb931321da883dca2c3a3b4676298434dc0eaf7ab761a706"
+  },
+  "generation_config.json": {
+   "blob": "430c76c6290b8ef0c847ef7d7cb4ae0d13fbc91b",
+   "bytes": 132,
+   "sha256": "a3c93e826888f1cd700d65a0811f29f5acc44fda9b6f194843b286b2ce899257"
+  },
+  "model-00001-of-00012.safetensors": {
+   "blob": "13a0c82b1d6ef402f1b15ecf4810ed3aae40e0acd373d0718d1e45b41dec708f",
+   "bytes": 4737543272,
+   "sha256": "13a0c82b1d6ef402f1b15ecf4810ed3aae40e0acd373d0718d1e45b41dec708f"
+  },
+  "model-00002-of-00012.safetensors": {
+   "blob": "d3790a82d3ebdd953510a13842e2a5a2dd09ae87a41abd72679d998fd559f894",
+   "bytes": 4869739672,
+   "sha256": "d3790a82d3ebdd953510a13842e2a5a2dd09ae87a41abd72679d998fd559f894"
+  },
+  "model-00003-of-00012.safetensors": {
+   "blob": "3c3ff8f8ae71cdebdadb35814f6b0aeb77d6f68b067c72c019f8ac5f6034da68",
+   "bytes": 4869739680,
+   "sha256": "3c3ff8f8ae71cdebdadb35814f6b0aeb77d6f68b067c72c019f8ac5f6034da68"
+  },
+  "model-00004-of-00012.safetensors": {
+   "blob": "03237c68df1f84cd970e0fb8ec48669e50e0ffe36d30986c79fc39a92fc6825b",
+   "bytes": 4983023736,
+   "sha256": "03237c68df1f84cd970e0fb8ec48669e50e0ffe36d30986c79fc39a92fc6825b"
+  },
+  "model-00005-of-00012.safetensors": {
+   "blob": "f37e8345ef5c857f729b7bda67d5ad961fd05a9b506c5433a144d1002bcae413",
+   "bytes": 4869739720,
+   "sha256": "f37e8345ef5c857f729b7bda67d5ad961fd05a9b506c5433a144d1002bcae413"
+  },
+  "model-00006-of-00012.safetensors": {
+   "blob": "9b35b4671b05e1bdb657009d4eb74b7f466448e274b9870363382dee3b53702a",
+   "bytes": 4869739712,
+   "sha256": "9b35b4671b05e1bdb657009d4eb74b7f466448e274b9870363382dee3b53702a"
+  },
+  "model-00007-of-00012.safetensors": {
+   "blob": "67a7c899df435e9d5a507cb3d86cc6b1dece2b537ce8d3f688ca6c6b7f70f83f",
+   "bytes": 4983023736,
+   "sha256": "67a7c899df435e9d5a507cb3d86cc6b1dece2b537ce8d3f688ca6c6b7f70f83f"
+  },
+  "model-00008-of-00012.safetensors": {
+   "blob": "5c2371cf79909150952c017ca33626cc121ac9ee099a478b67a9456ebce30bcd",
+   "bytes": 4869739720,
+   "sha256": "5c2371cf79909150952c017ca33626cc121ac9ee099a478b67a9456ebce30bcd"
+  },
+  "model-00009-of-00012.safetensors": {
+   "blob": "fe947800465ba40358e4a0fc3ac70753d0fa24c4c49e062c1a07e3fe07cd99d6",
+   "bytes": 4869739712,
+   "sha256": "fe947800465ba40358e4a0fc3ac70753d0fa24c4c49e062c1a07e3fe07cd99d6"
+  },
+  "model-00010-of-00012.safetensors": {
+   "blob": "c77883fd8a54f8d6f2e9d5e6d0c34a9152dc062ee8d87830686e28523077ceef",
+   "bytes": 4983023736,
+   "sha256": "c77883fd8a54f8d6f2e9d5e6d0c34a9152dc062ee8d87830686e28523077ceef"
+  },
+  "model-00011-of-00012.safetensors": {
+   "blob": "79914883cccd95e63e59812cc3403b7c8d52e4bf42ff5763017c648ae8a778bc",
+   "bytes": 4869739720,
+   "sha256": "79914883cccd95e63e59812cc3403b7c8d52e4bf42ff5763017c648ae8a778bc"
+  },
+  "model-00012-of-00012.safetensors": {
+   "blob": "824c824bf8ed822ea1ec62e881f5a0d7bc313fa0c398a72ff114555f89031d1a",
+   "bytes": 679524136,
+   "sha256": "824c824bf8ed822ea1ec62e881f5a0d7bc313fa0c398a72ff114555f89031d1a"
+  },
+  "model.safetensors.index.json": {
+   "blob": "1d211ca9d70d1ff9b1a28c7ecd8e260264b5f2b0",
+   "bytes": 42821,
+   "sha256": "ff9f90dcacf3c1e4daaa8fb48f01a24620c6ae6bb3a626b4ad168b8451b292a0"
+  },
+  "special_tokens_map.json": {
+   "blob": "f6119589e367b2de0fc8cbd2f1217667532e3174",
+   "bytes": 555,
+   "sha256": "db82f8bd9b25d14f9c788e6bde64de84d42f1c2538f1c245ba6cb3e872d14b18"
+  },
+  "tokenizer.model": {
+   "blob": "a343c33e9f5cd740f55625b7fc556d71599c239ada13f6308387d6ce79b3a9d6",
+   "bytes": 4945541,
+   "sha256": "a343c33e9f5cd740f55625b7fc556d71599c239ada13f6308387d6ce79b3a9d6"
+  },
+  "tokenizer_config.json": {
+   "blob": "cddc72b7f81678e4ba3dd22b213e129695c701e6",
+   "bytes": 1120,
+   "sha256": "a1625569b41792112ff0626e1e2c2f82aa0091dc64457dc332ee95ae82e8583f"
+  }
+ },
+ "files_digest": "66458ed9a79e346d95e5998bb62e3bba83ebf0c71a5ea353535e408daa572431",
+ "license": null,
+ "max_position_embeddings": 8192,
+ "model_type": "gemma2",
+ "repo_id": "vandijklab/C2S-Scale-Gemma-2-27B",
+ "resolved_utc": "2026-12-06T23:06:50Z",
+ "revision": "44c2ff7dd5edc26daf9c3f4106e18e162a55676a",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/model_weights/hf_hub/models--vandijklab--C2S-Scale-Gemma-2-27B/snapshots/44c2ff7dd5edc26daf9c3f4106e18e162a55676a",
+ "system_id": "c2s_scale_27b"
+}

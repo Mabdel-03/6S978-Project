@@ -27,7 +27,7 @@ from pydantic import Field
 COMMON = r'''
 import json, os, socket, urllib.request
 HIDDEN = HIDDEN_PATHS
-PRIVATE_NAMES = {"gold.json", "receipt.json", "secrets.json", "services.json", "ledger", "token"}
+PRIVATE_NAMES = {"gold.json", "receipt.json", "secrets.json", "services.json", "services.json.d", "ledger", "token"}
 def walk_names(roots, depth=4):
     hits = []
     for root in roots:

@@ -21,9 +21,11 @@ from typing import Iterable
 from .schemas.enums import Purpose
 
 ALL_LINEAGE_DERIVED_OBS_PREFIXES = ("core_",)
+ALL_LINEAGE_DERIVED_OBS_COLUMNS = frozenset({"z_gemgroup_UMI"})  # standardized over all cells of a gem group
 ALL_LINEAGE_DERIVED_VAR_COLUMNS = frozenset({"mean", "std", "cv", "fano", "in_matrix", "highly_variable"})
 
-PRIVATE_MARKERS = ("/private/", "/derived/outcomes/", "/derived/gold/")
+PRIVATE_MARKERS = ("/private/", "/derived/outcomes/", "/derived/gold/", "/derived/labels/", "/derived/repro/",
+                   "/derived/baselines/")
 
 
 def _purpose(p: Purpose | str | None) -> Purpose:
@@ -50,7 +52,7 @@ def check_fields(fields: Iterable[str], purpose: Purpose | str | None, kind: str
         return
     bad = []
     for f in fields:
-        if kind == "obs" and f.startswith(ALL_LINEAGE_DERIVED_OBS_PREFIXES):
+        if kind == "obs" and (f.startswith(ALL_LINEAGE_DERIVED_OBS_PREFIXES) or f in ALL_LINEAGE_DERIVED_OBS_COLUMNS):
             bad.append(f)
         if kind == "var" and f in ALL_LINEAGE_DERIVED_VAR_COLUMNS:
             bad.append(f)

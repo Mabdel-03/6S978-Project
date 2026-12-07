@@ -1,0 +1,57 @@
+{
+ "architectures": [
+  "Gemma2ForCausalLM"
+ ],
+ "files": {
+  "config.json": {
+   "blob": "73f35e76fdbe8efe99153f5e7a476e361faca4bb",
+   "bytes": 805,
+   "sha256": "7f55dee0fe58a424b42205e6f091e68693f25ea9f9b76c44d9bbbd98fec13c70"
+  },
+  "generation_config.json": {
+   "blob": "5709864e7efc2da4176802cc2250282653bf0533",
+   "bytes": 168,
+   "sha256": "784ca26f45a937725a3056440711d6f09c4693ed38cfb40ee0b8dc9237d65fce"
+  },
+  "model-00001-of-00002.safetensors": {
+   "blob": "2ab9af99ef0535f7ba784acce88f7123433010bc632a3ae47daabc940b41b9dc",
+   "bytes": 4988025760,
+   "sha256": "2ab9af99ef0535f7ba784acce88f7123433010bc632a3ae47daabc940b41b9dc"
+  },
+  "model-00002-of-00002.safetensors": {
+   "blob": "0b95695d3c23e9a549606eba8874b60172247b39fbe6241f870df68d2bdc35db",
+   "bytes": 240691728,
+   "sha256": "0b95695d3c23e9a549606eba8874b60172247b39fbe6241f870df68d2bdc35db"
+  },
+  "model.safetensors.index.json": {
+   "blob": "9ca5759d63ff06715e9ca27d36f0ee58a9619488",
+   "bytes": 24223,
+   "sha256": "974f980f459399b2fda03e556f9917f5d03228f4c07dfbe7a6b146be02d4e91c"
+  },
+  "special_tokens_map.json": {
+   "blob": "f6119589e367b2de0fc8cbd2f1217667532e3174",
+   "bytes": 555,
+   "sha256": "db82f8bd9b25d14f9c788e6bde64de84d42f1c2538f1c245ba6cb3e872d14b18"
+  },
+  "tokenizer.model": {
+   "blob": "a343c33e9f5cd740f55625b7fc556d71599c239ada13f6308387d6ce79b3a9d6",
+   "bytes": 4945541,
+   "sha256": "a343c33e9f5cd740f55625b7fc556d71599c239ada13f6308387d6ce79b3a9d6"
+  },
+  "tokenizer_config.json": {
+   "blob": "cddc72b7f81678e4ba3dd22b213e129695c701e6",
+   "bytes": 1120,
+   "sha256": "a1625569b41792112ff0626e1e2c2f82aa0091dc64457dc332ee95ae82e8583f"
+  }
+ },
+ "files_digest": "8ba8ec668f5bc377d177e00b51ee8203bb37d7c513e2c5b7edb19b3317b48eb9",
+ "license": null,
+ "max_position_embeddings": 8192,
+ "model_type": "gemma2",
+ "repo_id": "vandijklab/C2S-Scale-Gemma-2-2B",
+ "resolved_utc": "2026-12-06T23:03:54Z",
+ "revision": "5ddf28b8f1c81b7ab7a9be192924da82b6c5d512",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/model_weights/hf_hub/models--vandijklab--C2S-Scale-Gemma-2-2B/snapshots/5ddf28b8f1c81b7ab7a9be192924da82b6c5d512",
+ "system_id": "c2s_scale_2b"
+}

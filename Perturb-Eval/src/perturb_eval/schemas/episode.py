@@ -83,6 +83,7 @@ class Intervention(StrictModel):
     compound: Compound | None = None
     guide_ids: list[str] | None = None
     titration: Titration | None = None
+    context_id: str | None = Field(default=None, pattern=ID_RE)  # key into Episode.contexts (P06); None = main context
 
     @model_validator(mode="after")
     def _kind_rules(self) -> "Intervention":
@@ -172,7 +173,7 @@ class BaselineInput(StrictModel):
     """Immutable handle to an allowed public profile (resolved only via the service allowlist)."""
 
     handle: str = Field(pattern=ID_RE)
-    kind: Literal["profile", "ranked_gene_list", "embedding_source"]
+    kind: Literal["profile", "ranked_gene_list", "embedding_source", "program_definition"]
     representation: str
     effect_scale: str
     gene_universe_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -207,6 +208,7 @@ class Episode(StrictModel):
     track: Track
     information_regime: InformationRegime
     context: Context
+    contexts: dict[str, Context] = Field(default_factory=dict)  # named contexts for multi-context episodes (P06)
     interventions: list[Intervention]
     baseline_inputs: list[BaselineInput]
     evidence: list[Evidence]
@@ -238,6 +240,11 @@ class Episode(StrictModel):
         eids = [e.evidence_id for e in self.evidence]
         if len(set(eids)) != len(eids):
             raise ValueError("duplicate evidence_id")
+        for i in [*self.interventions, *(x for o in self.support_observations for x in o.interventions)]:
+            if i.context_id is not None and i.context_id not in self.contexts:
+                raise ValueError(f"intervention {i.intervention_id} references unknown context {i.context_id}")
+            if self.contexts and i.context_id is None:
+                raise ValueError("multi-context episodes must bind every intervention to a named context")
         known = set(iids) | {o.observation_id for o in self.support_observations}
         for q in self.queries:
             refs = [q.condition_id] if q.condition_id else list(q.contrast.condition_ids)  # type: ignore[union-attr]

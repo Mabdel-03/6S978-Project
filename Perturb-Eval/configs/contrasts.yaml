@@ -1,0 +1,42 @@
+# P06 matched-context contrasts (spec §7 P06). Fixed BEFORE any contrast is computed; changing this file is a new
+# label version. C_g = Δ_B − Δ_A, each Δ against its own matched control. Margins: data/contrast.py CONTRAST_MARGINS
+# (primary ε_C = 0.15 ≈ √2 × 0.10; sensitivity 0.10 / 0.20).
+schema_version: "1.0.0"
+primary_contrast_margin: 0.15
+pairs:
+  - id: hepg2_vs_jurkat
+    role: primary
+    shift: "cell line (same study, same protocol; HepG2 hepatocellular vs Jurkat T-lymphocyte)"
+    match: target
+    a: {source: D03, context_key: "cell_line=HepG2|screen=essential|species=human"}
+    b: {source: D03, context_key: "cell_line=Jurkat|screen=essential|species=human"}
+  - id: k562ess_vs_rpe1
+    role: secondary
+    shift: "cell line (same study; K562 day 6 vs RPE1 day 7: day differs by design and is stated)"
+    match: target
+    a: {source: D02, context_key: "cell_line=K562|day=6|screen=essential|species=human"}
+    b: {source: D02, context_key: "cell_line=RPE1|day=7|screen=essential|species=human"}
+  - id: k562ess_vs_k562gwps
+    role: invariance_control
+    shift: "near-replicate (same cell line and study; essential day 6 vs genome-wide day 8 screen): expected mostly invariant, supplies a replicate ceiling"
+    match: target
+    a: {source: D02, context_key: "cell_line=K562|day=6|screen=essential|species=human"}
+    b: {source: D02, context_key: "cell_line=K562|day=8|screen=genome_wide|species=human"}
+  - id: sciplex_a549_vs_k562_24h
+    role: chemical
+    shift: "cell line (same study, plate-matched vehicle controls in each line)"
+    match: compound_dose
+    a: {source: D06, context_key: "cell_line=A549|screen=sciplex3|species=human|time=24.0"}
+    b: {source: D06, context_key: "cell_line=K562|screen=sciplex3|species=human|time=24.0"}
+  - id: sciplex_a549_vs_mcf7_24h
+    role: chemical
+    shift: "cell line (same study, plate-matched vehicle controls in each line)"
+    match: compound_dose
+    a: {source: D06, context_key: "cell_line=A549|screen=sciplex3|species=human|time=24.0"}
+    b: {source: D06, context_key: "cell_line=MCF7|screen=sciplex3|species=human|time=24.0"}
+  - id: sciplex_k562_vs_mcf7_24h
+    role: chemical
+    shift: "cell line (same study, plate-matched vehicle controls in each line)"
+    match: compound_dose
+    a: {source: D06, context_key: "cell_line=K562|screen=sciplex3|species=human|time=24.0"}
+    b: {source: D06, context_key: "cell_line=MCF7|screen=sciplex3|species=human|time=24.0"}

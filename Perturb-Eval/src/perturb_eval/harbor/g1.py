@@ -37,7 +37,7 @@ from .render import TaskBundle, patch_scorer_version, render_probe_task, render_
 
 HARBOR_VERSION = "0.27.0"
 G1_SALT = "pe-g1-v1"
-REPO_PE = PKG_ROOT.parent.parent  # Perturb-Eval/
+REPO_PE = PKG_ROOT  # Perturb-Eval/
 HOOKS = REPO_PE / "slurm" / "pyhooks"
 BIN = Path(sys.executable).parent
 
@@ -149,10 +149,12 @@ class Services:
     def wait(self, names: list[str], timeout: float = 90.0) -> dict[str, ServiceEntry]:
         t0 = time.time()
         while time.time() - t0 < timeout:
-            if self.file.exists():
+            try:
                 reg = read_services(self.file)
-                if all(n in reg for n in names):
-                    return reg
+            except FileNotFoundError:
+                reg = {}
+            if all(n in reg for n in names):
+                return reg
             for n in names:
                 p = self.procs.get(n)
                 if p is not None and p.poll() is not None:
@@ -198,6 +200,11 @@ def main(argv: list[str] | None = None) -> int:
 
         hv = _v("harbor")
         ck.add("harbor_version_pinned", hv == HARBOR_VERSION, hv)
+        hp = subprocess.run([sys.executable, "-c", "import sitecustomize, perturb_eval.harbor.hpc.guard as g, "
+                             "perturb_eval.harbor.hpc.reaper as r; print(g._installed, r._installed)"],
+                            env=harbor_env(), capture_output=True, text=True)
+        ck.add("hpc_hooks_installed_in_harbor_env", hp.stdout.split() == ["True", "True"],
+               {"hooks_dir": str(HOOKS), "stdout": hp.stdout.strip(), "stderr": hp.stderr[-500:]})
         sif, sif_sha = sif_from_lock(root)
         receipt["sif"] = {"path": sif, "sha256": sif_sha}
         apptainer = shutil.which("singularity") or shutil.which("apptainer")

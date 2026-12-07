@@ -51,6 +51,7 @@ def grade(tests: Path, artifacts: Path, out: Path) -> dict:
     envelope = None
     submission = None
     sub_err = None
+    loaded: dict = {}
     if not env_path.exists() and not env_path.is_symlink():
         status: Status | str = "missing_submission"
     else:
@@ -90,6 +91,7 @@ def grade(tests: Path, artifacts: Path, out: Path) -> dict:
                     for rel, p in trusted.items():
                         try:
                             genes, values, sha = load_npz_safe(resolve_under(artifacts, rel))
+                            loaded[rel] = (genes, values)
                         except FileNotFoundError as e:
                             raise VerifierRefusal(f"profile {rel} not transferred") from e
                         except UnsafeArtifact as e:
@@ -98,7 +100,16 @@ def grade(tests: Path, artifacts: Path, out: Path) -> dict:
                         if sha != p.sha256:
                             raise VerifierRefusal(f"profile {rel} hash mismatch")
 
-    result = score_episode(episode, gold, status, submission, sub_err)
+    profiles = None
+    if submission is not None and loaded:
+        profiles = {p.kind: loaded[p.path] for p in submission.profile_artifacts if p.path in loaded}
+    gold_arrays = None
+    if (tests / "gold_profile.npz").exists():  # trusted private vector gold (P04)
+        import numpy as np
+
+        with np.load(tests / "gold_profile.npz", allow_pickle=False) as z:
+            gold_arrays = {k: z[k] for k in z.files}
+    result = score_episode(episode, gold, status, submission, sub_err, profiles=profiles, gold_arrays=gold_arrays)
     metrics = result.metrics_json()
     metrics.update({"episode_id": episode.episode_id, "task_family": episode.task_family,
                     "receipt_scorer_version": receipt.get("scorer_version"),

@@ -1,0 +1,47 @@
+{
+ "architectures": [
+  "GPTNeoXForCausalLM"
+ ],
+ "files": {
+  "README.md": {
+   "blob": "d4751d90f46c8c5fff4b7eaa8e6308189da48153",
+   "bytes": 13593,
+   "sha256": "d7d60ae94cb0882f19381632532a01d39247fe6f932016c39768b1f67c9f2bf9"
+  },
+  "config.json": {
+   "blob": "0425fa136ba3f95d9428d832cfd7bfd82c78bf1f",
+   "bytes": 570,
+   "sha256": "d4c11e84a59c8af4d88446bba53b718f7aef740daa070ded08fd6a9a3aca4fc6"
+  },
+  "model.safetensors": {
+   "blob": "81dd62b21f7725094240460ecde102c1d4c4b1101ae8d9a0bb4fd764cf56ed8e",
+   "bytes": 911373632,
+   "sha256": "3e09001631bb18ec8a6f4522f8e6ab26a53099e69228f9822adc91bfbe27511b"
+  },
+  "special_tokens_map.json": {
+   "blob": "0204ed10c186a4c7c68f55dff8f26087a45898d6",
+   "bytes": 99,
+   "sha256": "6f50ab5a5a509a1c309d6171f339b196a900dc9c99ad0408ff23bb615fdae7ad"
+  },
+  "tokenizer.json": {
+   "blob": "f74dfbfab8f97770a87769c739fb080c21c8bacc",
+   "bytes": 2113710,
+   "sha256": "c24618a1b3e6a38167beff1c72cffd126c3a66254347304b50547d12c5f25624"
+  },
+  "tokenizer_config.json": {
+   "blob": "f1860edb10f80bcaf7b023fce47c68a23b724c23",
+   "bytes": 396,
+   "sha256": "70e38394e494931c6f773ba41e19460dd4436526b852207367f04341b4066d3f"
+  }
+ },
+ "files_digest": "26a868458b206c31a62c06e9bdf1d6460f56ad53a6c927e6fbdd44466fd73f38",
+ "license": "apache-2.0",
+ "max_position_embeddings": 2048,
+ "model_type": "gpt_neox",
+ "repo_id": "EleutherAI/pythia-410m",
+ "resolved_utc": "2026-12-06T23:07:37Z",
+ "revision": "9879c9b5f8bea9051dcb0e68dff21493d67e9d4f",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/hf_hub/models--EleutherAI--pythia-410m/snapshots/9879c9b5f8bea9051dcb0e68dff21493d67e9d4f",
+ "system_id": "pythia_410m"
+}

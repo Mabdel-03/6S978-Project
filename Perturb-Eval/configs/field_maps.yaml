@@ -1,0 +1,124 @@
+# Source field maps (spec §6.1 steps 2-4). Written from h5py inspection evidence ($PE/raw/_inspect/*.inspect.json).
+# forbidden_* fields are all_lineage_derived (computed over every lineage incl. test) and never read.
+schema_version: "1.0.0"
+formats:
+  weissman_author_raw:   # Replogle 2022 figshare raw_singlecell_01 and Nadig 2025 GEO raw_singlecell_01
+    evidence: "K562_essential_raw_singlecell_01.h5ad inspected 2026-12-06: dense float32 X (310385x8563), integral, nonnegative; legacy anndata categoricals (__categories)"
+    x: {location: X, kind: raw_counts, encoding: dense}
+    library_size: {column: UMI_count, crosscheck: stored_feature_row_sum}
+    construct: gene_transcript          # e.g. 2_AAAS_P1P2_ENSG00000094914 (C4: construct level)
+    target_symbol: gene
+    target_ensembl: gene_id
+    guide: sgID_AB                      # dual-guide pair identity
+    batch: gem_group
+    control: {column: gene, equals: non-targeting}
+    qc_columns: [mitopercent, UMI_count]
+    forbidden_obs_prefixes: [core_]     # core_adjusted_UMI_count, core_scale_factor
+    forbidden_obs: [z_gemgroup_UMI]     # standardized over all cells of a gem group (all lineages)
+    var_id: _index                      # ENSG without version
+    var_symbol: gene_name
+    forbidden_var: [mean, std, cv, fano, in_matrix]
+    sort_cols: [gene, gene_transcript]
+    intervention_kind: crispri
+  scperturb_norman:      # Norman 2019 via scPerturb v1.4 (Zenodo 13350497) NormanWeissman2019_filtered.h5ad
+    evidence: "inspected 2026-12-06: X csc_matrix float32 111445x33694, integral, nonnegative; obs UMI_count/read_count/coverage are GUIDE-capture metrics (UMI_count max 1809), not transcript library size; ncounts = total transcript counts"
+    x: {location: X, kind: raw_counts, encoding: csc}
+    library_size: {column: ncounts, crosscheck: stored_feature_row_sum}
+    construct: perturbation             # orientation-merged arm (plan P07/P08): guide_id orientations A/B of the
+                                        # same sgRNA ('BAK1_NegCtrl0', 'NegCtrl0_BAK1') are one arm; every pair occurs
+                                        # in one orientation only (checked 2026-12-06); orientations kept in guide_ids
+    target_combination: {column: perturbation, sep: "_"}   # 'A', 'A_B' (order-free), 'control'
+    guide: guide_id
+    batch: gemgroup
+    control: {column: perturbation, equals: control}
+    cell_filters:                       # source guide-calling QC (spec §6.2: no ambiguous assignments)
+      - {column: good_coverage, op: equals, value: true}
+      - {column: number_of_cells, op: equals, value: 1}
+    qc_columns: [percent_mito, ngenes, ncounts]
+    forbidden_obs: []
+    var_id: ensemble_id                 # (sic) Ensembl gene IDs, GRCh38 cellranger reference
+    var_symbol: _index
+    forbidden_var: [ncells, ncounts]    # computed over all cells (all lineages)
+    sort_cols: [perturbation, guide_id]
+    intervention_kind: crispra
+  adamson_geo10x:        # Adamson 2016 GSE90546 GSM2406677 (UPR epistasis), GEO cellranger-1.1 files (hg19)
+    evidence: "GEO import == pertpy h5ad count matrix (15006x32738, 0 differing entries); gem group = treatment (PMC5315571 methods)"
+    importer: geo10x
+    import_inputs: {mtx: GSM2406677_10X005_matrix.mtx.txt.gz, barcodes: GSM2406677_10X005_barcodes.tsv.gz,
+                    genes: GSM2406677_10X005_genes.tsv.gz, identities: GSM2406677_10X005_cell_identities.csv.gz}
+    gemgroup_treatment:   # "tunicamycin-treated cells have gemgroup 1 ..., thapsigargin-treated cells have gemgroup 2, and the DMSO-treated cells have gemgroup 3"
+      1: tunicamycin_4ugml_6h
+      2: thapsigargin_100nM_4h
+      3: DMSO_6h
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: total_counts, crosscheck: stored_feature_row_sum}
+    construct: guide_identity
+    context_columns: [treatment]
+    genotypes:            # triple-sgRNA vectors (Figure 3A); reviewed by hand, never parsed
+      column: guide_identity
+      map:
+        3x_neg_ctrl_pMJ144-1: []
+        3x_neg_ctrl_pMJ144-2: []
+        ATF6_only_pMJ145: [ATF6]
+        PERK_only_pMJ146: [EIF2AK3]
+        IRE1_only_pMJ148: [ERN1]
+        ATF6_PERK_pMJ150: [ATF6, EIF2AK3]
+        ATF6_IRE1_pMJ152: [ATF6, ERN1]
+        PERK_IRE1_pMJ154: [EIF2AK3, ERN1]
+        ATF6_PERK_IRE1_pMJ158: [ATF6, EIF2AK3, ERN1]
+    guide: guide_identity
+    batch: gemgroup
+    control: {column: guide_identity, in: [3x_neg_ctrl_pMJ144-1, 3x_neg_ctrl_pMJ144-2]}
+    cell_filters:
+      - {column: good_coverage, op: equals, value: true}
+      - {column: number_of_cells, op: equals, value: 1}
+      - {column: guide_identity, op: in, values: [3x_neg_ctrl_pMJ144-1, 3x_neg_ctrl_pMJ144-2, ATF6_only_pMJ145,
+                                                  PERK_only_pMJ146, IRE1_only_pMJ148, ATF6_PERK_pMJ150,
+                                                  ATF6_IRE1_pMJ152, PERK_IRE1_pMJ154, ATF6_PERK_IRE1_pMJ158]}
+    forbidden_obs: []
+    var_id: _index
+    var_symbol: gene_symbol
+    forbidden_var: []
+    sort_cols: [treatment, guide_identity]
+    intervention_kind: crispri
+    design:               # T-D08: declared 8 genotypes x 3 treatments (DR-013); compared to measured arms, never filled
+      context_column: treatment
+      contexts: [tunicamycin_4ugml_6h, thapsigargin_100nM_4h, DMSO_6h]
+      arms: [[], [ATF6], [EIF2AK3], [ERN1], [ATF6, EIF2AK3], [ATF6, ERN1], [EIF2AK3, ERN1], [ATF6, EIF2AK3, ERN1]]
+  scperturb_sciplex3:    # sci-Plex3 (Srivatsan 2020, GSM4150378) via scPerturb v1.4 (Zenodo 13350497), corrected annotation
+    evidence: "inspected 2026-12-06: X csr int64 799317x110983 = combined human+mouse reference (same length as GSM4150378 gene.annotations), integral, nonnegative, max 3864; obs ncounts int64; cell_line NaN for 36,522 hash-unassigned cells; vehicle = perturbation 'control' at dose 0; each compound x dose arm = 2 wells on 2 plates (rep1/rep2); every plate carries 2 vehicle wells; 24 h for A549/K562/MCF7 plus a 72 h A549 subset"
+    x: {location: X, kind: raw_counts, encoding: csr}
+    library_size: {column: ncounts, crosscheck: stored_feature_row_sum}
+    construct: [perturbation, dose_value]     # one arm per compound x dose within (cell line, time)
+    compound: {column: perturbation}          # source compound name, whitespace-normalized (registry for P10 later)
+    dose: {column: dose_value, unit_column: dose_unit}
+    context_columns: [cell_line, time]
+    batch: plate
+    well_columns: [plate, well]               # physical well = (plate, well label); well labels repeat across plates
+    replicate: replicate                      # rep1/rep2 wells: 2 per arm, too few for replicate_population inference
+    control: {column: perturbation, equals: control}
+    control_match: {mode: plate_matched, column: plate}   # A3 / DR-014: vehicle wells on the arm's own plates
+    cell_filters:
+      - {column: cell_line, op: not_null}     # hash-unassigned cells carry no condition
+    qc_columns: [ncounts]
+    forbidden_obs: []
+    var_id: ensembl_id
+    var_symbol: _index
+    var_species: {prefix: ENSG}               # ENSMUSG features of the combined reference never enter the universe
+    forbidden_var: []
+    sort_cols: [cell_line, time, perturbation, dose_value, plate, well]
+    intervention_kind: chemical
+    alignment:                                # T-D11 beyond shape (alignment.py)
+      author_annotation: {file: GSM4150378_sciPlex3_A549_MCF7_K562_screen_gene.annotations.txt.gz, sep: " ",
+                          id_column: id}
+      sex_check: {cell_line_column: cell_line}
+      known_bad: [known_bad_scperturb_v1.0_SrivatsanTrapnell2020_sciplex3.h5ad]
+sources:
+  D02: {format: weissman_author_raw, files: {K562_essential_raw_singlecell_01.h5ad: {cell_line: K562, screen: essential, day: 6},
+                                             K562_gwps_raw_singlecell_01.h5ad: {cell_line: K562, screen: genome_wide, day: 8},
+                                             rpe1_raw_singlecell_01.h5ad: {cell_line: RPE1, screen: essential, day: 7}}}
+  D03: {format: weissman_author_raw, files: {GSE264667_hepg2_raw_singlecell_01.h5ad: {cell_line: HepG2, screen: essential},
+                                             GSE264667_jurkat_raw_singlecell_01.h5ad: {cell_line: Jurkat, screen: essential}}}
+  D04: {format: scperturb_norman, files: {NormanWeissman2019_filtered.h5ad: {cell_line: K562, screen: norman2019_crispra}}}
+  D05: {format: adamson_geo10x, files: {GSM2406677_10X005.h5: {cell_line: K562, screen: adamson2016_upr_epistasis}}}
+  D06: {format: scperturb_sciplex3, files: {SrivatsanTrapnell2020_sciplex3.h5ad: {screen: sciplex3}}}

@@ -182,3 +182,32 @@ def test_agent_options_parse_and_live_audit_rate():
     assert 0.015 < rate < 0.025
     assert all(live_audit_selected(r, 1.0) for r in ids[:50])
     assert not any(live_audit_selected(r, 0.0) for r in ids[:50])
+
+
+def _reg_worker(args):
+    from perturb_eval.services.discovery import ServiceEntry, register_service
+
+    path, i = args
+    register_service(path, f"svc-{i}", ServiceEntry(
+        url=f"http://127.0.0.1:{20000 + 10 * i}", token_file="/x/t", system_id="mock", system_config_sha256="a" * 64,
+        model_manifest_sha256="b" * 64, run_dir="/x", host="h", pid=1000 + i, started_utc="2026-12-06T00:00:00Z"))
+
+
+def test_concurrent_registration_loses_nothing_and_unregister_is_owner_only(tmp_path):
+    import multiprocessing as mp
+
+    from perturb_eval.services.discovery import read_services, unregister_service
+
+    path = tmp_path / "services.json"
+    with pytest.raises(FileNotFoundError):
+        read_services(path)
+    with mp.get_context("spawn").Pool(10) as pool:
+        pool.map(_reg_worker, [(path, i) for i in range(10)])
+    reg = read_services(path)
+    assert sorted(reg) == sorted(f"svc-{i}" for i in range(10))
+    unregister_service(path, "svc-3", pid=999)  # not the owner: kept
+    assert "svc-3" in read_services(path)
+    unregister_service(path, "svc-3", pid=1003)
+    assert "svc-3" not in read_services(path) and len(read_services(path)) == 9
+    with pytest.raises(ValueError):
+        unregister_service(path, "../x", pid=1)

@@ -1,0 +1,77 @@
+{
+ "architectures": [
+  "MistralForCausalLM"
+ ],
+ "files": {
+  "README.md": {
+   "blob": "995aeafefffe388baf7e8722f9f97d1831c550b7",
+   "bytes": 5540,
+   "sha256": "aa431f0f615eae0a34b895020db5ad43ae287b460d1300b5ee225a3f50ff2343"
+  },
+  "config.json": {
+   "blob": "c0519dc5f5cc99c2238a453da18994599c898b66",
+   "bytes": 596,
+   "sha256": "2e97da1b1d2b7e7669f0991c186904538c27d4ea56c4fc74e89215e2b2013922"
+  },
+  "generation_config.json": {
+   "blob": "cb0c9b6c64cf786052efdd1a4ae597337b2f2708",
+   "bytes": 111,
+   "sha256": "104f69e9625993a0839aff79b17f7a0aa73b0954ef8f7e7665aa50b5ef1d4454"
+  },
+  "model-00001-of-00003.safetensors": {
+   "blob": "bc3c9d797537262d5d483cb39d0b9fb05e935e99a654e63ac77c2548aa98d6fa",
+   "bytes": 4943162336,
+   "sha256": "63654d601820b88b1fa8b4a98df5714f700fbc5b3df2cc4ecbabdced35096d31"
+  },
+  "model-00002-of-00003.safetensors": {
+   "blob": "2a767d3fe58ad5af62d96f2840299cbb0cbcff214e4482f9a6981f5ec10d22b4",
+   "bytes": 4999819336,
+   "sha256": "a42716540ecb2385d371f2109835921ff535406cac8fe8ff28f2f0b5fc7895bd"
+  },
+  "model-00003-of-00003.safetensors": {
+   "blob": "4dc3b0afec053c38a4ec46408caaec2c3078279cf65cef4bd46160c29e867f2e",
+   "bytes": 4540516344,
+   "sha256": "5f86e15cb3ed9078e30ae6e72445e109d0e337d9cde59b9aeea4ce8e44e54a5d"
+  },
+  "model.safetensors.index.json": {
+   "blob": "361fa9d25a7f791e18ab531b3468ff8f2010642e",
+   "bytes": 25125,
+   "sha256": "6d32424091caba25230b09cbae985a5f9252ecce3a722b03b88df17ad05be459"
+  },
+  "pytorch_model.bin.index.json": {
+   "blob": "76fccc201c63903bcc555d59944b099e5cc7d336",
+   "bytes": 23950,
+   "sha256": "5fc5f5d86e6a6cea0356e34224ce999c5c3c955a1717ef450579fd161ac8d103"
+  },
+  "special_tokens_map.json": {
+   "blob": "451134b2ddc2e78555d1e857518c54b4bdc2e87d",
+   "bytes": 414,
+   "sha256": "6fa06efa2785e450051989a6f8fb4416b10149ded485ddd3f127a40734f5cfd0"
+  },
+  "tokenizer.json": {
+   "blob": "1e9f59c515a01088e1f7f72b68ab99f92d15fb96",
+   "bytes": 1795188,
+   "sha256": "11c08db21487c885d8c792180f0be237f6a261b89a46f128a6a80a3aa4bd1720"
+  },
+  "tokenizer.model": {
+   "blob": "1e090c2d2774ea7875da72d682c12600bd69085e9c28674b917a49fe82ccffe2",
+   "bytes": 493443,
+   "sha256": "dadfd56d766715c61d2ef780a525ab43b8e6da4de6865bda3d95fdef5e134055"
+  },
+  "tokenizer_config.json": {
+   "blob": "f63c0374bad221568938f908e397a38d9f0dfac0",
+   "bytes": 2103,
+   "sha256": "475361439e5c012de9dffdedc416a66a50f1a29f7aa80b375ba014fb13d6bb8a"
+  }
+ },
+ "files_digest": "5b889e7c0066432f8cbfcfbf793b2d8715741c8304d9d4a9d7ae6efb9523511b",
+ "license": "apache-2.0",
+ "max_position_embeddings": 32768,
+ "model_type": "mistral",
+ "repo_id": "mistralai/Mistral-7B-Instruct-v0.2",
+ "resolved_utc": "2026-12-06T23:08:18Z",
+ "revision": "63a8b081895390a26e140280378bc85ec8bce07a",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/hf_hub/models--mistralai--Mistral-7B-Instruct-v0.2/snapshots/63a8b081895390a26e140280378bc85ec8bce07a",
+ "system_id": "mistral_7b_instruct_v0p2"
+}

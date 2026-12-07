@@ -1,11 +1,15 @@
 """``runs/<run_id>/services.json``: logical service name -> live endpoint (written by the serve job after
 its health check, read by the trusted agent at trial time). Tokens never appear here, only the path of a
 mode-600 token file, because Harbor scrubs secret-looking env vars and job YAMLs are archived.
+
+Storage is lock-free: each service owns one entry file ``services.json.d/<name>.json`` written atomically
+(tmp + rename), and readers merge the directory. ``flock`` on the BCS NFS mount backs off in 30-second steps
+under contention (observed: 10 concurrent registrations took > 90 s), so no lock is taken. A legacy
+single-file ``services.json`` is still read, and a directory entry wins over it.
 """
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import stat
@@ -31,44 +35,53 @@ class ServiceEntry(StrictModel):
     started_utc: str
 
 
+def _entries_dir(path: Path) -> Path:
+    path = Path(path)
+    return path.with_name(path.name + ".d")
+
+
 def read_services(path: Path) -> dict[str, ServiceEntry]:
-    obj = json.loads(Path(path).read_text())
-    return {k: ServiceEntry.model_validate(v) for k, v in obj.get("services", {}).items()}
+    path = Path(path)
+    out: dict[str, Any] = {}
+    if path.exists():
+        out.update(json.loads(path.read_text()).get("services", {}))
+    d = _entries_dir(path)
+    if d.is_dir():
+        for p in sorted(d.glob("*.json")):
+            try:
+                out[p.stem] = json.loads(p.read_text())
+            except (FileNotFoundError, json.JSONDecodeError):  # unregistered between glob and read
+                continue
+    if not out and not path.exists() and not d.is_dir():
+        raise FileNotFoundError(f"no service registry at {path}")
+    return {k: ServiceEntry.model_validate(v) for k, v in out.items()}
+
+
+def _check_name(name: str) -> None:
+    if not name or "/" in name or name.startswith("."):
+        raise ValueError(f"bad service name {name!r}")
 
 
 def register_service(path: Path, name: str, entry: ServiceEntry) -> None:
-    """Merge one entry under an exclusive lock; replace atomically."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock = os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        cur: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {"services": {}}
-        cur.setdefault("services", {})[name] = entry.model_dump(mode="json")
-        tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-        tmp.write_text(json.dumps(cur, indent=1, sort_keys=True))
-        os.replace(tmp, path)
-    finally:
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        os.close(lock)
+    """Atomically (re)write this service's own entry file; no lock is needed because no file is shared."""
+    _check_name(name)
+    d = _entries_dir(path)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{name}.tmp-{os.getpid()}"
+    tmp.write_text(json.dumps(entry.model_dump(mode="json"), indent=1, sort_keys=True))
+    os.replace(tmp, d / f"{name}.json")
 
 
 def unregister_service(path: Path, name: str, pid: int) -> None:
-    path = Path(path)
-    if not path.exists():
-        return
-    lock = os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    """Remove the entry only if it still belongs to this process (a restarted service keeps its new entry)."""
+    _check_name(name)
+    p = _entries_dir(path) / f"{name}.json"
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        cur = json.loads(path.read_text())
-        if cur.get("services", {}).get(name, {}).get("pid") == pid:
-            del cur["services"][name]
-            tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-            tmp.write_text(json.dumps(cur, indent=1, sort_keys=True))
-            os.replace(tmp, path)
-    finally:
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        os.close(lock)
+        cur = json.loads(p.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return
+    if cur.get("pid") == pid:
+        p.unlink(missing_ok=True)
 
 
 def read_token(token_file: str | Path) -> str:

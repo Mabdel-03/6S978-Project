@@ -27,6 +27,15 @@ def _col_summary(g, name: str) -> dict[str, Any]:
 
     obj = g[name]
     out: dict[str, Any] = {}
+    legacy = g["__categories"] if "__categories" in g else None
+    if legacy is not None and name in legacy and isinstance(obj, h5py.Dataset):
+        cats = legacy[name][...]
+        codes = obj[...].astype(np.int64)
+        cnt = np.bincount(codes + 1, minlength=len(cats) + 1)
+        nz = cnt[1:]
+        return {"kind": "categorical_legacy", "n_categories": int(len(cats)), "n_rows": int(codes.shape[0]),
+                "examples": [_dec(c) for c in cats[:8]], "n_missing": int(cnt[0]),
+                "count_min_max_median": [int(nz.min()), int(nz.max()), float(np.median(nz))] if len(nz) else None}
     if isinstance(obj, h5py.Group) and "categories" in obj:
         cats = obj["categories"][...]
         codes = obj["codes"]

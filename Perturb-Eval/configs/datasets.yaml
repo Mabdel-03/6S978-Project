@@ -17,6 +17,12 @@ sources:
     rights: {data_license: "CC-BY-4.0", code_license: "Genentech non-commercial (code not copied)", redistribution: unresolved}
     lineage_parents: [D02, D03]
     unresolved: []
+    card:
+      design: "Legacy PerturbQA tables (DE: does knockdown of P differentially express G; direction: up/down given DE) for K562, RPE1, HepG2, Jurkat and K562-Set at df2fe3a. Upstream train/test only; no dev split (B3 carves a grouped legacy dev set from train)."
+      controls: "Labels were made upstream; our B7 check recomputes direction signs from D02/D03 against matched non-targeting pools."
+      scale: "Binary labels (upstream); probabilities scored by midrank per-gene AUROC with missing = 0.5 (B6)."
+      independent_units: "Perturbation (target gene). K562/K562-Set provenance (essential vs GWPS) is not documented upstream: rows are lineage-linked to both screens."
+      coverage_limits: "Entire legacy test set is development_exposed (prior pilots). K562 and K562-Set splits are mutually inconsistent (B1)."
   D02:
     title: "Replogle 2022 genome-scale Perturb-seq (K562 essential, K562 GWPS, RPE1)"
     doi_or_url: "https://doi.org/10.1016/j.cell.2022.05.013"
@@ -28,7 +34,13 @@ sources:
       K562_gwps_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/", publisher_md5: "887e3e6a"}
       rpe1_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/replogle2022/", publisher_md5: "6a2a9d0d"}
     rights: {data_license: "CC-BY-4.0", redistribution: allowed}
-    unresolved: ["full publisher MD5 strings for all three files (figshare API)"]
+    unresolved: []
+    card:
+      design: "Pooled CRISPRi Perturb-seq (dCas9-KRAB, dual sgRNA), K562 essential-gene screen (day 6), K562 genome-wide screen (GWPS, day 8), RPE1 essential screen (day 7); author raw single-cell h5ad (dense float32 integer counts)."
+      controls: "Matched control = all non-targeting cells of the same screen file (one context per file), unstratified primary; gem-group-stratified and cluster sensitivity analyses (DR-008)."
+      scale: "Raw UMI counts; endpoint mean_log1p_tp10k_delta with library size = obs.UMI_count, cross-checked against stored row sums (DR-009)."
+      independent_units: "conditional_screen: one pooled culture per screen; cells and gem groups are not biological replicates (T-D06). essential vs GWPS K562 is a near-replicate soft lineage link."
+      coverage_limits: "Arms need >= 50 QC cells; author z-normalized/core_* fields are all-lineage-derived and dropped."
   D03:
     title: "Nadig 2025 HepG2/Jurkat Perturb-seq"
     accession: "GEO:GSE264667"
@@ -40,6 +52,12 @@ sources:
       jurkat_raw_singlecell_01.h5ad: {origin: "/orcd/compute/bcs/001/mabdel03/bioreason/ext/perturbseq/nadig2024/"}
     rights: {data_license: "GEO public", redistribution: unresolved}
     unresolved: ["GEO supplementary checksum (GEO publishes none; local SHA-256 recorded)"]
+    card:
+      design: "Pooled CRISPRi Perturb-seq of essential genes in HepG2 and Jurkat (Nadig 2025), Weissman author raw layout."
+      controls: "All non-targeting cells of the same file, unstratified primary (DR-008)."
+      scale: "Raw UMI counts; mean_log1p_tp10k_delta, library = obs.UMI_count (DR-009)."
+      independent_units: "conditional_screen (single pooled culture per line)."
+      coverage_limits: "HepG2 median ~45 cells per perturbation: about half of arms fail the >= 50-cell rule; the threshold is not relaxed and the yield is reported."
   D04:
     title: "Norman 2019 CRISPRa combinatorial (scPerturb v1.4)"
     accession: "zenodo:13350497"
@@ -47,7 +65,13 @@ sources:
     species: human
     modality: [crispra]
     rights: {data_license: "CC-BY-4.0", redistribution: allowed}
-    unresolved: ["download pending"]
+    unresolved: []
+    card:
+      design: "CRISPRa (dCas9-VP64/SunTag) single and pairwise gene activation in K562 (Norman 2019), scPerturb v1.4 harmonized counts (csc). 105 single genes and 131 gene pairs."
+      controls: "Matched control = all cells carrying non-targeting guide pairs (NegCtrl*_NegCtrl0), pooled; unstratified primary."
+      scale: "Raw counts; library size = obs.ncounts (obs.UMI_count is guide capture, not transcript depth)."
+      independent_units: "conditional_screen."
+      coverage_limits: "Arms are orientation-merged (guide position A/B of the same sgRNA); every pair occurs in one orientation only. Cells need good guide coverage and exactly one assigned identity. Pairs with < 50 cells are excluded (4)."
   D05:
     title: "Adamson 2016 UPR Perturb-seq"
     accession: "GEO:GSE90546"
@@ -56,7 +80,13 @@ sources:
     modality: [crispri]
     rights: {data_license: "GEO public", redistribution: unresolved}
     exposure_note: "development_exposed (prior pilots, 7 cases) and is_target_outcome_source"
-    unresolved: ["download pending (pertpy URL + GEO cross-check)"]
+    unresolved: []
+    card:
+      design: "UPR epistasis experiment GSM2406677 (10X005): triple-sgRNA CRISPRi vectors for every subset of {ATF6, EIF2AK3/PERK, ERN1/IRE1a} plus 2 non-targeting vectors, under tunicamycin, thapsigargin or DMSO (gem group = treatment). Full 8 x 3 factorial, all 24 arms measured (DR-013)."
+      controls: "Per treatment context: cells of the two 3x non-targeting vectors."
+      scale: "Raw counts from GEO cellranger 1.1 files (hg19); library = total transcript counts of the matrix."
+      independent_units: "conditional_screen; one gem group per treatment, so treatment and lane coincide."
+      coverage_limits: "development_exposed; P07/P08 descriptive only (DR-007)."
   D06:
     title: "sci-Plex3 (Srivatsan 2020; scPerturb v1.4 processing only)"
     accession: "zenodo:13350497"
@@ -65,7 +95,13 @@ sources:
     modality: [chemical]
     rights: {data_license: "CC-BY-4.0", redistribution: allowed}
     rejected_processings: ["zenodo record 7041849", "CPA sciplex_raw_chunk_* on BCS"]
-    unresolved: ["download pending"]
+    unresolved: ["compound registry (PubChem/ChEMBL) for cross-source identity and P10 target audit"]
+    card:
+      design: "sci-Plex3 nuclear hashing chemical screen: 188 compounds x 4 doses (10, 100, 1000, 10000 nM) in A549, K562 and MCF7 at 24 h, plus a 72 h A549 subset; each compound x dose arm is 2 wells on 2 plates (rep1/rep2); 2 vehicle wells per plate. scPerturb v1.4 matrix over a combined human+mouse reference."
+      controls: "Plate-matched vehicle: the vehicle cells on the arm's own two plates (one shared bootstrap per plate pair); the context-pooled vehicle estimate is stored as a sensitivity (DR-014)."
+      scale: "Raw counts; library = obs.ncounts; human (ENSG) features only enter the universe."
+      independent_units: "conditional_screen: 2 wells per arm is too few for replicate-population inference; rep1/rep2 agreement is reported as a reproducibility ceiling."
+      coverage_limits: "Compounds are identified by source name until a registry is pinned; T-D11 author-annotation and Y-gene checks must pass, and the superseded v1.0 processing must be rejected by them. The 21 arms excluded for < 50 cells are almost all cytotoxic compounds at high dose (HDAC inhibitors, flavopiridol, YM155, Ro 31-8220): their absence is informative (loss of viability), is reported and never imputed, and dose-response tasks must not treat surviving arms as a random sample."
   D07:
     title: "PertReasonQA"
     accession: "hf:yiminggao618/PertReasonQA@73ee605"

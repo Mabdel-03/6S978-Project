@@ -1,0 +1,88 @@
+# Split profiles (spec §8.1-8.2; plan C1-C7). Frozen before any outcome-based analysis: assignment reads only
+# unit metadata and lineage graphs (never outcomes). Salts are part of the frozen manifest; changing one is a new
+# split version, never a silent re-roll.
+schema_version: "1.0.0"
+split_version: "v0.1.0"
+fractions: {train: 0.70, dev: 0.15, test: 0.15}
+# hard material-lineage components always stay together; the essential~GWPS near-replicate soft link is hardened
+# for every target-grouped profile (a K562 target seen in one screen is seen in both)
+harden_soft: [near_replicate_screen]
+study_of:        # G07 study axis per source (protocol/lab lineage)
+  D02: replogle2022
+  D03: nadig2025
+  D04: norman2019
+  D05: adamson2016
+  D06: srivatsan2020
+profiles:
+  G01:
+    name: pair
+    kind: grouped_hash          # one intervention-context outcome held out; the same target may be seen elsewhere
+    salt: "perturb-eval/v0.1.0/G01"
+  G02:
+    name: target
+    kind: grouped_hash
+    by_target: true             # all outcomes containing a target, incl. combinations, across contexts/aliases
+    use_target_identity: true   # readthrough constituents grouped with their parent symbols (C3)
+    salt: "perturb-eval/v0.1.0/G02"
+  G03:
+    name: family
+    kind: grouped_hash
+    by_target: true
+    use_target_identity: true
+    family: {source: hgnc_leaf_gene_groups, max_group_size: 50}
+    max_group_frac: 0.05        # giant-component rule (C6): report and exclude, never re-balance
+    salt: "perturb-eval/v0.1.0/G03"
+  G04:
+    name: context
+    kind: leave_group_out
+    axis: cell_line
+    held_out: [K562]            # C7: all K562 treated outcomes across every source (Replogle, Norman, Adamson, sci-Plex3)
+    control_access: control_conditioned
+    salt: "perturb-eval/v0.1.0/G04"
+  G05:
+    name: target_context
+    kind: crossed
+    target_profile: G02
+    context_profile: G04
+  G06:
+    name: combination
+    kind: combination
+    sources: [D04]              # Norman pairs; Adamson combinations are descriptive only (DR-007)
+    singles_salt: "perturb-eval/v0.1.0/G06/singles"
+    combos_salt: "perturb-eval/v0.1.0/G06/combos"
+  G07:
+    name: study
+    kind: leave_group_out
+    axis: study
+    held_out: [nadig2025]       # Nadig HepG2/Jurkat vs Replogle K562/RPE1: study and context are confounded
+    interpretation: "joint(study+context)"
+    restrict_sources: [D02, D03]
+    salt: "perturb-eval/v0.1.0/G07"
+  G08i:
+    name: dose_interpolation
+    kind: dose_fold
+    sources: [D06]
+    test_doses: ["100nM", "1000nM"]
+    fold: interpolation
+  G08e:
+    name: dose_extrapolation
+    kind: dose_fold
+    sources: [D06]
+    test_doses: ["10000nM"]
+    fold: extrapolation
+  G09a:
+    name: modality_crispra
+    kind: leave_group_out
+    axis: modality
+    held_out: [crispra]         # recipient: CRISPRa (Norman) under the declared CRISPRi -> CRISPRa target mapping
+    salt: "perturb-eval/v0.1.0/G09a"
+  G09c:
+    name: modality_chemical
+    kind: leave_group_out
+    axis: modality
+    held_out: [chemical]        # recipient: compounds (sci-Plex3); P10 mapping audited separately
+    salt: "perturb-eval/v0.1.0/G09c"
+  G10:
+    name: prospective
+    kind: unavailable
+    reason: "no experiment unavailable before the protocol/model freeze has been registered"

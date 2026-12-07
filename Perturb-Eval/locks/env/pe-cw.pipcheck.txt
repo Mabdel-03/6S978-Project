@@ -1,0 +1,19 @@
+Using Python 3.10.21 environment at: /orcd/compute/bcs/001/mabdel03/perturb-eval/envs/pe-cw
+Checked 133 packages in 37ms
+Found 16 incompatibilities
+The package `scib` requires `pandas<2`, but `2.1.4` is installed
+The package `scib` requires `scikit-misc`, but it's not installed
+The package `scib` requires `leidenalg`, but it's not installed
+The package `scib` requires `pydot`, but it's not installed
+The package `scib` requires `igraph>=0.10`, but it's not installed
+The package `scgpt` requires `cell-gears<0.0.3`, but it's not installed
+The package `scgpt` requires `datasets>=2.3.0,<3.0.0`, but `5.0.1` is installed
+The package `scgpt` requires `leidenalg>=0.8.10,<0.9.0`, but it's not installed
+The package `scgpt` requires `llvmlite>=0.38.0,<0.39.0`, but `0.50.0` is installed
+The package `scgpt` requires `numba>=0.55.1,<0.56.0`, but `0.68.1` is installed
+The package `scgpt` requires `orbax<0.1.8`, but it's not installed
+The package `scgpt` requires `pandas==1.3.5`, but `2.1.4` is installed
+The package `scgpt` requires `scikit-misc>=0.1.4,<0.2.0`, but it's not installed
+The package `scgpt` requires `scvi-tools>=0.16.0,<0.17.0`, but it's not installed
+The package `scgpt` requires `torch==1.13.0`, but `2.1.2` is installed
+The package `scgpt` requires `torchtext==0.14.0`, but it's not installed

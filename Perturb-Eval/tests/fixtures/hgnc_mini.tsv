@@ -1,0 +1,9 @@
+hgnc_id	symbol	name	locus_group	locus_type	status	alias_symbol	prev_symbol	gene_group_id	ensembl_gene_id
+HGNC:1	ATF6	activating transcription factor 6	protein-coding gene	gene with protein product	Approved	ATF6A			ENSG00000118217
+HGNC:2	ERN1	endoplasmic reticulum to nucleus signaling 1	protein-coding gene	gene with protein product	Approved	IRE1|IRE1A			ENSG00000178607
+HGNC:3	EIF2AK3	eIF2alpha kinase 3	protein-coding gene	gene with protein product	Approved	PERK|SHARED			ENSG00000172071
+HGNC:4	XBP1	X-box binding protein 1	protein-coding gene	gene with protein product	Approved	SHARED	XBP2		ENSG00000100219
+HGNC:5	CBLL1	Cbl proto-oncogene like 1	protein-coding gene	gene with protein product	Approved				ENSG00000105879
+HGNC:6	KLF1	KLF transcription factor 1	protein-coding gene	gene with protein product	Approved				ENSG00000105610
+HGNC:7	ATF6-ERN1	ATF6-ERN1 readthrough	non-coding RNA	readthrough	Approved				
+HGNC:8	OLDSYM	withdrawn	other	unknown	Entry Withdrawn				

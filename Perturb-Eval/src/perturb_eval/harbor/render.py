@@ -41,6 +41,8 @@ class TaskBundle:
     oracle_submission: bytes | None
     oracle_execution: bytes | None
     metadata: dict[str, Any] = field(default_factory=dict)
+    extra_tests: dict[str, bytes] = field(default_factory=dict)  # private verifier files, e.g. gold_profile.npz
+    oracle_profiles: dict[str, bytes] = field(default_factory=dict)  # profiles/<name>.npz for the oracle
 
     @property
     def episode_sha256(self) -> str:
@@ -96,6 +98,10 @@ def _write_tests(tests: Path, b: TaskBundle) -> None:
     (tests / "gold.json").write_bytes(canonical_bytes(b.gold))
     (tests / "episode.json").write_bytes(canonical_bytes(b.episode))
     (tests / "receipt.json").write_bytes(canonical_bytes(b.receipt))
+    for name, data in sorted(b.extra_tests.items()):
+        if "/" in name or name in ("gold.json", "episode.json", "receipt.json", "grade.py", "test.sh"):
+            raise ValueError(f"refusing extra test file {name!r}")
+        (tests / name).write_bytes(data)
 
 
 def _write_solution(sol: Path, b: TaskBundle) -> None:
@@ -106,6 +112,13 @@ def _write_solution(sol: Path, b: TaskBundle) -> None:
     (sol / "solve.sh").chmod(0o755)
     (sol / "submission.json").write_bytes(b.oracle_submission)
     (sol / "execution.json").write_bytes(b.oracle_execution)
+    if b.oracle_profiles:
+        (sol / "profiles").mkdir()
+        for rel, data in sorted(b.oracle_profiles.items()):
+            name = rel.removeprefix("profiles/")
+            if "/" in name or not name.endswith(".npz"):
+                raise ValueError(f"refusing oracle profile path {rel!r}")
+            (sol / "profiles" / name).write_bytes(data)
 
 
 def _toml_value(v: Any) -> str:

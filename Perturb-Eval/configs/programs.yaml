@@ -1,0 +1,61 @@
+# P05 programs (spec §6.5): frozen external gene sets. Changing this file is a new label version.
+schema_version: "1.0.0"
+min_members_in_universe: 10
+hallmark:
+  path: raw/REF_MSIGDB/h.all.v2025.1.Hs.symbols.gmt   # all 50 MSigDB Hallmark sets (CC BY 4.0)
+reactome:
+  path: raw/REF_REACTOME/ReactomePathways.gmt.zip
+  gmt_sha256: 6056fcd95dc8f09740c8bb64c2765bea1386ce91b9b19cd10bcd45d30451805c
+  rule: "human leaf pathways with 30-200 HGNC-resolved members, ordered by sha256('perturb-eval/v0.1.0/programs/reactome' + US + id), first 50"
+  n_candidates: 413
+  ids:
+    - R-HSA-420092   # Glucagon-type ligand receptors
+    - R-HSA-3928665   # EPH-ephrin mediated repulsion of cells
+    - R-HSA-349425   # Autodegradation of the E3 ubiquitin ligase COP1
+    - R-HSA-5693565   # Recruitment and ATM-mediated phosphorylation of repair and signaling p
+    - R-HSA-9022692   # Regulation of MECP2 expression and activity
+    - R-HSA-2132295   # MHC class II antigen presentation
+    - R-HSA-606279   # Deposition of new CENPA-containing nucleosomes at the centromere
+    - R-HSA-9845323   # Regulation of endogenous retroelements by Piwi-interacting RNAs (piRNA
+    - R-HSA-977225   # Amyloid fiber formation
+    - R-HSA-5694530   # Cargo concentration in the ER
+    - R-HSA-73772   # RNA Polymerase I Promoter Escape
+    - R-HSA-3214815   # HDACs deacetylate histones
+    - R-HSA-9958957   # NAD+ and Sirtuins regulate the circadian clock
+    - R-HSA-9662360   # Sensory processing of sound by inner hair cells of the cochlea
+    - R-HSA-9709570   # Impaired BRCA2 binding to RAD51
+    - R-HSA-1855170   # IPs transport between nucleus and cytosol
+    - R-HSA-419037   # NCAM1 interactions
+    - R-HSA-2644606   # Constitutive Signaling by NOTCH1 PEST Domain Mutants
+    - R-HSA-3769402   # Deactivation of the beta-catenin transactivating complex
+    - R-HSA-6802955   # Paradoxical activation of RAF signaling by kinase inactive BRAF
+    - R-HSA-1445148   # Translocation of SLC2A4 (GLUT4) to the plasma membrane
+    - R-HSA-2500257   # Resolution of Sister Chromatid Cohesion
+    - R-HSA-72702   # Ribosomal scanning and start codon recognition
+    - R-HSA-112382   # Formation of RNA Pol II elongation complex
+    - R-HSA-6799198   # Complex I biogenesis
+    - R-HSA-1236978   # Cross-presentation of soluble exogenous antigens (endosomes)
+    - R-HSA-72649   # Translation initiation complex formation
+    - R-HSA-2426168   # Activation of gene expression by SREBF (SREBP)
+    - R-HSA-381676   # Glucagon-like Peptide-1 (GLP1) regulates insulin secretion
+    - R-HSA-6790901   # rRNA modification in the nucleus and cytosol
+    - R-HSA-191859   # snRNP Assembly
+    - R-HSA-5658442   # Regulation of RAS by GAPs
+    - R-HSA-192823   # Viral mRNA Translation
+    - R-HSA-3899300   # SUMOylation of transcription cofactors
+    - R-HSA-6791226   # Major pathway of rRNA processing in the nucleolus and cytosol
+    - R-HSA-6804756   # Regulation of TP53 Activity through Phosphorylation
+    - R-HSA-141444   # Amplification  of signal from unattached  kinetochores via a MAD2  inh
+    - R-HSA-2467813   # Separation of Sister Chromatids
+    - R-HSA-5578749   # Transcriptional regulation by small RNAs
+    - R-HSA-9018519   # Estrogen-dependent gene expression
+    - R-HSA-3371453   # Regulation of HSF1-mediated heat shock response
+    - R-HSA-8853884   # Transcriptional Regulation by VENTX
+    - R-HSA-456926   # Thrombin signalling through proteinase activated receptors (PARs)
+    - R-HSA-1236974   # ER-Phagosome pathway
+    - R-HSA-5389840   # Mitochondrial translation elongation
+    - R-HSA-983170   # Antigen Presentation: Folding, assembly and peptide loading of class I
+    - R-HSA-5620912   # Anchoring of the basal body to the plasma membrane
+    - R-HSA-1660661   # Sphingolipid de novo biosynthesis
+    - R-HSA-8856825   # Cargo recognition for clathrin-mediated endocytosis
+    - R-HSA-1268020   # Mitochondrial protein import

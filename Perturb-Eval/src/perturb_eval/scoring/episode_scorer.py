@@ -153,8 +153,39 @@ def score_query(q: Query, g: GoldQuery, ans: Answer | None, cfg: dict[str, Any],
     raise ValueError(f"no scorer for prediction kind {pk}")
 
 
+def _score_profile_queries(episode: Episode, gq: dict[str, GoldQuery], answers: dict[str, Answer],
+                           profiles: dict | None, gold_arrays: dict | None) -> list[QueryResult]:
+    """P04: q kind numeric_delta <- the delta_profile artifact; signed_rank <- the ranked_genes artifact."""
+    from .profile_scorer import score_delta_profile, score_ranked
+
+    if gold_arrays is None:
+        raise ValueError("P04 gold arrays missing from the trusted tests bundle")  # verifier error
+    out = []
+    for q in episode.queries:
+        g = gq[q.query_id]
+        if not g.eligible:
+            out.append(QueryResult(q.query_id, False, False, None, "ineligible", {"reason": g.ineligibility_reason}))
+            continue
+        a = answers.get(q.query_id)
+        if a is None:
+            out.append(QueryResult(q.query_id, True, True, 0.0, "missing_answer", {}))
+            continue
+        if a.abstain:
+            out.append(QueryResult(q.query_id, True, True, 0.0, "abstained", {}))
+            continue
+        kind = "delta_profile" if q.prediction_kind is PredictionKind.numeric_delta else "ranked_genes"
+        art = (profiles or {}).get(kind)
+        if art is None:
+            out.append(QueryResult(q.query_id, True, True, 0.0, f"missing_{kind}", {}))
+            continue
+        m = score_delta_profile(gold_arrays, *art) if kind == "delta_profile" else score_ranked(gold_arrays, *art)
+        out.append(QueryResult(q.query_id, True, True, float(m["reward"]), "scored", m))
+    return out
+
+
 def score_episode(episode: Episode, gold: Gold, status: Status | str, submission: Submission | None,
-                  submission_error: str | None = None) -> EpisodeScore:
+                  submission_error: str | None = None, profiles: dict | None = None,
+                  gold_arrays: dict | None = None) -> EpisodeScore:
     """Score one trial. ``status`` is the trusted envelope status (or 'missing_submission' for nop)."""
     notes: list[str] = []
     gq = {g.query_id: g for g in gold.queries}
@@ -162,7 +193,8 @@ def score_episode(episode: Episode, gold: Gold, status: Status | str, submission
         raise ValueError("gold/episode query sets differ")  # verifier error, not a model failure
     cfg = gold.scorer.config
     n_eligible = sum(1 for g in gold.queries if g.eligible)
-    scorable = [q for q in episode.queries if gq[q.query_id].eligible and q.prediction_kind not in PROTOCOL_ONLY]
+    scorable = [q for q in episode.queries if gq[q.query_id].eligible
+                and (q.prediction_kind not in PROTOCOL_ONLY or gold.scorer.family == "P04")]
     reward_scope = "objective" if scorable else "protocol_only"
 
     def _all_fail(stat: str) -> EpisodeScore:
@@ -186,7 +218,10 @@ def score_episode(episode: Episode, gold: Gold, status: Status | str, submission
         notes.append("too many claims")
         return _all_fail("invalid_output")
     answers = {a.query_id: a for a in submission.answers}
-    qrs = [score_query(q, gq[q.query_id], answers.get(q.query_id), cfg, notes) for q in episode.queries]
+    if gold.scorer.family == "P04":
+        qrs = _score_profile_queries(episode, gq, answers, profiles, gold_arrays)
+    else:
+        qrs = [score_query(q, gq[q.query_id], answers.get(q.query_id), cfg, notes) for q in episode.queries]
     scored = [r for r in qrs if r.scored]
     reward = sum(r.correct or 0.0 for r in scored) / len(scored) if scored else 0.0
     answered = [r for r in scored if r.status == "scored"]

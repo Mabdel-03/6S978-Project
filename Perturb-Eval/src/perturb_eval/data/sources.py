@@ -239,11 +239,35 @@ def acquire_hf_dataset(entry: dict[str, Any], dest_dir: Path) -> dict[str, Any]:
 METHODS = {"copy": acquire_copy, "http": acquire_http, "git_tree": acquire_git_tree, "hf_dataset": acquire_hf_dataset}
 
 
+def _content_id(rec: dict[str, Any]) -> Any:
+    if rec.get("sha256"):
+        return rec["sha256"]
+    files = rec.get("files") or {}
+    return sorted((k, v.get("sha256")) for k, v in files.items())
+
+
+def _merge_receipt(path: Path, rec: dict[str, Any]) -> dict[str, Any]:
+    """Keep the first acquisition record (its timestamp is the lock time of a mutable upstream); a re-run only
+    appends a re-verification. Different content under the same name is a hard stop, never an overwrite."""
+    if path.exists():
+        old = json.loads(path.read_text())
+        if _content_id(old) != _content_id(rec):
+            raise SourceHardStop(f"{path.name}: content differs from the existing receipt")
+        old.setdefault("reverifications", []).append(
+            {"utc": rec.get("reverified_utc") or rec.get("acquired_utc") or utcnow(), "checks": rec.get("checks")})
+        rec = old
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True))
+    os.replace(tmp, path)
+    return rec
+
+
 def load_plan() -> dict[str, list[dict[str, Any]]]:
     return yaml.safe_load((CONFIG_DIR / "acquisition.yaml").read_text())["sources"]
 
 
-def acquire(root: Path, only: list[str] | None = None, receipts_dir: Path | None = None) -> dict[str, Any]:
+def acquire(root: Path, only: list[str] | None = None, receipts_dir: Path | None = None,
+            roles: list[str] | None = None) -> dict[str, Any]:
     plan = load_plan()
     results: dict[str, Any] = {}
     receipts_dir = receipts_dir or (root / "raw" / "_receipts")
@@ -254,13 +278,15 @@ def acquire(root: Path, only: list[str] | None = None, receipts_dir: Path | None
         dest = root / "raw" / sid
         dest.mkdir(parents=True, exist_ok=True)
         for entry in entries:
+            if roles and entry.get("role", "primary") not in roles:
+                continue
             key = f"{sid}/{entry['name']}"
             print(f"[acquire] {key} via {entry['method']}", flush=True)
             rec = METHODS[entry["method"]](entry, dest)
             rec.update({"source_id": sid, "name": entry["name"], "role": entry.get("role", "primary"),
                         "mutable_upstream": bool(entry.get("mutable_upstream")),
                         "declared": {k: v for k, v in entry.items() if k not in ("files",)}})
-            (receipts_dir / f"{sid}__{entry['name']}.json").write_text(json.dumps(rec, indent=1, sort_keys=True))
+            rec = _merge_receipt(receipts_dir / f"{sid}__{entry['name']}.json", rec)
             results[key] = rec
             print(f"[acquire] OK {key} sha256={rec.get('sha256', '(tree)')}", flush=True)
     return results
@@ -268,10 +294,16 @@ def acquire(root: Path, only: list[str] | None = None, receipts_dir: Path | None
 
 def write_lock(root: Path, lock_path: Path) -> dict[str, Any]:
     """Merge all receipts into locks/sources.lock.json (small, committed)."""
+    declared = {f"{sid}/{e['name']}": e.get("role", "primary") for sid, es in load_plan().items() for e in es}
     recs = {}
     for p in sorted((root / "raw" / "_receipts").glob("*.json")):
         r = json.loads(p.read_text())
-        recs[f"{r['source_id']}/{r['name']}"] = r
+        k = f"{r['source_id']}/{r['name']}"
+        # the role is a declaration (acquisition.yaml), not content: receipts stay immutable, the lock carries the
+        # current declared role and keeps the role recorded at acquisition when they differ
+        if k in declared and declared[k] != r.get("role"):
+            r = {**r, "role_at_acquisition": r.get("role"), "role": declared[k]}
+        recs[k] = r
     lock = {"schema_version": "1.0.0", "generated_utc": utcnow(), "root_relative": "raw/", "entries": recs}
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path.write_text(json.dumps(lock, indent=1, sort_keys=True))

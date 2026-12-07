@@ -29,7 +29,7 @@ data = ["h5py>=3.9", "anndata>=0.10"]
 serve = ["fastapi>=0.110", "uvicorn>=0.27"]
 analysis = ["matplotlib>=3.8"]
 review = ["anthropic>=1.0"]
-test = ["pytest>=8", "jsonschema>=4"]
+test = ["pytest>=8", "jsonschema>=4", "scikit-learn>=1.4"]  # sklearn: B6 parity fixture only
 
 [project.scripts]
 perturb-eval = "perturb_eval.cli:app"

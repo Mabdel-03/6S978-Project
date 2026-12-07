@@ -1,0 +1,52 @@
+{
+ "architectures": [
+  "GPTNeoXForCausalLM"
+ ],
+ "files": {
+  "config.json": {
+   "blob": "77b8c37035220a1a2a64b6d3871b20afe244ce8b",
+   "bytes": 900,
+   "sha256": "cbb29a05dabd5f8596b8e766e7018131cadc31d47dedfc416498f159123f2a5a"
+  },
+  "generation_config.json": {
+   "blob": "ea61db8e6a78c503b897416b76803f87ecd9e484",
+   "bytes": 133,
+   "sha256": "c4031368f42d67516d394d8c5f846ed693da67fc428a13f9a10dfd85e4303e13"
+  },
+  "model.safetensors": {
+   "blob": "8218b1eaff093409f1bea289cc772f2e2997546bcb7efff5a03c0965c6abbf12",
+   "bytes": 1621370224,
+   "sha256": "8218b1eaff093409f1bea289cc772f2e2997546bcb7efff5a03c0965c6abbf12"
+  },
+  "special_tokens_map.json": {
+   "blob": "330140f0678dc92ae683e1c1cccffc6a001251ae",
+   "bytes": 473,
+   "sha256": "57491904f8680d4b52ed440f1f7ba48cad1c31ecf3eb453b03484e6ff4723ae8"
+  },
+  "tokenizer.json": {
+   "blob": "eb39a3d940ed41b696b46287f39ba3b76aad03f6",
+   "bytes": 2114042,
+   "sha256": "870f4e2baa6b683221fa52004d5d6f40ab8c9d31961617304b78c910c2c3caf2"
+  },
+  "tokenizer_config.json": {
+   "blob": "67bcd0e4f9dbed18bf3688e6c68c40ae25563c66",
+   "bytes": 4845,
+   "sha256": "3c4f587ac3a67c3964d3e84248f95ffc8e4f0e64d9de677692df39aa35eb2d11"
+  },
+  "trainer_state.json": {
+   "blob": "a439198593b34ce523c5d0c5f1c71ee2f3e523c4",
+   "bytes": 62289,
+   "sha256": "fcb81bfb2bdc916e423d2a5a8d9ba7907f478ab20bfcb33d976d93fbd84471ba"
+  }
+ },
+ "files_digest": "5409174f7c06b1ea0b0416068081c8402770ca2af421249616429d067f3f0179",
+ "license": null,
+ "max_position_embeddings": 8192,
+ "model_type": "gpt_neox",
+ "repo_id": "vandijklab/C2S-Pythia-410m-diverse-single-and-multi-cell-tasks",
+ "resolved_utc": "2026-12-06T23:03:37Z",
+ "revision": "51f7c9d46776273ea4732ddaf494d1db733ca5d6",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/model_weights/hf_hub/models--vandijklab--C2S-Pythia-410m-diverse-single-and-multi-cell-tasks/snapshots/51f7c9d46776273ea4732ddaf494d1db733ca5d6",
+ "system_id": "c2s_original_410m"
+}

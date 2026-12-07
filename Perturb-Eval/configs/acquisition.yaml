@@ -52,16 +52,40 @@ sources:
        url: "https://zenodo.org/api/records/13350497/files/NormanWeissman2019_filtered.h5ad/content",
        publisher_md5: c870e6967d91c017d9da827bab183cd6}
   D05:
-    - {name: adamson_2016_upr_epistasis.h5ad, method: http, bytes: 139059637,
+    # pertpy copy: spec-named URL, count-identical to the GEO import (DR-013), cross-check only, not the store source
+    - {name: adamson_2016_upr_epistasis.h5ad, method: http, bytes: 139059637, role: cross_check_copy,
        url: "https://exampledata.scverse.org/pertpy/adamson_2016_upr_epistasis.h5ad",
        prior_sha256: 6c6eca0f53f8887b86597e2a4ff512ff2b2d3d9c78ee7deec9a6e7d6ae859d01}
     - {name: scperturb_AdamsonWeissman2016_GSM2406677_10X005.h5ad, method: http, bytes: 139059637, role: lineage_copy,
        url: "https://zenodo.org/api/records/13350497/files/AdamsonWeissman2016_GSM2406677_10X005.h5ad/content",
        publisher_md5: 8657391920e7f8b3e6fd52745777002a}
+    # GEO author files for GSM2406677 ("Epistasis experiment cells", cellranger 1.1, hg19). The barcode suffix is the
+    # gem group = treatment (methods, PMC5315571: "tunicamycin-treated cells have gemgroup 1 ..., thapsigargin-treated
+    # cells have gemgroup 2, and the DMSO-treated cells have gemgroup 3"), which the h5ad copies above dropped.
+    # GEO publishes no checksum: integrity is verified by count-matrix identity with the two h5ad copies (G2).
+    - {name: GSM2406677_10X005_matrix.mtx.txt.gz, method: http, bytes: 199715348, role: author_primary,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM2406nnn/GSM2406677/suppl/GSM2406677_10X005_matrix.mtx.txt.gz"}
+    - {name: GSM2406677_10X005_barcodes.tsv.gz, method: http, bytes: 58348, role: author_primary,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM2406nnn/GSM2406677/suppl/GSM2406677_10X005_barcodes.tsv.gz"}
+    - {name: GSM2406677_10X005_genes.tsv.gz, method: http, bytes: 257091, role: author_primary,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM2406nnn/GSM2406677/suppl/GSM2406677_10X005_genes.tsv.gz"}
+    - {name: GSM2406677_10X005_cell_identities.csv.gz, method: http, bytes: 184186, role: author_primary,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM2406nnn/GSM2406677/suppl/GSM2406677_10X005_cell_identities.csv.gz"}
   D06:
     - {name: SrivatsanTrapnell2020_sciplex3.h5ad, method: http, bytes: 2526631614,
        url: "https://zenodo.org/api/records/13350497/files/SrivatsanTrapnell2020_sciplex3.h5ad/content",
        publisher_md5: c9e70629505d98c7ca1a837f62b14e89}
+    # Author feature/cell metadata for GSM4150378 (GEO; no publisher checksum): T-D11 alignment reference for the
+    # scPerturb v1.4 matrix (spec §5.5: "including the corrected sci-Plex3 header handling").
+    - {name: GSM4150378_sciPlex3_A549_MCF7_K562_screen_gene.annotations.txt.gz, method: http, bytes: 806168,
+       role: author_metadata,
+       url: "https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4150nnn/GSM4150378/suppl/GSM4150378_sciPlex3_A549_MCF7_K562_screen_gene.annotations.txt.gz"}
+    # T-D11 negative control ONLY: the superseded scPerturb v1.0 (record 7041849) sci-Plex3 file with the documented
+    # gene-annotation error. It never supplies benchmark data (spec §5.5); the alignment checks must REJECT it.
+    - {name: known_bad_scperturb_v1.0_SrivatsanTrapnell2020_sciplex3.h5ad, method: http, bytes: 2456030368,
+       role: known_bad_negative_control,
+       url: "https://zenodo.org/api/records/7041849/files/SrivatsanTrapnell2020_sciplex3.h5ad/content",
+       publisher_md5: d1f51b9f8de35ca07638132539da9a99}
   D07:
     - {name: PertReasonQA, method: hf_dataset, repo: yiminggao618/PertReasonQA,
        revision: 73ee605ac380fbc7eab69191bb78eda3b9411ec5}
@@ -74,6 +98,9 @@ sources:
        url: "https://storage.googleapis.com/public-download-files/hgnc/csv/csv/genefamily_db_tables/gene_has_family.csv"}
     - {name: hgnc_hierarchy.csv, method: http, mutable_upstream: true,
        url: "https://storage.googleapis.com/public-download-files/hgnc/csv/csv/genefamily_db_tables/hierarchy.csv"}
+  REF_MSIGDB:  # MSigDB Hallmark (CC BY 4.0); versioned release file, public URL, no account or click-through
+    - {name: h.all.v2025.1.Hs.symbols.gmt, method: http,
+       url: "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2025.1.Hs/h.all.v2025.1.Hs.symbols.gmt"}
   REF_REACTOME:
     - {name: ReactomePathways.gmt.zip, method: http, mutable_upstream: true,
        url: "https://reactome.org/download/current/ReactomePathways.gmt.zip"}
