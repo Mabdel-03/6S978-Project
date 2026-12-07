@@ -1,0 +1,25 @@
+# Perturbation Benchmark Extensions (`bench_ext`, separately versioned)
+
+This directory documents separately versioned extensions to the team's `bench/v1` evidence-vs-label
+benchmark (`benchmark/README.md`). Every script reads `bench/v1` (or local pilot directories)
+**read-only** and writes outputs under a dedicated versioned root (`$EXT_ROOT`, default
+`/orcd/scratch/orcd/013/lesterhg/bench_ext` on ORCD or git-ignored `runs/bench_ext/` locally).
+
+## Strict Hygiene Rules
+1. Never modify, overwrite, or rerun `bench/v1/items.jsonl` or existing `bench/v1/preds/*.jsonl`.
+2. Never pool the small Qwen3-8B pilots (`experiments/perturb_mechanisms/`: Adamson, HepG2, RPE1,
+   K562) with each other or with `bench/v1`.
+3. Never commit raw prompts, predictions, curated reference sheets, or `key.json` files to Git.
+   Only code and aggregate tables/summaries are version-controlled.
+
+## Extension Suite
+
+| Version / Module | Question Addressed | Command / Slurm Job |
+|---|---|---|
+| `v1_grounding_audit` (`bench_ext.grounding_audit`) | Do `MECHANISM:` explanations cite shown genes in the *right* direction vs invert them? Do they suppress trace doubt or decorate post-hoc? Do `hidden_real` vs `hidden_flip` produce sign-invariant narratives? Does drug `LR` depend on INN stems? | `python -m dnaharness.bench_ext.grounding_audit bench --bench $BENCH_V1 --out-dir $EXT_ROOT/v1_grounding_audit` |
+| `v1_traces_judge` (`bench.judge --traces`) | Blinded LLM judgement of `<think>` traces (`doubts_label`, `relies_on_label`) on existing `v1` predictions | `TRACES=1 sbatch slurm/bench_ext_judge.sbatch Qwen/Qwen3-32B` |
+| `v1_second_judge` (`bench_ext.second_judge`) | Does a non-Qwen judge agree with `Qwen3-32B` on answers (`mech_consistent`, `mech_correct_gold`, `flags_conflict`, `dir_grounded`, `dir_contradicted`) and blinded traces? | `SECOND_JUDGE=1 sbatch slurm/bench_ext_judge.sbatch <non-Qwen-judge>` |
+| `v1_crossfamily` (`bench_ext.stratified`) | Do `ES`, `LR`, `RD`, `SU`, `RR`, `XC`, `DS`, `MR`, `GL` generalize to non-Qwen model families (Llama, Gemma, DeepSeek, Mistral, frontier APIs) and `Qwen3-*-nothink`? | `sbatch slurm/bench_ext_run.sbatch <model> $EXT_ROOT/v1_crossfamily` |
+| `v1_conflict_flag` (`bench_ext.probes`) | Is `0/1,756` conflict flagging in `v1` caused by the 3-line answer format, or do models still fail to detect/report conflicts given an explicit `EVIDENCE_CONFLICT: yes\|no` line? | `sbatch slurm/bench_ext_run.sbatch <model> $EXT_ROOT/v1_conflict_flag` |
+| `v1_opaque_kd` (`bench_ext.probes`) | Does knockdown `LR` stay near 1.00 when gene symbols do **not** share lexical prefixes (`RPL*`, `MRPL*`, `PSM*`, ...) with the class label? | `sbatch slurm/bench_ext_run.sbatch <model> $EXT_ROOT/v1_opaque_kd` |
+| `v1_verifier_arm` (`bench_ext.verifier_arm`) | Does a zero-leakage programmatic verifier checking prompt-internal retrieval consistency and directional grounding fix `RD`, `SU`, `XC`, and `DS` where prompting & SFT shortcuts failed? | `sbatch slurm/bench_ext_verifier.sbatch <model> $EXT_ROOT/v1_verifier_arm` |

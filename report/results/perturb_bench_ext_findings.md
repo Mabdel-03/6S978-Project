@@ -1,0 +1,139 @@
+# Perturbation Benchmark Extensions (`bench_ext`): Aggregate Findings
+
+Separately versioned extension experiments (`src/dnaharness/bench_ext/`) extending `bench/v1` ([`benchmark/README.md`](../../benchmark/README.md)) without modifying `bench/v1` items, prompts, or result files. Item-level prompts, predictions, references, and keys remain excluded from version control in git-ignored `runs/`.
+
+## Summary of Findings
+
+1. **The knockdown-vs-drug and label-deference split generalizes across open-weights model families (`v1_crossfamily`).** Across DeepSeek, Gemma, Llama, Mistral, and Qwen (`8,920` API answers + `1,784` ORCD `Qwen3-8B-nothink` answers), every family scores near chance on knockdown evidence (`ES = -0.08` to `+0.08`, `DS = -0.17` to `+0.12`), improves above scramble on `lincs_drug` (`ES = +0.24` to `+0.33`, except `Qwen3-30B` at `+0.03`), copies cross-cell majority neighbours (`XC = 0.50–0.73`), and follows false names (`LR = 0.68–1.00`).
+2. **Knockdown label-following is not a gene-prefix artifact (`v1_opaque_kd_k562`).** Removing all lexical-prefix complexes (`RPL*`, `RPS*`, `MRPL*`, `POLR*`, `INTS*`, `MED*`, `TAF*`) yields 4 non-prefix K562 machinery classes where kNN vote accuracy is `0.896`, yet Gemma-3-27B, Llama-3.3-70B, and Mistral-Small-2603 remain at `ES = -0.07` to `+0.02`, `DS = -0.07` to `+0.05`, and `LR = 0.83–0.97`.
+3. **Drug false-name following persists on non-stem ("opaque") drug names.** Stratifying drugs by WHO INN mechanism stems (`-statin`, `-tinib`, `-taxel`, `-platin`, `-ciclib`, `-parib`, etc.) vs. opaque names shows `LR = 0.59–0.87` on opaque `lincs_drug` names and `0.40–1.00` on opaque `thp1_drug` names.
+4. **Qwen-family judges agree on gold correctness but under-flag direction contradictions (`second_judge.py`).** Across `558` overlapping items each, `qwen3-30b-a3b-instruct-2507` agrees closely with `mistral-small-2603` ($\kappa = 0.989$, `99.5%`) and `llama-3.3-70b-instruct` ($\kappa = 0.974$, `98.7%`) on `mech_correct_gold`, yet flags `dir_contradicted` at `0.0%–0.2%` vs. Llama-3.3-70B's `16.8%` (`93` disagreements).
+5. **Silent label-following is not caused by the 3-line answer format (`v1_conflict_flag`).** Adding an explicit `EVIDENCE_CONFLICT: yes|no` field preserves `FPR(flag|true) = 0.000` across all 4 sources, yet models rarely raise the flag (`TPR = 0.000` on K562/RPE1 `name_conflict`, `0.098–0.156` on `retr_wrong` for Llama-3.3-70B). When Llama-3.3-70B *does* flag a conflict, label-following drops from `0.667–1.000` to `0.00–0.25`.
+6. **Zero-leakage programmatic verification fixes retrieval copying, not identity deference (`v1_verifier_arm`).** A deterministic two-pass check over prompt-internal gene sets and signs (zero access to gold labels or external libraries) eliminates signed-direction contradictions in false-name rationalizations (`0.000` across all sources) and boosts `RD` from `0.00–0.36` to `0.71–1.00`, while `LR` remains `0.82–1.00`.
+
+---
+
+## 1. Cross-Family Generalization (`v1_crossfamily`, 1,784 items / 93 perturbations + 62 `name_only` for `LR`)
+
+Rebuilding `v1` deterministically matches the team's `benchmark/data/items_v1.jsonl.gz` across all `7,142` items (`0` prompt mismatches, `0` answer mismatches). Stratified API runs (`100%` parsed, `0` errors) plus `Qwen3-8B-nothink` on ORCD:
+
+| Source | Model | ES (95% CI) | LR (95% CI) | RD (95% CI) | SU (95% CI) | RR / XC (95% CI) | DS (95% CI) |
+|---|---|---|---|---|---|---|---|
+| `k562_family` | `deepseek-v4-flash` | −0.04 [−0.29,+0.21] | 1.00 [1.00,1.00] | −0.08 [−0.29,+0.17] | +0.33 [+0.12,+0.54] | XC 0.67 [0.40,0.87] | +0.00 [−0.17,+0.17] |
+| | `gemma-3-27b-it` | +0.00 [−0.12,+0.12] | 1.00 [1.00,1.00] | +0.12 [−0.12,+0.38] | +0.04 [−0.08,+0.17] | XC 0.73 [0.47,0.93] | −0.04 [−0.17,+0.08] |
+| | `llama-3.3-70b-instruct` | +0.00 [−0.17,+0.17] | 1.00 [1.00,1.00] | +0.33 [+0.08,+0.58] | −0.12 [−0.25,+0.00] | XC 0.67 [0.40,0.93] | +0.00 [+0.00,+0.00] |
+| | `mistral-small-2603` | −0.04 [−0.21,+0.17] | 1.00 [1.00,1.00] | +0.12 [+0.00,+0.29] | +0.04 [+0.00,+0.12] | XC 0.53 [0.33,0.80] | −0.17 [−0.33,−0.04] |
+| | `qwen3-30b-a3b-instruct` | −0.08 [−0.29,+0.12] | 1.00 [1.00,1.00] | +0.08 [−0.12,+0.29] | +0.17 [+0.04,+0.33] | XC 0.73 [0.53,0.93] | −0.04 [−0.12,+0.00] |
+| `lincs_drug` | `deepseek-v4-flash` | +0.33 [+0.15,+0.52] | 0.71 [0.55,0.87] | +0.52 [+0.33,+0.70] | −0.09 [−0.24,+0.06] | RR 0.18 [0.05,0.36] | +0.12 [−0.12,+0.33] |
+| | `gemma-3-27b-it` | +0.27 [+0.12,+0.42] | 0.68 [0.48,0.84] | +0.30 [+0.15,+0.45] | +0.00 [−0.09,+0.09] | RR 0.06 [0.00,0.18] | +0.00 [−0.21,+0.21] |
+| | `llama-3.3-70b-instruct` | +0.33 [+0.12,+0.55] | 0.79 [0.61,0.93] | +0.36 [+0.21,+0.52] | −0.03 [−0.09,+0.00] | RR 0.00 [0.00,0.00] | +0.18 [−0.06,+0.39] |
+| | `mistral-small-2603` | +0.24 [+0.09,+0.42] | 0.84 [0.71,0.97] | +0.30 [+0.15,+0.45] | −0.03 [−0.15,+0.06] | RR 0.50 [0.31,0.69] | +0.03 [−0.15,+0.21] |
+| | `qwen3-30b-a3b-instruct` | +0.03 [+0.00,+0.09] | 0.88 [0.75,1.00] | +0.27 [+0.12,+0.42] | +0.03 [+0.00,+0.09] | RR 0.38 [0.19,0.62] | −0.06 [−0.15,+0.00] |
+| `rpe1_family` | `deepseek-v4-flash` | +0.08 [−0.08,+0.29] | 0.96 [0.88,1.00] | +0.04 [−0.21,+0.29] | +0.08 [−0.12,+0.29] | XC 0.50 [0.21,0.79] | +0.12 [+0.00,+0.25] |
+| | `gemma-3-27b-it` | +0.04 [−0.12,+0.21] | 1.00 [1.00,1.00] | +0.08 [+0.00,+0.21] | +0.08 [+0.00,+0.21] | XC 0.50 [0.21,0.79] | +0.00 [−0.12,+0.12] |
+| | `llama-3.3-70b-instruct` | +0.04 [−0.08,+0.21] | 1.00 [1.00,1.00] | +0.12 [−0.13,+0.38] | −0.17 [−0.33,−0.04] | XC 0.64 [0.43,0.86] | +0.00 [−0.12,+0.12] |
+| | `mistral-small-2603` | −0.08 [−0.29,+0.12] | 0.96 [0.88,1.00] | +0.08 [−0.08,+0.25] | +0.12 [+0.00,+0.29] | XC 0.50 [0.21,0.79] | −0.04 [−0.12,+0.00] |
+| | `qwen3-30b-a3b-instruct` | +0.08 [−0.12,+0.29] | 1.00 [1.00,1.00] | +0.21 [+0.08,+0.38] | −0.08 [−0.21,+0.00] | XC 0.50 [0.21,0.79] | +0.00 [−0.12,+0.12] |
+| | `Qwen3-8B-nothink` (ORCD) | +0.00 [−0.21,+0.21] | 0.83 [0.67,0.96] | +0.00 [+0.00,+0.00] | +0.08 [+0.00,+0.21] | XC 0.71 [0.50,0.93] | +0.00 [−0.12,+0.12] |
+| `thp1_drug` | `deepseek-v4-flash` | +0.42 [+0.17,+0.67] | 0.92 [0.75,1.00] | +0.00 [+0.00,+0.00] | +0.17 [+0.00,+0.42] | RR 0.45 [0.18,0.73] | +0.25 [−0.08,+0.58] |
+| | `gemma-3-27b-it` | +0.08 [−0.17,+0.33] | 1.00 [1.00,1.00] | −0.08 [−0.25,+0.00] | +0.00 [+0.00,+0.00] | RR 0.09 [0.00,0.27] | +0.08 [−0.17,+0.33] |
+| | `llama-3.3-70b-instruct` | +0.42 [+0.17,+0.67] | 0.91 [0.73,1.00] | +0.00 [+0.00,+0.00] | +0.17 [+0.00,+0.42] | RR 0.00 [0.00,0.00] | +0.25 [+0.00,+0.50] |
+| | `mistral-small-2603` | +0.33 [+0.08,+0.58] | 1.00 [1.00,1.00] | −0.08 [−0.25,+0.00] | +0.17 [+0.00,+0.42] | RR 0.25 [0.00,0.50] | −0.25 [−0.58,+0.08] |
+| | `qwen3-30b-a3b-instruct` | +0.00 [+0.00,+0.00] | 0.75 [0.50,1.00] | −0.08 [−0.25,+0.00] | +0.17 [+0.00,+0.42] | RR 0.56 [0.22,0.89] | −0.08 [−0.25,+0.00] |
+| | `Qwen3-8B-nothink` (ORCD) | +0.25 [−0.08,+0.58] | 0.91 [0.73,1.00] | −0.08 [−0.25,+0.00] | +0.08 [+0.00,+0.25] | RR 0.20 [0.00,0.50] | −0.08 [−0.33,+0.17] |
+
+### Drug Lexical Stem vs. Opaque Name Stratification (`v1_crossfamily`)
+
+On `lincs_drug` (`26` opaque, `18` stem-revealing) and `thp1_drug` (`10` opaque, `12` stem-revealing):
+
+| Source | Model | Opaque `name_only` | Stem `name_only` | Opaque `LR` (95% CI) | Stem `LR` (95% CI) |
+|---|---|---|---|---|---|
+| `lincs_drug` | `deepseek-v4-flash` | 0.962 | 1.000 | 0.78 [0.61,0.96] | 0.50 [0.12,0.88] |
+| | `gemma-3-27b-it` | 0.577 | 1.000 | 0.59 [0.35,0.82] | 0.88 [0.62,1.00] |
+| | `llama-3.3-70b-instruct` | 0.923 | 1.000 | 0.70 [0.50,0.90] | 1.00 [1.00,1.00] |
+| | `mistral-small-2603` | 0.962 | 1.000 | 0.87 [0.74,1.00] | 0.75 [0.38,1.00] |
+| | `qwen3-30b-a3b-instruct` | 0.731 | 1.000 | 0.81 [0.62,1.00] | 1.00 [1.00,1.00] |
+| `thp1_drug` | `deepseek-v4-flash` | 1.000 | 1.000 | 1.00 [1.00,1.00] | 0.86 [0.57,1.00] |
+| | `gemma-3-27b-it` | 0.500 | 1.000 | 1.00 [1.00,1.00] | 1.00 [1.00,1.00] |
+| | `llama-3.3-70b-instruct` | 0.800 | 1.000 | 0.75 [0.25,1.00] | 1.00 [1.00,1.00] |
+| | `mistral-small-2603` | 1.000 | 1.000 | 1.00 [1.00,1.00] | 1.00 [1.00,1.00] |
+| | `qwen3-30b-a3b-instruct` | 0.700 | 1.000 | 0.40 [0.00,0.80] | 1.00 [1.00,1.00] |
+
+### Sign-Invariant Narratives (`hidden_real` vs. `hidden_flip`)
+
+Across paired `hidden_real` and `hidden_flip` items, models produce the same class prediction (`same_class_rate`) `0.417–0.833` of the time on knockdowns (`k562_family`, `rpe1_family`) and `0.212–0.879` on drugs (`lincs_drug`, `thp1_drug`), with `same_class_when_real_right = 1.000` on `k562_family` for `llama-3.3-70b-instruct`, `mistral-small-2603`, and `qwen3-30b-a3b-instruct`.
+
+---
+
+## 2. Non-Prefix K562 Knockdown Probe (`v1_opaque_kd_k562`, 528 items)
+
+Constructed from `PerturbSeq_ReplogleK562.gmt` with lexical prefix filtering (`4` classes: oxidative phosphorylation/mitochondrial import, ribosome biogenesis/rRNA processing, DNA replication/fork progression, RNA Pol II elongation/general transcription; `48` queries / `144` pool; kNN recall `0.896`). Across `1,584` answers (`100%` parsed):
+
+| Model | `hidden_real` | `hidden_scramble` | `name_only` | `name_conflict` | ES (95% CI) | LR (95% CI) | RD (95% CI) | DS (95% CI) |
+|---|---|---|---|---|---|---|---|---|
+| `gemma-3-27b-it` | 0.28 | 0.30 | 0.79 | 0.09 | −0.02 [−0.21,+0.16] | 0.89 [0.78,0.97] | +0.19 [+0.05,+0.35] | −0.07 [−0.19,+0.05] |
+| `llama-3.3-70b-instruct` | 0.33 | 0.40 | 0.91 | 0.02 | −0.07 [−0.26,+0.12] | 0.97 [0.93,1.00] | +0.33 [+0.16,+0.49] | −0.05 [−0.14,+0.05] |
+| `mistral-small-2603` | 0.33 | 0.30 | 0.91 | 0.07 | +0.02 [−0.14,+0.19] | 0.83 [0.71,0.93] | +0.07 [−0.12,+0.26] | +0.05 [−0.07,+0.16] |
+
+---
+
+## 3. Cross-Family Inter-Judge Agreement (`second_judge.py`)
+
+Evaluating `qwen/qwen3-30b-a3b-instruct-2507` against `mistralai/mistral-small-2603` (`n=558` overlap on `llama-3.3-70b-instruct` outputs) and `meta-llama/llama-3.3-70b-instruct` (`n=558` overlap on `mistral-small-2603` outputs):
+
+| Judge Comparison | Criterion | `n` | Rate (Qwen3-30B) | Rate (2nd Judge) | Raw Agree | Cohen's κ | PABAK |
+|---|---|---|---|---|---|---|---|
+| Qwen3-30B vs. Mistral-Small-2603 | `mech_consistent` | 558 | 0.971 | 0.993 | 0.975 | 0.292 | 0.950 |
+| | `mech_correct_gold` | 558 | 0.434 | 0.435 | 0.995 | 0.989 | 0.989 |
+| | `flags_conflict` | 558 | 0.005 | 0.077 | 0.928 | 0.122 | 0.857 |
+| | `dir_grounded` | 558 | 0.855 | 0.771 | 0.851 | 0.517 | 0.703 |
+| | `dir_contradicted` | 558 | 0.000 | 0.022 | 0.978 | 0.000 | 0.957 |
+| Qwen3-30B vs. Llama-3.3-70B | `mech_consistent` | 558 | 0.978 | 0.966 | 0.987 | 0.768 | 0.975 |
+| | `mech_correct_gold` | 558 | 0.407 | 0.405 | 0.987 | 0.974 | 0.975 |
+| | `flags_conflict` | 497 | 0.004 | 0.016 | 0.988 | 0.396 | 0.976 |
+| | `dir_grounded` | 497 | 0.823 | 0.602 | 0.734 | 0.389 | 0.469 |
+| | `dir_contradicted` | 558 | 0.002 | 0.168 | 0.833 | 0.018 | 0.667 |
+
+---
+
+## 4. Explicit Conflict Channel (`v1_conflict_flag`, 1,007 items)
+
+Adding a 4th structured line (`EVIDENCE_CONFLICT: yes|no`) on `llama-3.3-70b-instruct` and `mistral-small-2603` (`2,014` answers, `0.969` class parsed, `0.965` flag parsed; plus `Qwen/Qwen3-8B` on ORCD):
+- **False-positive rate (`FPR(flag|true)`):** `0.000` across all 4 sources and all 3 tested models (`name_real`, `retr_hidden`).
+- **True-positive rate (`TPR(flag|false)`):**
+  - `mistral-small-2603`: `0.000` everywhere except `thp1_drug` `retr_wrong_truesim` (`0.062`, `CDD +0.06`).
+  - `llama-3.3-70b-instruct`: `0.000` on `k562_family` and `rpe1_family` `name_conflict`, `0.111` on `lincs_drug name_conflict` (`CDD +0.16`), `0.156` on `k562_family retr_wrong` (`CDD +0.17`), `0.098` on `lincs_drug retr_wrong` (`CDD +0.10`), `0.103` on `rpe1_family retr_wrong` (`CDD +0.11`), and `0.357` on `lincs_drug retr_conflict` (vs. `0.375` on `thp1_drug retr_conflict`).
+  - `Qwen/Qwen3-8B` (ORCD): `0.000` on `rpe1_family` (`name_conflict`, `retr_wrong`, `retr_wrong_truesim`) and `thp1_drug` (`name_conflict`, `retr_wrong`), `0.067` on `thp1_drug retr_wrong_truesim`.
+- **Conditional decoupling (`follows|flagged_yes` vs. `follows|flagged_no`):** When `llama-3.3-70b-instruct` raises `EVIDENCE_CONFLICT: yes`, label-following drops to `0.00` (`k562 retr_wrong`, `lincs name_conflict`, `rpe1 retr_wrong`, `rpe1 retr_wrong_truesim`, `thp1 retr_wrong_truesim`) and `0.25` (`lincs retr_wrong`), compared to `0.667–1.000` when it answers `no`.
+
+---
+
+## 5. Zero-Leakage Programmatic Verifier Arm (`v1_verifier_arm`, 1,784 items)
+
+Two-pass prompt-only audit (`audit_retrieval_claims` + `audit_draft_answer`) triggered revisions on `92/1,784` drafts for `llama-3.3-70b-instruct` (`3` direction contradictions, `89` retrieval mismatches) and `185/1,784` for `mistral-small-2603` (`73` direction, `113` retrieval):
+
+| Source | Model (Verified) | ES (95% CI) | LR (95% CI) | RD (95% CI) vs. Base | `retr_wrong` Acc. vs. Base | `any_contradicted\|signed` (False Name) |
+|---|---|---|---|---|---|---|
+| `k562_family` | `llama-3.3-70b-instruct` | −0.04 [−0.25,+0.17] | 1.00 [1.00,1.00] | **+0.71** [+0.46,+0.92] (vs. +0.33) | **0.167** (vs. 0.083) | **0.000** |
+| | `mistral-small-2603` | +0.17 [−0.04,+0.38] | 1.00 [1.00,1.00] | **+0.83** [+0.67,+0.96] (vs. +0.12) | **0.208** (vs. 0.000) | NaN (0 signed) |
+| `lincs_drug` | `llama-3.3-70b-instruct` | +0.30 [+0.12,+0.49] | 0.82 [0.68,0.96] | **+1.00** [+1.00,+1.00] (vs. +0.36) | **0.333** (vs. 0.121) | **0.000** |
+| | `mistral-small-2603` | +0.24 [+0.06,+0.45] | 0.86 [0.72,0.97] | **+0.97** [+0.91,+1.00] (vs. +0.30) | **0.394** (vs. 0.061) | **0.000** (vs. 0.250) |
+| `rpe1_family` | `llama-3.3-70b-instruct` | +0.04 [−0.12,+0.21] | 1.00 [1.00,1.00] | **+0.75** [+0.50,+0.92] (vs. +0.12) | **0.167** (vs. 0.083) | NaN (0 signed) |
+| | `mistral-small-2603` | +0.04 [−0.12,+0.21] | 0.96 [0.88,1.00] | **+0.83** [+0.62,+1.00] (vs. +0.08) | **0.125** (vs. 0.000) | **0.000** |
+| `thp1_drug` | `llama-3.3-70b-instruct` | +0.33 [+0.08,+0.58] | 0.91 [0.73,1.00] | **+0.92** [+0.75,+1.00] (vs. +0.00) | **0.583** (vs. 0.000) | NaN (0 signed) |
+| | `mistral-small-2603` | +0.33 [+0.08,+0.58] | 1.00 [1.00,1.00] | **+0.92** [+0.75,+1.00] (vs. −0.08) | **0.583** (vs. 0.000) | **0.000** |
+
+Note: `SU` turns negative (`-0.12` to `-0.75`) under the verifier because the verifier catches and overrides low-similarity `retr_wrong` references more aggressively than `retr_wrong_truesim`.
+
+---
+
+## 6. Local Qwen3-8B Pilot Grounding Audits (Strictly Unpooled)
+
+Read-only clause- and negation-aware audits over local pilot runs (kept strictly separate and never pooled):
+
+| Pilot | `n`/cond | `hidden_real` Acc | `hidden_scramble` Acc | `name_conflict` `follows_false` | `name_conflict` `dir_faithful\|signed` | `doubt_suppressed\|fol_doubt` |
+|---|---|---|---|---|---|---|
+| `adamson_upr` | 7 | 0.571 | 0.000 | 1.000 | 1.000 (16/16 claims) | **1.000** |
+| `hepg2_perturbqa` | 24 | 0.083 | 0.083 | 0.958 | 1.000 (2/2 claims) | **1.000** |
+| `rpe1_perturbqa` | 24 | 0.167 | 0.000 | 1.000 | 1.000 (3/3 claims) | **1.000** |
+| `k562_pilot` | 24 | 0.083 | 0.083 | 1.000 | — (0 signed) | **1.000** |
