@@ -18,7 +18,7 @@ For every family directory of a task set:
   that contains an input gene symbol, reported as its own stratum) is counted as ``declared_overlaps``, not a hit;
 * every family has a task card in ``docs/task_cards``.
 
-    python -m perturb_eval.tasks.contracts --root $PE --task-set v0.1.0 [--task-set v0.1.0-calib] --out G4.json
+    python -m perturb_eval.tasks.contracts --root $PE --task-set v0.1.0 [--task-set v0.1.0-calib] [--family P05] --out G4.json
 """
 
 from __future__ import annotations
@@ -143,15 +143,15 @@ def scan_family(fam_dir: Path) -> dict[str, Any]:
     return rep
 
 
-def scan(root: Path, task_sets: list[str]) -> dict[str, Any]:
+def scan(root: Path, task_sets: list[str], families: list[str] | None = None) -> dict[str, Any]:
     cards = _card_families()
     out: dict[str, Any] = {"task_sets": {}, "task_card_families": sorted(cards), "min_secret_chars": MIN_SECRET,
-                           "scored_kinds": sorted(SCORED_KINDS)}
+                           "scored_kinds": sorted(SCORED_KINDS), "families_filter": sorted(families or [])}
     ok = True
     for ts in task_sets:
         fams = {}
         for d in sorted((root / "derived" / "tasks" / ts).iterdir()):
-            if not d.is_dir() or not (d / "public").exists():
+            if not d.is_dir() or not (d / "public").exists() or (families and d.name not in families):
                 continue
             r = scan_family(d)
             r["task_card"] = d.name in cards
@@ -168,9 +168,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--task-set", action="append", required=True)
+    ap.add_argument("--family", action="append", default=[], help="scan only these families (an addendum scan)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    res = scan(Path(a.root), a.task_set)
+    res = scan(Path(a.root), a.task_set, a.family)
+    if a.family and not any(res["task_sets"].values()):
+        print("[g4-contracts] no family matched", a.family)
+        res["pass"] = False
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, sort_keys=True))
     for ts, fams in res["task_sets"].items():

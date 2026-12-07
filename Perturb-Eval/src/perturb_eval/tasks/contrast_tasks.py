@@ -149,7 +149,8 @@ def gold_p06(rec: TaskRecord, labels_by_key: dict[tuple, dict[str, Any]], policy
     """``labels_by_key[(profile, pair_id, condition_supported, condition_scored, gene)]`` -> P06 label row."""
     m = rec.meta
     qs = []
-    for qid, (gene, part) in m["query_map"].items():
+    for qid in (q["query_id"] for q in rec.episode["queries"]):  # public order (the meta index is sort_keys JSON)
+        gene, part = m["query_map"][qid]
         row = labels_by_key[(m["profile"], m["pair_id"], m["condition_supported"], m["condition_scored"], gene)]
         col, est, lo, hi, el = {"a": ("label_a", "delta_a", "lower_a", "upper_a", "eligible_a"),
                                 "b": ("label_b", "delta_b", "lower_b", "upper_b", "eligible_b"),

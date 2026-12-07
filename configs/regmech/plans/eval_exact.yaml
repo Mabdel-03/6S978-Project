@@ -1,0 +1,83 @@
+# RegMech locked-eval plan eval_exact (plan E3), DERIVED by `python -m dnaharness.bm.regmech.m2 plans` from the M2 freeze list -- do not edit by hand.
+schema_version: regmech.plan.v1
+name: regmech_eval_exact
+purpose: eval
+release: bm-regmech/eval_v1
+conditions:
+- a_observed_1ctx
+- a_observed_2ctx
+- a_observed_dna
+- a_premise
+- atomic_native
+- atomic_native_min
+- atomic_raw
+- c_atoms_native
+- c_atoms_raw
+- c_native
+- c_native_min
+- c_raw
+- c_raw_min
+- c_symbolic
+- sanity_json
+- sanity_min
+attempts: 1
+policy: regmech_sampled
+n_concurrent_trials:
+  default: 32
+max_tasks_per_job:
+  default: 2400
+  qwen3-32b: 1600
+gpus:
+  qwen3-32b: 2
+time:
+  bioreason-1.7b-te: 06:00:00
+  bioreason-1.7b: 06:00:00
+  bioposttrain-1.7b-dna-rl: '12:00:00'
+  bioreason-1.7b-vep-dna-te-v2: 06:00:00
+  qwen3-1.7b: 06:00:00
+  qwen3-4b: '12:00:00'
+  qwen3-32b: 08:00:00
+partition:
+  bioreason-1.7b-te: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  bioreason-1.7b: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  bioposttrain-1.7b-dna-rl: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  bioreason-1.7b-vep-dna-te-v2: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  qwen3-1.7b: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  qwen3-4b: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio,mit_preemptable
+  qwen3-32b: pi_manoli,ou_bcs_normal,ou_bcs_low,pi_tpoggio
+gres:
+  bioreason-1.7b-te: gpu:a100:1
+  bioreason-1.7b: gpu:a100:1
+  bioposttrain-1.7b-dna-rl: gpu:a100:1
+  bioreason-1.7b-vep-dna-te-v2: gpu:a100:1
+  qwen3-1.7b: gpu:a100:1
+  qwen3-4b: gpu:a100:1
+  qwen3-32b: gpu:a100:2
+cells:
+- arm: regmech_direct
+  model: bioreason-1.7b-te
+  policy: regmech_sampled_16k
+  kwargs:
+    max_generated_tokens: 16384
+- arm: regmech_direct
+  model: bioreason-1.7b
+- arm: regmech_direct
+  model: bioposttrain-1.7b-dna-rl
+  policy: regmech_sampled_16k
+  kwargs:
+    max_generated_tokens: 16384
+- arm: regmech_direct
+  model: bioreason-1.7b-vep-dna-te-v2
+- arm: regmech_direct
+  model: qwen3-1.7b
+- arm: regmech_direct
+  model: qwen3-4b
+- arm: regmech_direct
+  model: qwen3-32b
+  policy: regmech_sampled_16k
+  kwargs:
+    max_generated_tokens: 16384
+derived_from:
+  freeze_list: configs/regmech/freeze_m2.yaml
+  freeze_list_sha256: f824b28222d41a5f4369154973882bdff0f9afcf6d3ef57f09c25df9ed4303ee
+  dropped_models: {}

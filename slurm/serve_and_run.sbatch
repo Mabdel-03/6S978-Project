@@ -27,6 +27,7 @@ SERVE="$ROOT/envs/serve/bin"
 export HF_HOME="$ROOT/hf_cache"
 export DNAH_ROOT="$ROOT"
 export TMPDIR="/tmp/dnah-${SLURM_JOB_ID:-$$}"; mkdir -p "$TMPDIR"     # node-local (Harbor staging)
+chmod 700 "$TMPDIR"     # staged task copies include tests/gold.json: not readable by other users on the node
 # vLLM's default FlashInfer top-k/top-p sampler JIT-compiles with nvcc, which GPU nodes don't have on
 # PATH. The gateway sends a per-request seed, for which vLLM uses the PyTorch-native sampler anyway;
 # this makes every path (incl. the startup profile run) use it.
@@ -99,7 +100,8 @@ cleanup() {
   copy_gwlogs "${ALL_JOBS[@]}"
   for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done
   "$MAIN/python" -m dnaharness.harbor_ext.sandbox_reaper >/dev/null 2>&1 || true
-  rm -rf "$TMPDIR" "/tmp/dnah-portslot-$PORT_SLOT"
+  chmod -R u+w "$TMPDIR" 2>/dev/null || true      # staging copies of a frozen (read-only) release
+  rm -rf "$TMPDIR" "/tmp/dnah-portslot-$PORT_SLOT" || true
 }
 trap cleanup EXIT
 trap 'exit 143' TERM INT
@@ -130,11 +132,16 @@ for M in $MODELS; do
       --tensor-parallel-size "$TP" --enable-prefix-caching --seed 0 "${EXTRA[@]}" \
       > "$GWLOG/vllm-$M.log" 2>&1 &
   PIDS+=($!)
-  for i in $(seq 1 180); do
-    curl -sf -H "Authorization: Bearer $VLLM_KEY" "http://127.0.0.1:$PORT/v1/models" >/dev/null && break
+  # wait for the server; never start trials against a server that is not up (they would all fail as server
+  # errors). Weight loads over a congested NFS can exceed 15 min: DNAH_VLLM_WAIT_SEC (default 3600).
+  READY=0
+  for i in $(seq 1 $(( ${DNAH_VLLM_WAIT_SEC:-3600} / 5 ))); do
+    curl -sf -H "Authorization: Bearer $VLLM_KEY" "http://127.0.0.1:$PORT/v1/models" >/dev/null && { READY=1; break; }
     kill -0 "${PIDS[-1]}" 2>/dev/null || { echo "vLLM $M died"; tail -50 "$GWLOG/vllm-$M.log"; exit 1; }
     sleep 5
   done
+  [ "$READY" = 1 ] || { echo "vLLM $M not ready after ${DNAH_VLLM_WAIT_SEC:-3600}s -- aborting before any trial"; tail -20 "$GWLOG/vllm-$M.log"; exit 1; }
+  echo "[serve] vLLM $M ready ($(( i * 5 ))s)"
 done
 
 GW_ARGS=(--models $MODELS --policy "$POLICY" --log-dir "$GWLOG")
@@ -143,7 +150,11 @@ GW_ARGS=(--models $MODELS --policy "$POLICY" --log-dir "$GWLOG")
 [ -n "$FM_SCORES" ] && GW_ARGS+=(--fm-scores "$FM_SCORES")
 "$SERVE/python" -m dnaharness.serving.gateway "${GW_ARGS[@]}" > "$GWLOG/gateway.log" 2>&1 &
 PIDS+=($!)
-for i in $(seq 1 120); do curl -sf "http://127.0.0.1:$GW_PORT/health" >/dev/null && break; sleep 2; done
+for i in $(seq 1 $(( ${DNAH_GATEWAY_WAIT_SEC:-900} / 2 ))); do   # imports over a congested NFS can take minutes
+  curl -sf "http://127.0.0.1:$GW_PORT/health" >/dev/null && break
+  kill -0 "${PIDS[-1]}" 2>/dev/null || { echo "gateway died"; tail -50 "$GWLOG/gateway.log"; exit 1; }
+  sleep 2
+done
 curl -sf "http://127.0.0.1:$GW_PORT/health" || { echo "gateway failed"; tail -50 "$GWLOG/gateway.log"; exit 1; }
 echo
 

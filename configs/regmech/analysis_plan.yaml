@@ -1,0 +1,46 @@
+# RegMech registered analysis plan (spec 19.1; plan E4). Written BEFORE any eval_v1 outcome is read; its SHA-256 is
+# part of the M3 freeze record (`regmech freeze`). bm/regmech/analysis.py implements it; a change after the freeze is
+# a deviation that must be recorded in the decision log.
+schema_version: regmech.analysis_plan.v1
+
+aggregation:
+  B: [attempts, query, family, component]        # components weighted equally
+  C: [attempts, episode, matched_set]            # sets weighted equally
+  missing_or_invalid: score_as_scorer            # B loss 1; C incorrect; execution failures retried, never dropped
+  bootstrap: {unit_B: component, unit_C: matched_set, n: 10000, seed: 1729, interval: percentile_95}
+
+endpoints:
+  B_primary: {track: B_missing, metric: bounded_loss_y11, c: frozen_bounded_loss_c, delta_log2: 0.05}
+  C_primary: {track: C_grounded, metric: exact_output, chance: 0.5}
+
+confirmatory:                                    # Holm across (model x hypothesis), alpha 0.05, one-sided
+  H1: {contrast: "L(full) < L(annotations_only)", full: {native: b_missing_native, raw: b_missing_raw},
+       other: b_missing_annotations, representation: model_primary}
+  H2: {contrast: "L(full) < L(matched_wrong_dna)", full: {native: b_missing_native, raw: b_missing_raw},
+       other: {native: b_missing_wrongdna_native, raw: b_missing_wrongdna_raw}, representation: model_primary}
+  H3: {contrast: "L(full) vs B4 strong no-DNA baseline", sided: two, baseline_fit: train_plus_dev}
+  H4: {contrast: "C DNA held-out accuracy > 0.65 AND pair_E0E1 > 0.25 AND pair_E0E2 > 0.25",
+       conditions: [c_raw, c_native], heldout: c_holdout_class}
+  model_primary_representation: {native_dna: native, text: raw}
+
+secondary:
+  - "L(full) vs L(no_dna)"
+  - "C extraction gap: acc(c_symbolic) - acc(c_raw | c_native), paired by episode"
+  - "C atoms_only accuracy; E3 / E4 invariance"
+  - "A strict / update / invariance / relabel accuracy (G10)"
+  - "minimal-protocol conditions, reported separately (never pooled with JSON)"
+
+collapse_preconditions:                          # checked BEFORE any input-use contrast; configs/regmech/gates.yaml
+  B: {additive_copy_rate_max: 0.80, modal_share_max: 0.50, cross_condition_identity_max: 0.90}
+  C: {accept_share_range: [0.35, 0.65], by: [condition, depth]}
+  consequence: "inconclusive (collapsed): the contrast is reported but never read as 'does not use the input'"
+
+sensitivity:
+  - "gold redraw from N(eps_hat, Sigma): 1000 draws"
+  - "bounded-loss constant c/2 and 2c"
+  - "high-precision subset"
+  - "replicates b1-b3 only"
+
+validity_matrix:
+  statuses: [TESTS, DOES_NOT_TEST, NOT_RUN]
+  reasons: [no_signal, noise_dominated, shortcut_solvable, collapsed, interface_invalid, leak, exploratory]

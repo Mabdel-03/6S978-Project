@@ -1,0 +1,30 @@
+# T-HARBOR-10: REAL checkpoints through the real gateway under real Harbor on smoke_v2 (every condition): native
+# slot delivery for B, atomic and C (official TE cache), the as-served blocked cache (bioreason-1.7b), the VEP-native
+# positive control, text models incl. Qwen3-32B TP2; parse, truncation and effective-decoding echo. Greedy, 1 attempt.
+schema_version: regmech.plan.v1
+name: regmech_smoke_gpu
+purpose: plumbing
+release: bm-regmech-smoke/smoke_v2
+conditions: all
+attempts: 1
+policy: regmech_greedy
+n_concurrent_trials: 16
+gpus: {qwen3-32b: 2}
+partition:
+  qwen3-1.7b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  qwen3-32b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b-te: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b-vep-dna-te-v2: pi_manoli,ou_bcs_normal,pi_tpoggio
+gres:
+  qwen3-1.7b: gpu:a100:1
+  qwen3-32b: gpu:a100:2
+  bioreason-1.7b-te: gpu:a100:1
+  bioreason-1.7b: gpu:a100:1
+  bioreason-1.7b-vep-dna-te-v2: gpu:a100:1
+cells:
+  - {arm: regmech_direct, model: qwen3-1.7b}
+  - {arm: regmech_direct, model: qwen3-32b}
+  - {arm: regmech_direct, model: bioreason-1.7b-te}
+  - {arm: regmech_direct, model: bioreason-1.7b}
+  - {arm: regmech_direct, model: bioreason-1.7b-vep-dna-te-v2}

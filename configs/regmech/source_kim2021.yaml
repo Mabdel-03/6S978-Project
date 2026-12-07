@@ -1,0 +1,64 @@
+# RegMech empirical source: Kim et al. 2021 keratinocyte MPRA (GEO GSE158477, design/plasmid sample GSM4801404).
+# Pinned bytes (spec v0.1.0 section 2.4). A checksum mismatch is a STOP condition (spec 24.4), not a warning.
+source_id: kim2021_ggr_mpra
+accession: GSE158477
+license_status: "GEO public deposit (NCBI); no explicit redistribution license; mirror bytes privately, publish derived records only"
+parser_version: kim2021_parser_v1
+files:
+  raw_tar:
+    name: GSE158477_RAW.tar
+    url: https://ftp.ncbi.nlm.nih.gov/geo/series/GSE158nnn/GSE158477/suppl/GSE158477_RAW.tar
+    sha256: 4394b6e1a8745596deb93b57a98e393daba794e6af5fcc38362d41965b012344
+  counts:
+    name: GSE158477_ggr.counts.raw.mat.txt.gz
+    url: https://ftp.ncbi.nlm.nih.gov/geo/series/GSE158nnn/GSE158477/suppl/GSE158477_ggr.counts.raw.mat.txt.gz
+    sha256: 363e322e59561a9fb0abd8ec2df2a5db12fea0f999636429a71632c4387e53e5
+  design:
+    name: GSM4801404_mpra.seqs.run-0.txt.gz
+    url: https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4801nnn/GSM4801404/suppl/GSM4801404_mpra.seqs.run-0.txt.gz
+    sha256: 036f3e3f095f02a723226070e4e8f9cbdddce6762531e22ec6c82309ebaac40c
+  fasta:
+    name: GSM4801404_sequences.fa.gz
+    url: https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4801nnn/GSM4801404/suppl/GSM4801404_sequences.fa.gz
+    sha256: 530fdaabdb2569d979f9d07e8ff76294bc9893bf2ab988c6f7261d1c1fe438c2
+  plasmid:
+    name: GSM4801404_plasmid.dedup.counts.txt.gz
+    url: https://ftp.ncbi.nlm.nih.gov/geo/samples/GSM4801nnn/GSM4801404/suppl/GSM4801404_plasmid.dedup.counts.txt.gz
+    sha256: 833f5a71d8accf7ea54e799cb0d84dc5f1f07eb96e17653894853bf8f934a4cd
+
+# Construct layout of every 225 bp `sequence.mpra` oligo (spec 7.2).
+oligo_layout:
+  insert_len: 160
+  oligo_len: 225
+  left_adapter: ACTGGCCGCTTCACTG      # [0:16]
+  insert: [16, 176]
+  xhoi: CTCGAG                        # [176:182]
+  nhei: GCTAGC                        # [182:188]
+  barcode: [188, 208]
+  right_adapter: AGATCGGAAGAGCGTCG    # [208:225]
+
+# Audited inventory (spec 2.3 + plan-time audit, 2026-12-05). The audit FAILS on any difference.
+inventory:
+  design_rows: 96080
+  count_rows: 95216
+  ggr_rows: 77090
+  ggr_constructs: 7709
+  pair_families: 1517
+  pair_state_sequences: 6068
+  pair_labels: 79
+  pair_motifs: 38
+  pair_wt_unique_inserts: 1342
+  pair_parent_regions: 1196
+  triple_families: 19
+  null_mutants: 1489
+  identity_controls: 2
+  overlapping_window_families: 5
+  strict_factorial_families: 0
+  barcodes_per_construct: 10
+
+# Source-combo semantics, verified 1,517/1,517 (plan, R1-R4): the per-motif index column is nonzero exactly where
+# the combo bit is set; bit 0 = motifs[0] = A, bit 1 = motifs[1] = B. NEVER infer state by sorting edge_indices.
+state_mapping:
+  idx_column: sequence-weighted.active.pwm-scores.thresh.max.idx.motif_mut
+  left_clip: 420
+  window_half: 5

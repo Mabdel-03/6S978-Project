@@ -65,6 +65,14 @@ arms:
     kwargs:
       skip_install: true          # pre-baked in bio-sandbox.sif (64 MB writable tmpfs!)
       config_file: configs/harness/mini_swe_textbased.yaml
+  regmech_direct:                 # RegMech (docs/regmech): one gateway call with the shared renderer
+    # (bm.regmech.render), the gateway's opt-in regmech block (deterministic seed_base, per-episode allowed
+    # handles, echoed serving config); attempts are separate agent entries with attempt_index (no in-job retries).
+    import_path: dnaharness.harbor_ext.regmech_agents:RegMechDirectAgent
+    kwargs: {max_generated_tokens: 12288, max_child_calls: 0, agent_timeout_sec: 1700}
+  regmech_probe:                  # RegMech smoke: in-sandbox isolation probe (no model, never answers)
+    import_path: dnaharness.harbor_ext.regmech_agents:RegMechProbeAgent
+    kwargs: {}
   oracle:                         # plumbing check: writes the gold answer (solution/solve.sh) -> correct=1
     name: oracle
     builtin_plumbing: true

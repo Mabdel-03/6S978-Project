@@ -1,0 +1,1 @@
+DNA. No raw sequence is shown. The facts field lists exact facts computed from the actual inserts (edited positions relative to state 00, base composition, and motif-scanner matches; scanner matches are computational, not measured binding).

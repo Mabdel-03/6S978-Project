@@ -250,3 +250,22 @@ def test_g4_scan_passes_a_clean_set_and_catches_each_planted_defect(tmp_path):
     assert not nolin["pass"] and any("lineage" in p for p in nolin["problems"])
     qmis = run("qids", [_gold(ep, qids=[q.query_id for q in ep.queries][:-1])])
     assert not qmis["pass"] and any("query ids differ" in p for p in qmis["problems"])
+
+
+def test_g4_scan_family_filter_scans_only_the_named_families(tmp_path):
+    """Addendum scans (P05 k7, P06, P09 after G4) read only the named family directories."""
+    from test_g5_prompting import _p03_episode
+
+    from perturb_eval.schemas.enums import TruthType
+    from perturb_eval.tasks.contracts import main, scan
+
+    ep, _ = _p03_episode()
+    g = _gold(ep)
+    g["truth_type"] = next(iter(TruthType)).value
+    _write_set(tmp_path, ep, [g], fam="P03")
+    _write_set(tmp_path, ep, [g], fam="P04", public_override="{not json")  # would fail if it were read
+    assert set(scan(tmp_path, ["ts"], ["P03"])["task_sets"]["ts"]) == {"P03"}
+    assert scan(tmp_path, ["ts"], ["P03"])["pass"]
+    out = tmp_path / "r.json"
+    assert main(["--root", str(tmp_path), "--task-set", "ts", "--family", "P03", "--out", str(out)]) == 0
+    assert main(["--root", str(tmp_path), "--task-set", "ts", "--family", "P99", "--out", str(out)]) == 1

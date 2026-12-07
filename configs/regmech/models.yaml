@@ -1,0 +1,40 @@
+# RegMech capability registry (spec 13.1). Declared BEFORE any outcome: which (model x condition) cells run and why
+# the rest do not. `execution`: harbor (gateway-served, RegMechDirectAgent) | batch (native batch runner with the
+# identical shared renderer). A plan may set `execution_override: {<model>: batch}` for the Harbor-vs-batch
+# agreement cell (the same served name -> the same seeds). Unsupported cells are written to the expected ledger with their reason, never silently
+# dropped.
+schema_version: regmech.models.v1
+models:
+  qwen3-1.7b:          {execution: harbor, native_dna: false, role: base_text}
+  qwen3-32b:           {execution: harbor, native_dna: false, role: strong_text, gpus: 2}
+  bioreason-1.7b-te:   {execution: harbor, native_dna: true, role: native_primary, evo2_cache: official_te}
+  bioreason-1.7b:      {execution: harbor, native_dna: true, role: native_blocked_secondary, evo2_cache: blocked,
+                        conditions_only: [b_missing_native, b_missing_wrongdna_native, atomic_native]}
+  bioreason-1.7b-vep-dna-te-v2: {execution: harbor, native_dna: true, role: vep_native_control,
+                                 tracks_only: [protocol_sanity, atomic, C_grounded]}
+  # native batch (bm.regmech.batch; offline vLLM with the identical renderer / handle policy / seed / budget)
+  bioposttrain-1.7b-dna-rl:  {execution: batch, native_dna: true, role: native_secondary, evo2_cache: official_te}
+  bioposttrain-1.7b-dna-sft: {execution: batch, native_dna: true, role: native_secondary, evo2_cache: official_te}
+  bioposttrain-1.7b-cpt:     {execution: batch, native_dna: false, role: text_bio_cpt}
+  qwen3-4b:                  {execution: batch, native_dna: false, role: base_text_4b}
+  # declared unsupported before any outcome (decision D-CHATNT-UNSUPPORTED): one sequence + <= 512 English tokens +
+  # first-token Yes/No cannot carry any RegMech prompt or answer protocol
+  chatnt:              {execution: none, native_dna: true, role: declared_unsupported,
+                        unsupported_reason: interface_cannot_carry_prompt}
+  # C7 control systems (bm.regmech.controls): deterministic answerers through the same ledger / collector / scorer /
+  # analysis; B_missing raw + no-DNA conditions only (they read DNA as text)
+  control-b4:          {execution: control, native_dna: false, role: control_negative,
+                        conditions_only: [b_missing_raw, b_missing_annotations, b_missing_no_dna,
+                                          b_missing_wrongdna_raw, b_missing_raw_min, b_missing_no_dna_min]}
+  control-dnahash:     {execution: control, native_dna: false, role: control_sensitivity_only,
+                        conditions_only: [b_missing_raw, b_missing_annotations, b_missing_no_dna,
+                                          b_missing_wrongdna_raw, b_missing_raw_min, b_missing_no_dna_min]}
+  control-b10:         {execution: control, native_dna: false, role: control_positive,
+                        conditions_only: [b_missing_raw, b_missing_annotations, b_missing_no_dna,
+                                          b_missing_wrongdna_raw, b_missing_raw_min, b_missing_no_dna_min]}
+  # mock models served by bm.regmech.mock_gateway (CPU smoke only; stub backend, real Gateway)
+  mock-text:           {execution: harbor, native_dna: false, role: plumbing}
+  mock-native:         {execution: harbor, native_dna: true, role: plumbing}
+unsupported_rules:
+  - {when: {native_dna: false, representation: native}, reason: no_native_dna_interface}
+  - {when: {track: B_panel, answer_protocol: regmech.answer_min.v1}, reason: min_protocol_single_primitive}

@@ -69,3 +69,21 @@ decoding:
     top_k: -1
     max_tokens: 2048
     enable_thinking: true
+  regmech_sampled:         # RegMech primary (per-trial override via the regmech registration; pilot budget,
+    temperature: 0.6       # frozen after M2 with the truncation rule in docs/regmech/protocol.md)
+    top_p: 0.95
+    top_k: 20
+    max_tokens: 12288
+    enable_thinking: true
+  regmech_greedy:          # RegMech Harbor-vs-batch agreement + deterministic reruns
+    temperature: 0.0
+    top_p: 1.0
+    top_k: -1
+    max_tokens: 12288
+    enable_thinking: true
+  regmech_sampled_16k:     # RegMech eval budget for a model whose pilot truncation exceeds the rule (M2 item 4:
+    temperature: 0.6       # <= 5% for 32B, <= 10% for small models at 12,288, else 16,384); registered before the
+    top_p: 0.95            # pilot outcome, selected per model by bm.regmech.m2
+    top_k: 20
+    max_tokens: 16384
+    enable_thinking: true

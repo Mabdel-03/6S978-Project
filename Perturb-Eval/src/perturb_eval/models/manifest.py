@@ -83,6 +83,17 @@ def _src_sha(mod) -> str:
     return hashlib.sha256(Path(mod.__file__).read_bytes()).hexdigest()
 
 
+def _dose_shape_sha() -> str:
+    """What a dose-shape readout depends on: ``dose_shape``'s source and its two constants. Not the whole
+    ``data/dose.py``, whose label builder and summary (2026-12-07 shape_distribution fix) no served system uses."""
+    import inspect
+
+    from ..data import dose
+
+    return hashlib.sha256(json.dumps({"src": inspect.getsource(dose.dose_shape), "sign": dose._SIGN,
+                                      "order": list(dose.DOSE_ORDER_NM)}, sort_keys=True).encode()).hexdigest()
+
+
 def system_class(system_id: str) -> str:
     reg = registry()["systems"].get(system_id)
     if reg is None:
@@ -165,7 +176,6 @@ def system_config(system_id: str, engine: str) -> dict[str, Any]:
                                      "chat_engine": _src_sha(openai_engine)},
                 "serving_schema": srv["schema_version"]}
     if reg["class"] == "cellgemma":
-        from ..data import dose
         from ..services import cellgemma_engine
         from . import calibration, cellgemma, composite
         from .cellgemma_plan import cellgemma_cfg
@@ -174,7 +184,7 @@ def system_config(system_id: str, engine: str) -> dict[str, Any]:
         out = {"system_id": system_id, "registry": reg, "cellgemma": cfg, "engine": engine,
                "readout_sha256": {"cellgemma": _src_sha(cellgemma), "engine": _src_sha(cellgemma_engine),
                                   "calibration": _src_sha(calibration), "gene_lookup": _src_sha(composite),
-                                  "dose_shape": _src_sha(dose)},
+                                  "dose_shape": _dose_shape_sha()},
                "calibrator_sha256": cellgemma_calibrator_sha256(cfg), "serving_schema": srv["schema_version"]}
         if engine == "vllm-cellgemma":
             ov = json.loads((LOCK_DIR / f"{system_id}.overlay.json").read_text())
@@ -203,7 +213,6 @@ def system_config(system_id: str, engine: str) -> dict[str, Any]:
                                                       "cw_worker": _src_sha(cw_worker)},
                 "serving_schema": srv["schema_version"]}
     if system_id in (srv.get("profile_systems") or {}):
-        from ..data import dose
         from ..services import c2s_engine, cellgemma_engine
         from . import c2s, calibration, composite
 
@@ -213,7 +222,7 @@ def system_config(system_id: str, engine: str) -> dict[str, Any]:
                                                      "profile_engine": _src_sha(cellgemma_engine),
                                                      "calibration": _src_sha(calibration),
                                                      "gene_lookup": _src_sha(composite),
-                                                     "dose_shape": _src_sha(dose)},
+                                                     "dose_shape": _dose_shape_sha()},
                 "calibrator_sha256": cellgemma_calibrator_sha256(block), "serving_schema": srv["schema_version"]}
     block = srv["chat_systems"].get(system_id)
     if block is None:

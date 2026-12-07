@@ -1,0 +1,63 @@
+# RegMech releases (spec 12, 20.3). A release = frozen inputs (build, split) x condition list x counts x seed.
+# B tracks draw families from `b_split`; A / atomic / protocol items draw from TRAIN families (decision D-A-SOURCE).
+# `tier` selects the per-condition n from conditions.yaml (pilot | eval); smoke uses n_default for every condition.
+schema_version: regmech.release_cfg.v1
+build_id: kim2021_v1_9708bbe971
+split_id: region_holdout_v1
+controlled_corpus: controlled_v1     # C_grounded source (bm/regmech/controlled/<id>; train-only Markov backgrounds)
+releases:
+  smoke_v1:
+    family: regmech-smoke
+    purpose: plumbing
+    access: plumbing
+    b_split: dev
+    tier: smoke
+    seed: 11
+    n_b_families: 2
+    n_default: 2
+    days: [3]
+    conditions: [a_observed_1ctx, a_observed_2ctx, a_observed_dna, a_premise, atomic_native, atomic_native_min, atomic_raw, b_missing_annotations, b_missing_native, b_missing_native_min, b_missing_no_dna, b_missing_no_dna_min, b_missing_oracle_facts, b_missing_permuted_raw, b_missing_raw, b_missing_raw_min, b_missing_wrongdna_native, b_missing_wrongdna_raw, b_panel_native, b_panel_raw, b_transport_native, b_transport_raw, sanity_json, sanity_min]   # pinned: built before C existed (M1)
+  smoke_v2:                   # smoke_v1 + the C_grounded conditions (controlled corpus)
+    family: regmech-smoke
+    purpose: plumbing
+    access: plumbing
+    b_split: dev
+    tier: smoke
+    seed: 11
+    n_b_families: 2
+    n_default: 2
+    days: [3]
+    conditions: all
+  pilot_v1:
+    family: regmech-dev
+    purpose: dev
+    access: dev
+    b_split: dev
+    tier: pilot
+    seed: 1729
+    n_b_families: 80          # stratified by (ordered label, y00 tertile); ~65 components
+    days: [0, 3, 6]
+    secondary_n: 80           # B_panel / B_transport / format_permuted subsets
+    conditions: all
+  eval_v1:
+    family: regmech
+    purpose: eval
+    access: eval
+    b_split: eval
+    tier: eval
+    seed: 4242
+    n_b_families: null        # every eval family eligible on all three days
+    days: [0, 3, 6]
+    secondary_n: 300
+    pin_sif: true
+    conditions: all
+  agree_v1:                   # Harbor-vs-batch agreement cell (plan D3): the same served names through both paths
+    family: regmech-dev
+    purpose: dev
+    access: dev
+    b_split: dev
+    tier: pilot
+    seed: 1729
+    n_b_families: 17          # x 3 days ~ 50 tasks per condition
+    days: [0, 3, 6]
+    conditions: [b_missing_native, b_missing_raw]

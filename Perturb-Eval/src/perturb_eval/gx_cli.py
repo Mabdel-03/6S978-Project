@@ -942,7 +942,7 @@ def gx_sufficiency(root: Optional[str] = typer.Option(None, "--root")) -> None:
             "note": "G08 folds have no dev: train-partition dose rows of held-out series", "dose_plate_confounded": True})
         sh = pd.concat([pd.read_parquet(p.with_name(p.stem + ".shapes.parquet")) for p in p9], ignore_index=True)
         out["families"]["P09"]["D11"]["shape_distribution_all_partitions_counts_only"] = {
-            k: int(x) for k, x in sh.shape.value_counts().items()}
+            k: int(x) for k, x in sh["shape"].value_counts().items()}
     p9t = sorted((L / "P09t").glob("*.parquet")) if (L / "P09t").exists() else []
     p9t = [p for p in p9t if not p.name.endswith(".shapes.parquet")]
     if p9t:

@@ -74,7 +74,9 @@ def check(root: Path, run_id: str, system: str, n: int = 40) -> dict[str, Any]:
     run_dir = root / "runs" / run_id
     srv = serving()["chat_systems"][system]
     path = serve_spec(system)["path"]
-    reqs = [r for r in _requests(run_dir, system) if r.get("served_from") == "generated"]
+    # a request the server refused before prefill (DR-045 context_overflow) has no served prompt count to compare
+    reqs = [r for r in _requests(run_dir, system) if r.get("served_from") == "generated"
+            and r.get("code") != "context_overflow"]
     led = _ledger(run_dir, system)
     picked = [r for r in sample(reqs, n) if r["request_id"] in led]
     eps: dict[str, dict] = {}

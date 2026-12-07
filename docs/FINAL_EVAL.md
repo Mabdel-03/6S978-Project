@@ -415,3 +415,54 @@ mapping rates are just as low (BRP-2 9B 0.187/0.237, Evolla DPO 0.403/0.357), an
 **W1 verdict unchanged: NO-GO.** Pick cured the degenerate verdict without moving accuracy; codes
 moves neither accuracy nor position. The collapse is in the weights, not in the answer format, and the
 decision rule registered before the runs says to redirect effort to the interface ladder (W3).
+
+### W1 pick arm, recorded (2026-12-05)
+
+The pick-arm numbers backing the W1 verdict had never been written down — they existed only as raw
+`answers.jsonl` under `R/bm_runs/rulecomp-flat-id-pick/`. Recorded here. **Coverage is 3 of 5 models on
+1 of 2 planned splits**: Evolla base and Evolla DPO were never run on `rulecomp-flat-id-pick`, and
+`regcomp-atoms-pick` has 0 of 5 (see the submission note below). Item-paired to the binary split on
+the same 300 sampled items; gold sits at slot 0 on 0.507 of them.
+
+| model | pick acc | binary acc | paired delta (95% CI) | pick mapped | binary mapped | `pos_share` | binary accept share |
+|---|---|---|---|---|---|---|---|
+| BioReason-Pro SFT (4B) | 0.577 | 0.500 | **+0.077 [−0.002, +0.158]** | 0.940 | 0.973 | 0.397 | 0.911 |
+| BioReason-Pro RL (4B) | 0.512 | 0.510 | +0.002 [−0.078, +0.083] | 0.950 | 0.993 | 0.305 | 0.977 |
+| BioReason-Pro 2 RL (9B) | 0.528 | 0.512 | +0.017 [−0.033, +0.068] | 0.630 | **0.237** | 0.423 | 0.831 |
+
+**Pick does cure the degeneracy, and that is a real effect.** The binary accept share is 0.831–0.977
+against a ~0.5 gold rate; `pos_share` is 0.305–0.423. The constant verdict is gone, so accuracy on the
+pick split is a measurement rather than an arithmetic consequence of the label rate. Pick also rescues
+the 9B's *mapping*, 0.237 → 0.630 — the single largest interface effect anywhere in the suite.
+
+**But no model's `fmt_delta_lo` excludes 0.** SFT comes closest at −0.002, and it is the only model
+whose point estimate is even suggestive. The registered W1 NO-GO rule is "`pos_share >= 0.70` on at
+least 3 of 5 models, **or** no model's `fmt_delta_lo` excludes 0"; `pos_share` never approaches 0.70,
+so the verdict rests entirely on the second clause, which is satisfied. **W1 NO-GO stands**, now with
+the pick numbers on the record rather than asserted.
+
+Two honest qualifications on that verdict:
+
+1. **The residual bias is positional, and it points the other way.** `pos_share` 0.305–0.423 is a mild
+   preference for the *second*-presented candidate, not a balanced answer distribution. The registered
+   `pos_share_tol` is 0.10, which only the 9B (0.423) clears; BRP RL at 0.305 is outside it. So the
+   pick format did not fully balance the answer distribution either — it replaced a large verdict bias
+   with a small positional one.
+2. **A GO was never reachable on 3 models.** GO required `fmt_delta_lo > 0` on at least 2 of 5. With
+   Evolla absent, the arm could at most have returned 2 of 3. The NO-GO clause, by contrast, is
+   satisfiable on a partial arm, which is an asymmetry the pre-registration did not anticipate. The
+   verdict is sound but the arm should be called 3/5, not complete.
+
+#### Submission note: `fe-bptdna-pick` (31363999) was a no-op
+
+The job exited 0 after 4:51 having written a 0-line `answers.jsonl`. Cause: `--datasets` was never
+passed, so `bioposttrain_dna_ood.py` fell back to its default `O.DNA_DATASETS`, which does not contain
+`regcomp-atoms-pick`. The job faithfully re-confirmed the 13 already-complete non-pick cells
+("0 tasks (300 done)") and stopped. The string `pick` does not appear anywhere in its log.
+
+This is the **third** instance in this project of a job exiting 0 having done nothing — after the Evo2
+cache no-op ("0 sequences to encode", COMPLETED in 36s) and the empty `sequences.jsonl`. The shared
+shape is a *missing input read as an empty work list*. The Evo2 case was fixed by making `write()`
+refuse to emit an empty file; the same guard belongs here: the runner should refuse a `--datasets` list
+that resolves to zero pending tasks when it was invoked for a named split, rather than reporting
+success. `regcomp-atoms-pick` remains unrun on all five models.

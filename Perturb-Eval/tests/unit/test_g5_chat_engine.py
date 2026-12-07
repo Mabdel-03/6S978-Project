@@ -203,3 +203,19 @@ def test_run_plan_audit_regenerates_selected_without_new_ledger_records(rig):
                   model_manifest_sha256=core.cfg.model_manifest_sha256, view="full", max_generated_tokens=512,
                   timeout_s=60.0, concurrency=4, audit_fraction=0.0, log=lambda *_: None)
     assert s2["served_from"] == {"ledger_replay": 12} and len(fake.bodies) == 12 + sel  # resume is free
+
+
+def test_select_episodes_filters_ids_before_meta_lookup(tmp_path):
+    """A family being rebuilt may briefly hold new episodes beside an old (or empty) meta index (DR-045): an id
+    selection that excludes those episodes must not touch their meta."""
+    import json as _json
+
+    from perturb_eval.runs.predict import select_episodes
+
+    d = tmp_path / "P05"
+    (d / "index").mkdir(parents=True)
+    (d / "public").mkdir()
+    (d / "index" / "meta.jsonl").write_text(_json.dumps({"episode_id": "a", "partition": "dev"}) + "\n")
+    (d / "public" / "episodes.jsonl").write_text("".join(_json.dumps({"episode_id": e}) + "\n" for e in ("a", "b")))
+    assert [ep["episode_id"] for ep, _ in select_episodes(tmp_path, "P05", episode_ids={"a"})] == ["a"]
+    assert select_episodes(tmp_path, "P05", episode_ids=set()) == []

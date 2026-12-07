@@ -1,0 +1,13 @@
+# C_grounded plumbing on smoke_v2: oracle (reward 1), nop (explicit zero) and the isolation probe on every C
+# condition (symbolic / raw / native / minimal / atoms). No model.
+schema_version: regmech.plan.v1
+name: regmech_smoke_c_cpu
+purpose: plumbing
+release: bm-regmech-smoke/smoke_v2
+conditions: [c_symbolic, c_raw, c_native, c_native_min, c_raw_min, c_atoms_raw, c_atoms_native]
+attempts: 1
+n_concurrent_trials: 32
+cells:
+  - {arm: oracle}
+  - {arm: nop}
+  - {arm: regmech_probe, model: none}

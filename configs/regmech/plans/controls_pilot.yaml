@@ -1,0 +1,16 @@
+# C7 control systems on the dev pilot release (plan C7): negative (B4 everywhere), sensitivity-only (DNA-hash noise)
+# and positive (B10 on the DNA shown) answerers through the same ledger -> collector -> scorer -> analysis path.
+# One CPU allocation (bm.regmech.controls) writes every control's answer shard; needs step0 (G9) features.
+schema_version: regmech.plan.v1
+name: regmech_controls
+purpose: dev
+release: bm-regmech-dev/pilot_v1
+conditions: all
+attempts: 1
+policy: regmech_sampled
+time: {control-b4: "4:00:00"}
+partition: {control-b4: "ou_bcs_normal,mit_normal"}
+cells:
+  - {arm: regmech_direct, model: control-b4}
+  - {arm: regmech_direct, model: control-dnahash}
+  - {arm: regmech_direct, model: control-b10}

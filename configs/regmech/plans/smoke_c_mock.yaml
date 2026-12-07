@@ -1,0 +1,13 @@
+# C_grounded through the REAL Gateway (stub backend) under real Harbor on smoke_v2: registration, seed_base,
+# per-episode handle authorization and native slot delivery for 1-2 synthetic constructs, verifier parse.
+schema_version: regmech.plan.v1
+name: regmech_smoke_c_mock
+purpose: plumbing
+release: bm-regmech-smoke/smoke_v2
+conditions: [c_symbolic, c_raw, c_native, c_native_min, c_raw_min, c_atoms_raw, c_atoms_native]
+attempts: 2
+policy: regmech_greedy
+n_concurrent_trials: 32
+cells:
+  - {arm: regmech_direct, model: mock-text}
+  - {arm: regmech_direct, model: mock-native}

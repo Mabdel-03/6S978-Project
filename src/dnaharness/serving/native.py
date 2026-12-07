@@ -281,3 +281,22 @@ def load_handle_map(meta_dirs: List[str]) -> Dict[str, str]:
         if p.exists():
             out.update(json.loads(p.read_text()))
     return out
+
+
+# --------------------------------------------------------------------------- RegMech opt-in helpers (additive)
+
+def seed_from_base(seed_base: str, call_idx: int) -> int:
+    """Deterministic per-call sampling seed for trials registered with a `regmech` block: identical for the
+    Harbor agent and the native batch runner given the same (task, model, policy, attempt) seed_base."""
+    import hashlib
+    return int(hashlib.sha256(f"{seed_base}|{int(call_idx)}".encode()).hexdigest()[:8], 16)
+
+
+def prompt_fingerprint(built: dict, dna_shas: List[str]) -> str:
+    """sha256 of the exact rendered prompt: text token ids (DNA slots excluded) + the DNA sequence shas in slot
+    order + the prompt/DNA lengths. Equal fingerprints = byte-identical model input up to the Evo2 rows."""
+    import hashlib
+    ids = built.get("prompt") if isinstance(built.get("prompt"), list) else built.get("text_ids") or []
+    payload = {"ids": [int(i) for i in ids], "dna": list(dna_shas), "n_prompt": int(built["n_prompt"]),
+               "n_dna": int(built["n_dna"])}
+    return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()

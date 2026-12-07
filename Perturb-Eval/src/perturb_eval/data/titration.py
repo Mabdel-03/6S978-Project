@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from .dose import dose_shape
+from .dose import dose_shape, shape_distribution
 from .effects import LabelPolicy, panel_intervals
 
 KD_RULE = "KD-1"
@@ -198,9 +198,8 @@ def build_titration_labels(sid: str, stem: str, context_key: str, store, constru
         pd.DataFrame(data).to_parquet(tmp, index=False)
         os.replace(tmp, path)
         out[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
-    sdf = pd.DataFrame(shapes)
     rep = {"source_id": sid, "store": stem, "context_key": context_key, "stats": dict(stats), "sha256": out,
-           "shape_distribution": {p: dict(Counter(d.shape)) for p, d in sdf.groupby("profile")} if len(sdf) else {},
+           "shape_distribution": shape_distribution(shapes),
            "policy_sha256": policy.sha256(), "strength_rule": KD_RULE}
     out_labels.with_suffix(".json").write_text(json.dumps(rep, indent=1, sort_keys=True, default=str))
     return rep

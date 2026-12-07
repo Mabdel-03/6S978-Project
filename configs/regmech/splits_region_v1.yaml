@@ -1,0 +1,21 @@
+schema_version: regmech.split.v1
+split_id: region_holdout_v1
+build_id: kim2021_v1_9708bbe971
+seed: 1729
+group_by:
+  - source_parent_region
+  - overlapping_source_feature_interval
+  - any_insert_exact_or_reverse_complement
+  - shared_non_low_complexity_40mer
+near_homology:
+  enabled: true
+  identity: 0.90            # frozen after the input-only audit (80/80, 90/90, 95/95 reported)
+  coverage: 0.90
+  aligner: biopython_local_blastn_like   # 2/-3/-5/-2, both orientations; MMseqs2 cross-check
+  status: frozen_input_only
+fractions: {train: 0.70, dev: 0.10, eval: 0.20}
+all_family_views_together: true
+balance_on: [intended_motif_pair]
+balance_on_outcomes: false
+sensitivity_flags:
+  homology80: "eval/dev family with an 80/80 (identity/coverage) homolog in another split; sensitivity subset"

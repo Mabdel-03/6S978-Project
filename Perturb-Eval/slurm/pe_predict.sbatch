@@ -36,7 +36,7 @@ GPU="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 echo "[pe-predict] gpu: $GPU"
 
 # ---- declared serving parameters (exit 3 if the snapshot/overlay differs from its lock)
-read -r SNAP MAXLEN UTIL DTYPE GENCFG < <("$OENV/bin/python" - "$SYSTEM" <<'EOF'
+read -r SNAP MAXLEN UTIL DTYPE GENCFG CTF < <("$OENV/bin/python" - "$SYSTEM" <<'EOF'
 import sys
 from perturb_eval.models.manifest import ManifestError, serve_spec, serving
 try:
@@ -44,11 +44,16 @@ try:
 except ManifestError as e:
     print(f"HARD STOP served path differs from its lock: {e}", file=sys.stderr)
     sys.exit(3)
-d = serving()["vllm_defaults"]
-print(ss["path"], ss["max_model_len"], d["gpu_memory_utilization"], d["dtype"], d["generation_config"])
+srv = serving(); d = srv["vllm_defaults"]
+chat = (srv.get("chat_systems") or {}).get(sys.argv[1])
+# chat message content is rendered as plain strings unless the block declares otherwise (INCIDENT 2026-12-07
+# gemma4 content format: vLLM auto-detects "openai" for Gemma-4, whose template then adds a space to the system turn)
+ctf = (chat or {}).get("chat_template_content_format", "string") if chat is not None else "-"
+print(ss["path"], ss["max_model_len"], d["gpu_memory_utilization"], d["dtype"], d["generation_config"], ctf)
 EOF
 ) || { echo "[pe-predict] HARD STOP: snapshot/lock check failed"; exit 3; }
-echo "[pe-predict] serving $SNAP (max_model_len $MAXLEN)"
+echo "[pe-predict] serving $SNAP (max_model_len $MAXLEN, chat content format $CTF)"
+CTF_ARGS=(); [ "$CTF" != "-" ] && CTF_ARGS=(--chat-template-content-format "$CTF")
 
 # ---- lease a loopback port (shared lease dir with the Harbor guard; held until this shell exits)
 LEASE_DIR="${DNAH_PORT_LEASE_DIR:-/tmp/dnah-harbor-ports-$(id -u)}"
@@ -76,7 +81,7 @@ trap 'exit 143' TERM INT
 
 VLLM_API_KEY="$(cat "$KEY")" setsid "$VENV/bin/vllm" serve "$SNAP" --served-model-name "$SYSTEM" \
   --host 127.0.0.1 --port "$PORT" --dtype "$DTYPE" --max-model-len "$MAXLEN" --gpu-memory-utilization "$UTIL" \
-  --enable-prefix-caching --seed 0 --generation-config "$GENCFG" > "$VLOG" 2>&1 &
+  --enable-prefix-caching --seed 0 --generation-config "$GENCFG" "${CTF_ARGS[@]}" > "$VLOG" 2>&1 &
 VPID=$!
 echo "[pe-predict] vllm pid $VPID port $PORT log $VLOG"
 for i in $(seq 1 180); do

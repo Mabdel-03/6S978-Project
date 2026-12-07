@@ -79,9 +79,9 @@ def select_episodes(task_root: Path, family: str, partitions: Iterable[str] | No
     with open(d / "public" / "episodes.jsonl") as f:
         for line in f:
             ep = json.loads(line)
-            m = metas[ep["episode_id"]]
             if episode_ids is not None and ep["episode_id"] not in episode_ids:
-                continue
+                continue  # before the meta lookup: an unselected family may be mid-rebuild (DR-045)
+            m = metas[ep["episode_id"]]
             if partitions and not in_partitions(m, partitions):
                 continue
             if views and m.get("view") not in set(views):

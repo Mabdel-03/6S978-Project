@@ -1,0 +1,1 @@
+DNA. Each construct's synthetic sequence is supplied once through the native DNA interface at its dna_handle (in the inputs below); it is not shown as text. Refer to constructs by construct_id; positions are 0-based on the forward strand.

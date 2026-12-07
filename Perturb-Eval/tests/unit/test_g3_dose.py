@@ -94,6 +94,14 @@ def test_p09_episodes_gold_and_oracle(tmp_path):
     shapes = {("G08i", "CHEM:dex", ctx, g): {"shape": "monotone_increasing" if k % 3 else "unresolved"}
               for k, g in enumerate(genes)}
     golds = [Gold.model_validate(gold_p09(r, lab, shapes, LabelPolicy(), "audited_no_known_overlap")) for r in recs]
+    # the private builder reads meta back from a sort_keys JSON index: gold must still follow the public query order
+    from perturb_eval.tasks.common import TaskRecord
+
+    for r in recs:
+        rt = TaskRecord("P09", r.episode, None, json.loads(json.dumps(r.meta, sort_keys=True)))
+        g = gold_p09(rt, lab, shapes, LabelPolicy(), "audited_no_known_overlap")
+        assert [q["query_id"] for q in g["queries"]] == [q["query_id"] for q in r.episode["queries"]]
+    assert any(len(r.meta["held_out_doses"]) == 2 for r in recs)
     ep, gold = Episode.model_validate(recs[0].episode), golds[0]
     t = tmp_path / "tests"
     t.mkdir()
@@ -107,3 +115,26 @@ def test_p09_episodes_gold_and_oracle(tmp_path):
     (art / "submission.json").write_bytes(sub)
     (art / "execution.json").write_text(json.dumps(oracle_execution_obj(sub, ep)))
     assert grade(t, art, tmp_path / "v")["reward"] == 1.0
+
+
+def test_shape_distribution_counts_the_shape_column_per_profile():
+    """The label-file summary counts series shapes (2026-12-07: it counted DataFrame.shape, e.g. {"7": 1, "8736": 1})."""
+    from perturb_eval.data.dose import shape_distribution
+
+    rows = ([{"profile": "G08i", "shape": "flat"}] * 3 + [{"profile": "G08i", "shape": "nonmonotone"}]
+            + [{"profile": "G08e", "shape": "unresolved"}] * 2)
+    assert shape_distribution(rows) == {"G08e": {"unresolved": 2}, "G08i": {"flat": 3, "nonmonotone": 1}}
+    assert shape_distribution([]) == {}
+
+
+def test_served_readout_hash_covers_dose_shape_not_the_label_builder(monkeypatch):
+    """A summary edit in data/dose.py must not move any served system's config hash; a dose_shape change must."""
+    from perturb_eval.data import dose
+    from perturb_eval.models import manifest
+
+    h0 = manifest._dose_shape_sha()
+    monkeypatch.setattr(dose, "DOSE_ORDER_NM", (1.0, 10.0, 100.0, 1000.0))
+    assert manifest._dose_shape_sha() != h0
+    monkeypatch.undo()
+    monkeypatch.setattr(dose, "shape_distribution", lambda rows: {})
+    assert manifest._dose_shape_sha() == h0

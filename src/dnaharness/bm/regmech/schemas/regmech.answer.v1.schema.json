@@ -1,0 +1,363 @@
+{
+ "$id": "regmech.answer.v1",
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "additionalProperties": false,
+ "properties": {
+  "claims": {
+   "items": {
+    "oneOf": [
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "context_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "observed"
+        ]
+       },
+       "evidence_ids": {},
+       "field": {},
+       "kind": {
+        "const": "context_value"
+       },
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "tool_evidence_id": {},
+       "unit": {},
+       "value": {}
+      },
+      "required": [
+       "context_id",
+       "field",
+       "kind",
+       "value"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "construct_ids": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "observed"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "edit_difference"
+       },
+       "operand_values": {},
+       "positions": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "construct_ids",
+       "kind",
+       "positions"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "hypothesis"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "hypothesis"
+       },
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "text": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "kind",
+       "text"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "coefficients": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "computed",
+         "predicted"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "linear_combination"
+       },
+       "operand_values": {},
+       "operands": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "result": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "coefficients",
+       "kind",
+       "operands",
+       "result"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "observed"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "measurement_value"
+       },
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "tool_evidence_id": {},
+       "unit": {},
+       "value": {}
+      },
+      "required": [
+       "kind",
+       "value"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "construct_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "computed"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "motif_score"
+       },
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_id": {},
+       "pwm_revision": {},
+       "score": {},
+       "start": {},
+       "strand": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "construct_id",
+       "kind",
+       "pwm_id",
+       "score",
+       "start",
+       "strand"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "computed"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "rule_application"
+       },
+       "node_id": {},
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "result": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "kind",
+       "node_id",
+       "result"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "alternatives": {},
+       "bases": {},
+       "bases_from": {},
+       "bases_to": {},
+       "claim_id": {},
+       "construct_id": {},
+       "end": {},
+       "epistemic_status": {
+        "enum": [
+         "observed"
+        ]
+       },
+       "evidence_ids": {},
+       "kind": {
+        "const": "substring"
+       },
+       "operand_values": {},
+       "proposed_test": {},
+       "pwm_revision": {},
+       "start": {},
+       "tool_evidence_id": {},
+       "unit": {}
+      },
+      "required": [
+       "bases",
+       "construct_id",
+       "end",
+       "kind",
+       "start"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "maxItems": 6,
+   "type": "array"
+  },
+  "episode_id": {
+   "pattern": "^ep_[0-9a-f]{16}$",
+   "type": "string"
+  },
+  "limitations": {
+   "items": {
+    "type": "string"
+   },
+   "type": "array"
+  },
+  "predictions": {
+   "items": {
+    "additionalProperties": false,
+    "properties": {
+     "abstain": {
+      "type": "boolean"
+     },
+     "class_probabilities": {
+      "additionalProperties": {
+       "minimum": 0,
+       "type": "number"
+      },
+      "type": "object"
+     },
+     "interval": {
+      "additionalProperties": false,
+      "properties": {
+       "level": {
+        "exclusiveMaximum": 1,
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       "lower": {
+        "type": "number"
+       },
+       "upper": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "level",
+       "lower",
+       "upper"
+      ],
+      "type": "object"
+     },
+     "point": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "target_id": {
+      "pattern": "^target_[a-z0-9_]+$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target_id",
+     "point"
+    ],
+    "type": "object"
+   },
+   "minItems": 1,
+   "type": "array"
+  },
+  "schema_version": {
+   "const": "regmech.answer.v1"
+  }
+ },
+ "required": [
+  "schema_version",
+  "episode_id",
+  "predictions"
+ ],
+ "title": "RegMech answer envelope (primary protocol)",
+ "type": "object",
+ "x-regmech-limits": {
+  "fenced_blocks": "0 or exactly 1",
+  "max_bytes": 32768,
+  "max_depth": 8,
+  "max_numeric_token_chars": 64
+ }
+}

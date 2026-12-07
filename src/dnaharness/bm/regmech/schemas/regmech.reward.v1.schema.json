@@ -1,0 +1,53 @@
+{
+ "$id": "regmech.reward.v1",
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "additionalProperties": false,
+ "properties": {
+  "complete_output_schema_valid": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "completed": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "evidence_schema_valid": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "prediction_schema_valid": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "primary_submitted": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "reward": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  },
+  "valid_output": {
+   "maximum": 1,
+   "minimum": 0,
+   "type": "number"
+  }
+ },
+ "required": [
+  "reward",
+  "valid_output",
+  "completed",
+  "prediction_schema_valid",
+  "evidence_schema_valid",
+  "complete_output_schema_valid",
+  "primary_submitted"
+ ],
+ "title": "RegMech /logs/verifier/reward.json (finite numbers only, fixed key set)",
+ "type": "object"
+}

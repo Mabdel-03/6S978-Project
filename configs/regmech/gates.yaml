@@ -1,0 +1,63 @@
+# RegMech gates (plan E5; spec 24). Registered BEFORE any model outcome is read. bm/regmech/gates.py evaluates
+# them into regmech.gate.v1 records under $R/bm/regmech/gates/ and results/regmech/<release>/gates.json.
+# Nothing here is added to configs/bm_gate.yaml (its test pins that key set).
+schema_version: regmech.gates.v1
+
+G1:   # source truth
+  inventory: {ggr_rows: 77090, ggr_constructs: 7709, pair_families: 1517, triple_families: 19, null_mutants: 1489,
+              labels: 79, motifs: 38, pair_state_sequences: 6068, identity_controls: 2, overlapping_window_families: 5,
+              strict_factorial_families: 0}
+  mapping_rules: [R1, R2, R3, R4]          # every family
+  motif_verification_disrupted_min: 0.90   # shortfall limits only the motif-facts profile (D-MOTIF-VERIFY)
+G2:
+  median_train_replicate_pearson: {pass: 0.70, exploratory: 0.50}
+G3:
+  unsupported_by_source: strict_factorial  # 0/1517 -> every B claim is conditional on the realised scrambles
+G4:
+  forbidden_text_regex: 'chr[0-9XYM]+:\d+|TRAJ|grammar|synergy|logits|ggr\.|hg19'
+  affine_audit: {B: non_reconstructable, A: reconstructable}
+G5:
+  cross_split_edges: 0
+  largest_component_max_frac: 0.01
+G6:
+  strict_json_parse_min: 0.90              # on protocol_sanity items, to count a model as strict-supported
+  minimal_parse_min: 0.95
+  slots_equal_handles: true
+  cache_identity: {official_cosine_min: 0.99, n_recompute: 20}
+G7:
+  reference_composer_fixtures: 1.0
+G8:
+  executor_matches_gold: 1.0
+  label_balance: {target: 0.5, tol: 0.02}
+  shortcut_max: {single_leaf: 0.55, true_atom_count: 0.55, graph_only: 0.55, dna_only: 0.55, planted_count: 0.55,
+                 order_position: 0.53, flat_gbt_heldout: 0.70}
+  composition_decisive_min_frac: 0.30
+G9:   # step-0 signal gate (bm/regmech/baselines.py); train/dev only
+  delta_log2: 0.05                         # practical effect; in loss units delta = 0.05 / c
+  reliability_noise_dominated: 0.15        # reliability(eps) below -> fail:noise_dominated
+  day_mean_fallback_reliability: 0.30
+  premium_ceiling_min: delta               # premium_ceiling_B < delta -> fail:no_headroom
+  isv_min: delta/2                         # ISV_oof < delta/2 or CI lower <= 0 -> inconclusive:exploratory
+  best_without_dna: min_oof_loss_over [B0, B1, B2, B3, B4a, B4]
+  strong_with_dna: B10                     # nested non-negative stack of B4..B9 (no selection among DNA models)
+  reliability: spearman_brown_replicate_split_half_dna_adjusted
+  oracle_se: se_eps_uncond                 # sensitivity: se_eps_boot
+  n_boot: 10000
+  boot_seed: 1729
+  oof: {folds: 5, grouping: component_id, seeds: [1729, 1730, 1731]}
+G10:
+  A_strict: {point: 0.90, ci_lower: 0.85}
+  A_update: 0.85
+  A_invariance: 0.90
+  A_relabel: 0.90
+  C_symbolic_heldout: {point: 0.80, ci_lower: 0.70}
+  C_symbolic_depth4: 0.65
+G11:
+  isv_supported: {requires: [H1, H2], collapse_preconditions: true, flag_if_g9_not_pass: true}
+  empirical_prediction_supported: {beats: [additive, constant]}
+  grounded_compositional_behavior_supported: {requires: [H4], E3_invariance_min: 0.80, atoms_only_min: 0.70}
+collapse:
+  additive_copy_rate_max: 0.80
+  modal_share_max: 0.50
+  cross_condition_identity_max: 0.90
+  c_accept_share: [0.35, 0.65]

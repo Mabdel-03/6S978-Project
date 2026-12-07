@@ -59,6 +59,7 @@ chat_systems:
     sampling: {temperature: 1.0, top_p: 0.95, top_k: 64}
     chat_template_kwargs: {}
     system_role: native
+    chat_template_content_format: string   # INCIDENT 2026-12-07: the model card's text example; vLLM auto = openai
     sampling_source: "generation_config.json @4ecc2ba6"
 # Profile (cell-sentence) systems served with vLLM /v1/completions (DR-006: frozen perturbation completion is
 # exploratory). Tutorial 10 of vandijklab/cell2sentence @6599c9d5, as ported in models/c2s.py: greedy decoding

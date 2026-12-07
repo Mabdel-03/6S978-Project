@@ -1,0 +1,57 @@
+# RegMech controlled track (C_grounded, spec 10.2): configuration of the synthetic corpus generator.
+# This is a software benchmark. Labels are executions of declared artificial rule graphs over atoms extracted from
+# DNA. They are NOT measured regulatory responses.
+# Code: dnaharness.bm.regmech.controlled (build_corpus / verify_episode / audit_corpus).
+#   python -m dnaharness.bm.regmech.controlled build --train-seqs <families.parquet|seqs.txt> --out <dir>
+#   python -m dnaharness.bm.regmech.controlled audit --corpus <dir>      # GBT audit needs scikit-learn
+# Values below mirror controlled.DEFAULT_CONFIG; this file overrides it key by key.
+schema_version: regmech.controlled.v1
+split_id: controlled_structure_holdout_v1
+seed: 1729
+construct_length: 160
+markov_order: 3              # background = 3rd-order Markov chain (add-one smoothing) fit on the training sequences
+library_seed: 20261205       # deterministic generation of the 8 matched neutral patterns
+depths: [1, 2, 3, 4]         # syntactic depth == simplified depth (literal negation adds no depth); balanced per split
+n_leaves: [6]                # leaves per graph (atoms + synthetic context), identical at every depth. With 5 leaves,
+                             # depth 4 admits only 2 NP classes (alternating and/or chains): too few for 3 disjoint pools
+n_context: [1, 2]            # synthetic context leaves per graph (so 4 or 5 atoms), balanced within each depth
+
+# A matched set = E0 base + E1 DNA-necessity edit + E2 sibling graph + E3 screened-off edit + E4 irrelevant edit.
+# Sets come in output-0/output-1 twins, so matched_sets and atoms_only must be even.
+# holdout_fraction = share of a split's sets drawn from that split's own held-out structure classes.
+# Dev (pilot) therefore holds BOTH kinds: 50% dev_holdout classes (never in train or eval) and 50% classes the
+# train split used. Eval likewise uses 50% eval_holdout classes and 50% train-used classes.
+splits:
+  train: {matched_sets: 300, atoms_only: 200, holdout_fraction: 0.0}
+  dev:   {matched_sets: 300, atoms_only: 200, holdout_fraction: 0.5}
+  eval:  {matched_sets: 600, atoms_only: 400, holdout_fraction: 0.5}
+
+# Holdout unit = NP-canonical truth table (input permutation + input negation). The pool of each class is
+# assigned once, globally, from a deterministic per-(depth, n_leaves) catalog. A class realisable at several depths
+# therefore keeps one pool.
+class_pools: {train: 0.60, dev_holdout: 0.15, eval_holdout: 0.25}
+catalog: {samples_per_cell: 1500, max_examples: 6}
+
+# (atom kind x parent operator) combinations that appear only in eval. "not" = a negated literal of that kind.
+holdout_kind_op: [[spacing, threshold], [orientation, or], [window, wsum_ge], [count_ge, not]]
+kind_op_target_fraction: {eval: 0.30}
+
+# A set is composition-decisive when the LP-optimised twin distribution leaves every single atom at <= 0.6
+# balanced accuracy for the base output (|P(a=1|y=1) - P(a=1|y=0)| <= decisive_max_abs_corr).
+decisive_target_by_depth:
+  train: {}
+  dev:  {"2": 0.5, "3": 0.5, "4": 0.5}
+  eval: {"2": 0.5, "3": 0.5, "4": 0.5}
+twin_lp: {cap: 0.25, decisive_max_abs_corr: 0.2}
+
+# Each graph plants exactly n_leaves + extra_elements elements: true matches plus decoys at Hamming distance 1-2.
+# Atoms-only episodes plant atoms_only_elements.
+planting: {extra_elements: 2, atoms_only_elements: 3, min_gap: 2, p_decoy_h1: 0.65, p_edit_1bp: 0.65}
+search: {max_instance_attempts: 400, max_realization_attempts: 12}
+
+audit_thresholds:
+  balance_tolerance: 0.02                      # |P(y=1) - 0.5| per (split, depth), (split, depth, member), atom kind
+  shortcut_max_accuracy: 0.55                  # shortcut readers on eval and on held-out-class eval
+  position_reader_max_accuracy: 0.53
+  gbt_max_accuracy: 0.70                       # flat GBT (graph + DNA features) on held-out-structure eval
+  composition_decisive_min_eval_fraction: 0.30

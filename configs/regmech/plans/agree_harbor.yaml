@@ -1,0 +1,14 @@
+# Harbor-vs-batch agreement (plan D3), Harbor side: greedy, 1 attempt, the two overlapping served names.
+schema_version: regmech.plan.v1
+name: regmech_agree_harbor
+purpose: dev
+release: bm-regmech-dev/agree_v1
+conditions: all
+attempts: 1
+policy: regmech_greedy
+n_concurrent_trials: 32
+partition: {qwen3-1.7b: "pi_manoli,ou_bcs_normal,pi_tpoggio", bioreason-1.7b-te: "pi_manoli,ou_bcs_normal,pi_tpoggio"}
+gres: {qwen3-1.7b: "gpu:a100:1", bioreason-1.7b-te: "gpu:a100:1"}
+cells:
+  - {arm: regmech_direct, model: qwen3-1.7b}
+  - {arm: regmech_direct, model: bioreason-1.7b-te}

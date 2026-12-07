@@ -1,0 +1,12 @@
+# M1 CPU smoke: oracle (reward 1), nop (explicit zero), isolation probe -- every smoke condition, no model.
+schema_version: regmech.plan.v1
+name: regmech_smoke_cpu
+purpose: plumbing
+release: bm-regmech-smoke/smoke_v1
+conditions: all
+attempts: 1
+n_concurrent_trials: 32
+cells:
+  - {arm: oracle}
+  - {arm: nop}
+  - {arm: regmech_probe, model: none}

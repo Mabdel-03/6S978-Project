@@ -1,0 +1,1 @@
+Task (input reading). The question field asks about the supplied construct sequences: positions are 0-based on the given strand, ranges are half-open [start, end), and two sequences "differ at a position" when their bases there are not equal. Answer the question with a number exactly as requested (counts and positions are integers; yes/no questions use 1 for yes and 0 for no).

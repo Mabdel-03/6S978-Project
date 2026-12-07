@@ -46,6 +46,14 @@ def dose_shape(labels: list[str | None], order: tuple[float, ...] = DOSE_ORDER_N
     return "nonmonotone"
 
 
+def shape_distribution(shapes: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Per-profile counts of the ``shape`` values of the series rows (the label-file summary)."""
+    out: dict[str, Counter] = {}
+    for r in shapes:
+        out.setdefault(r["profile"], Counter())[r["shape"]] += 1
+    return {p: dict(c) for p, c in sorted(out.items())}
+
+
 def dose_series(parents) -> dict[str, dict[float, Any]]:
     """compound_id -> {dose_nM: parent row} over chemical arms (one arm per dose)."""
     out: dict[str, dict[float, Any]] = {}
@@ -143,9 +151,8 @@ def build_dose_labels(sid: str, stem: str, context_key: str, store, constructs, 
         pd.DataFrame(data).to_parquet(tmp, index=False)
         os.replace(tmp, path)
         out[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
-    sdf = pd.DataFrame(shapes)
     rep = {"source_id": sid, "store": stem, "context_key": context_key, "stats": dict(stats), "sha256": out,
-           "shape_distribution": {p: dict(Counter(d.shape)) for p, d in sdf.groupby("profile")} if len(sdf) else {},
+           "shape_distribution": shape_distribution(shapes),
            "policy_sha256": policy.sha256(), "dose_order_nM": list(dose_order)}
     out_labels.with_suffix(".json").write_text(json.dumps(rep, indent=1, sort_keys=True, default=str))
     return rep

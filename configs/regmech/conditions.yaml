@@ -1,0 +1,43 @@
+# RegMech condition registry (spec 20.3). A condition = track x representation x profile x measurement visibility x
+# intervention x answer protocol. `visible_states` lists MEASURED responses shown; which actual sequences appear is
+# governed by `representation` (native handles | raw text | none | facts). Counts are per release (pilot | eval).
+schema_version: regmech.conditions.v1
+prompt_version: regmech_prompts_v1
+conditions:
+  # ---------------------------------------------------------------- protocol sanity (P0)
+  sanity_json:      {track: protocol_sanity, representation: none, profile: evidence_only, answer_protocol: regmech.answer.v1, priority: P0, n: {pilot: 50, eval: 50}}
+  sanity_min:       {track: protocol_sanity, representation: none, profile: evidence_only, answer_protocol: regmech.answer_min.v1, priority: P0, n: {pilot: 50, eval: 50}}
+  # ---------------------------------------------------------------- atomic input reading on real inserts (P0)
+  atomic_raw:       {track: atomic, representation: raw, profile: dna_context, answer_protocol: regmech.answer.v1, priority: P0, n: {pilot: 100, eval: 200}}
+  atomic_native:    {track: atomic, representation: native, profile: dna_context, answer_protocol: regmech.answer.v1, priority: P0, subtasks: [identical], n: {pilot: 50, eval: 100}}
+  atomic_native_min: {track: atomic, representation: native, profile: dna_context, answer_protocol: regmech.answer_min.v1, priority: P0, subtasks: [identical], n: {pilot: 50, eval: 100}}
+  # ---------------------------------------------------------------- A: composition of accessible evidence
+  a_observed_1ctx:  {track: A_observed, representation: none, profile: oracle_outcomes, contexts: 1, answer_protocol: regmech.answer.v1, priority: P0, n: {pilot: 80, eval: 300}}
+  a_observed_2ctx:  {track: A_observed, representation: none, profile: oracle_outcomes, contexts: 2, answer_protocol: regmech.answer.v1, priority: P0, n: {pilot: 80, eval: 300}}
+  a_observed_dna:   {track: A_observed, representation: raw, profile: oracle_outcomes, contexts: 1, intervention_category: distractor, answer_protocol: regmech.answer.v1, priority: P1, n: {pilot: 80, eval: 300}}
+  a_premise:        {track: A_premise, representation: none, profile: oracle_outcomes, variants: [update, invariance, relabel], answer_protocol: regmech.answer.v1, priority: P0, n: {pilot: 240, eval: 900}}
+  # ---------------------------------------------------------------- B_missing (primary empirical endpoint)
+  b_missing_native:      {track: B_missing, representation: native, profile: dna_design_context, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_raw:         {track: B_missing, representation: raw, profile: dna_design_context, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_annotations: {track: B_missing, representation: none, profile: design_annotations_only, intervention_category: information_ablation, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_no_dna:      {track: B_missing, representation: none, profile: evidence_only, intervention_category: information_ablation, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_wrongdna_native: {track: B_missing, representation: native, profile: dna_design_context, intervention_category: matched_wrong_dna, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_wrongdna_raw:    {track: B_missing, representation: raw, profile: dna_design_context, intervention_category: matched_wrong_dna, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P0}
+  b_missing_oracle_facts:    {track: B_missing, representation: facts, profile: oracle_sequence_facts, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P1}
+  b_missing_native_min:      {track: B_missing, representation: native, profile: dna_design_context, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer_min.v1, priority: P1}
+  b_missing_raw_min:         {track: B_missing, representation: raw, profile: dna_design_context, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer_min.v1, priority: P1}
+  b_missing_no_dna_min:      {track: B_missing, representation: none, profile: evidence_only, intervention_category: information_ablation, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer_min.v1, priority: P1}
+  b_missing_permuted_raw:    {track: B_missing, representation: raw, profile: dna_design_context, intervention_category: format_permuted, visible_states: ["00", "10", "01"], hidden_states: ["11"], answer_protocol: regmech.answer.v1, priority: P1, subset: secondary}
+  # ---------------------------------------------------------------- B_panel / B_transport
+  b_panel_native:   {track: B_panel, representation: native, profile: dna_design_context, visible_states: [], hidden_states: ["00", "10", "01", "11"], answer_protocol: regmech.answer.v1, priority: P0, subset: secondary}
+  b_panel_raw:      {track: B_panel, representation: raw, profile: dna_design_context, visible_states: [], hidden_states: ["00", "10", "01", "11"], answer_protocol: regmech.answer.v1, priority: P0, subset: secondary}
+  b_transport_raw:  {track: B_transport, representation: raw, profile: dna_design_context, answer_protocol: regmech.answer.v1, priority: P1, subset: secondary}
+  b_transport_native: {track: B_transport, representation: native, profile: dna_design_context, answer_protocol: regmech.answer.v1, priority: P1, subset: secondary}
+  # ---------------------------------------------------------------- C: controlled grounded composition
+  c_symbolic:       {track: C_grounded, representation: facts, profile: synthetic_rule, answer_protocol: regmech.answer.v1, priority: P0, n_sets: {pilot: 150}}
+  c_raw:            {track: C_grounded, representation: raw, profile: synthetic_rule, answer_protocol: regmech.answer.v1, priority: P0, n_sets: {pilot: 150}}
+  c_native:         {track: C_grounded, representation: native, profile: synthetic_rule, answer_protocol: regmech.answer.v1, priority: P0, n_sets: {pilot: 150}}
+  c_native_min:     {track: C_grounded, representation: native, profile: synthetic_rule, answer_protocol: regmech.answer_min.v1, priority: P1, n_sets: {pilot: 100, eval: 200}}
+  c_raw_min:        {track: C_grounded, representation: raw, profile: synthetic_rule, answer_protocol: regmech.answer_min.v1, priority: P1, n_sets: {pilot: 100, eval: 200}}
+  c_atoms_raw:      {track: C_grounded, representation: raw, profile: synthetic_rule, atoms_only: true, answer_protocol: regmech.answer.v1, priority: P0}
+  c_atoms_native:   {track: C_grounded, representation: native, profile: synthetic_rule, atoms_only: true, answer_protocol: regmech.answer.v1, priority: P0}

@@ -38,6 +38,7 @@ Code: the shared text protocol and chat engine, as in `qwen3.md` (`models/prompt
 | sampling | T 1.0, top-p 0.95, top-k 64 | `generation_config.json` @4ecc2ba6; the card: "Use the following standardized sampling configuration across all use cases: temperature=1.0, top_p=0.95, top_k=64" |
 | system role | native | Gemma 4 uses standard system/assistant/user roles |
 | chat template kwargs | none | — |
+| chat content format | `string` (`chat_template_content_format`; INCIDENT 2026-12-07 gemma4 content format) | the card's text example passes string content. vLLM auto-detects `openai` for this multimodal template, which adds a space after the system text; before the fix every served prompt was one token longer than declared. Template parity 0/39 on the first protocol-3 pilot; that pilot is re-run (job 32061011) under config `bba2b1c9…` |
 
 **Thinking is off.** The card says "Thinking is enabled by including the `<|think|>` token at the start of the system
 prompt". The benchmark system prompt has no such token. In the pilot the model nevertheless writes visible reasoning
@@ -59,6 +60,7 @@ the profile protocol were ever run on the parent.
 
 No engine parity is declared for chat systems: there is no block in `configs/models/parity.yaml` and no G5 row. The
 only engine check is served == declared.
+The protocol-3 template-parity check (served prompt tokens vs the declared HF chat-template rendering) is that check for prompts. It caught the content-format deviation above.
 
 ## G6 dev pilot
 

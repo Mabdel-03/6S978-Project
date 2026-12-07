@@ -65,6 +65,27 @@ Contexts hold 96 to 100 programs, so a parent has 14 or 15 shards of 6 or 7 prog
   `runs/_plans/pilot_g6/_superseded/p05_shard32/`. The new P05 pilot is every k7 shard of the same 50 frozen pilot
   parents, and the same 11 multi-draw parents. It is predicted for every P05-capable system in its own jobs.
 
+**Incident (2026-12-07T10:13Z, no data affected).** `run predict` opens every built family's index even when the id
+plan excludes it. Moving the old P05 directory aside made the non-think union job (32049220) fail at selection for
+both systems (`FileNotFoundError` on `P05/index/meta.jsonl`) before any request was sent. Two fixes:
+- empty P05 placeholder files were written until the rebuild replaces them (`write_jsonl` swaps atomically);
+- `select_episodes` now applies the id filter before the meta lookup, so a family that is mid-rebuild is never read
+  for an unselected episode.
+
+The job was resubmitted as 32057390. The parents job (32049221) passed selection after the placeholders existed.
+
+**Amendment (2026-12-07T11:10Z): release split, rebuild resubmitted.**
+- Job 32056001 waited about six hours in the CPU queue without starting. It was cancelled and replaced by two
+  `mit_quicktest` jobs: 32061802 (public phase, under the private-read guard) and 32061805 (gold, `afterok`). Earlier
+  P05 builds took 4 to 6 minutes.
+- Holding P03/P04/P07/P08 for P05 kept every system's core-b cells open, so the held release 32049240 was cancelled.
+  `v0.1.0-core-b` is now P03 P04 P07 P08 (job 32061894). `coreb.ids` / `coreb.multi.ids` (414 / 60) are those
+  families' frozen pilot ids, and the previous files are kept in `runs/_plans/pilot_g6/_superseded/coreb_with_p05/`.
+- P05 (k7) goes to a later release, `v0.1.0-core-c` (P05 and P09; P09 for the final grid only, because it has no
+  pilot, DR-046). P06 gets its own release, `v0.1.0-core-d`, once built, so P05 packaging does not wait for the P06
+  labels. `p05_k7_plan.py` no longer edits the core-b id lists. `p05_k7_after.sh` runs the contracts scan, the k7 plan, the `run pilot-plan` re-derivation and the context
+  preflight.
+
 ## Decision 2: a refused fixed-input prompt is `context_overflow`, a coverage gap (spec §9.7)
 
 Spec §13.6 and §9.7 separate three cases:

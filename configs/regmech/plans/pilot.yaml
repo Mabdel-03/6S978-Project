@@ -1,0 +1,50 @@
+# M2 dev pilot (plan D3) on bm-regmech-dev/pilot_v1: every supported (model x condition) cell, 2 attempts, the
+# sampled policy (the eval policy). Used to freeze the token budget, attempts, prompt versions, n_req (sigma_d), collapse
+# thresholds and the model matrix BEFORE any eval target is read. Dev split only -- eval stays sealed.
+# Chunking (max_tasks_per_job = trials per Harbor job = tasks x attempts, n_concurrent_trials) is sized from the GPU
+# smoke's measured throughput (regmech_smoke_gpu-63145ce0, greedy, 16 concurrent: qwen3-1.7b 40 s/trial,
+# qwen3-32b TP2 92 s/trial, bioreason-1.7b-te ~4k output tokens with 26% think-loop truncation): ~2 h per chunk at 32
+# concurrent, `time` ~3x that. Each chunk is its own allocation, so chunks run in parallel where A100s are free.
+# Batch models run one allocation per attempt and resume from their answers.jsonl if a limit cuts them.
+schema_version: regmech.plan.v1
+name: regmech_pilot
+purpose: dev
+release: bm-regmech-dev/pilot_v1
+conditions: all
+attempts: 2
+policy: regmech_sampled
+n_concurrent_trials: {default: 32}
+max_tasks_per_job: {default: 2400, qwen3-32b: 1600}
+gpus: {qwen3-32b: 2}
+time:
+  qwen3-1.7b: "06:00:00"
+  qwen3-32b: "08:00:00"
+  bioreason-1.7b-te: "06:00:00"
+  bioreason-1.7b: "06:00:00"
+  bioreason-1.7b-vep-dna-te-v2: "06:00:00"
+  qwen3-4b: "12:00:00"
+  bioposttrain-1.7b-dna-rl: "12:00:00"
+partition:
+  qwen3-1.7b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  qwen3-32b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b-te: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioreason-1.7b-vep-dna-te-v2: pi_manoli,ou_bcs_normal,pi_tpoggio
+  qwen3-4b: pi_manoli,ou_bcs_normal,pi_tpoggio
+  bioposttrain-1.7b-dna-rl: pi_manoli,ou_bcs_normal,pi_tpoggio
+gres:
+  qwen3-1.7b: gpu:a100:1
+  qwen3-32b: gpu:a100:2
+  bioreason-1.7b-te: gpu:a100:1
+  bioreason-1.7b: gpu:a100:1
+  bioreason-1.7b-vep-dna-te-v2: gpu:a100:1
+  qwen3-4b: gpu:a100:1
+  bioposttrain-1.7b-dna-rl: gpu:a100:1
+cells:
+  - {arm: regmech_direct, model: qwen3-1.7b}
+  - {arm: regmech_direct, model: qwen3-32b}
+  - {arm: regmech_direct, model: bioreason-1.7b-te}
+  - {arm: regmech_direct, model: bioreason-1.7b}
+  - {arm: regmech_direct, model: bioreason-1.7b-vep-dna-te-v2}
+  - {arm: regmech_direct, model: qwen3-4b}
+  - {arm: regmech_direct, model: bioposttrain-1.7b-dna-rl}

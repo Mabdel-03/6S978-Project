@@ -1,0 +1,332 @@
+# RegMech M2 freeze list (plan D4), DERIVED by `python -m dnaharness.bm.regmech.m2` from the dev pilot.
+# Do not edit by hand: re-derive. `regmech freeze --freeze-list` pins this file's SHA-256.
+schema_version: regmech.freeze_m2.v1
+derived_at: '2026-12-07T00:49:04'
+pilot:
+  release: bm-regmech-dev/pilot_v1
+  runs:
+  - regmech_pilot-f1d0fef0
+  analysis: results/regmech/pilot_v1/pilot/analysis.json
+  analysis_sha256: 5517d167e668bee136e2b3af1658a8d5d59b8274e7769fa3684401071510f450
+  n_trials: 66680
+1_qc:
+  build_id: kim2021_v1_9708bbe971
+  qc:
+    min_reps: 2
+    q2_min_barcodes: 3
+    q3_min_construct_dna: 100
+    q4_loo_drop: 0.1
+    q4_min_library_frac: 0.25
+    q6_max_se_y: 1.0
+    q7_exclude: 0.25
+    q7_flag: 0.1
+  replicates_included:
+    '0':
+    - 1
+    - 2
+    - 3
+    - 4
+    '3':
+    - 1
+    - 2
+    - 3
+    - 4
+    '6':
+    - 1
+    - 2
+    - 3
+    - 4
+  high_precision_rule: eligible_main and not se_flag and se_eps_mod <= the train median (measure.py; family_day.high_precision)
+  measure_report_sha256: 6fb9c05b5c62933235b98ffcab8ee2d4eb1af799231b088908e894d393a9499d
+2_bounded_loss_c:
+  c: 2.05
+  delta_log2: 0.05
+  delta_loss: 0.02439024390243903
+  source:
+    c: 2.05
+    floor: 0.25
+    p95_abs_epsilon_train: 2.04392648643707
+    rule: c = max(P95_train |epsilon|, 0.25) rounded up to 0.05
+3_prompts:
+  prompt_version: regmech_prompts_v1
+  files_sha256:
+    answer_json_v1.md: 5a729b67bc1f0a44c88e74e9712a9093bd5d3569a710b244568633bb70914b0a
+    answer_min_v1.md: 8387f04606c52c336d775da146bca3109958d4e3e58fb3a5a45a6a5287b4453d
+    assay_v1.md: fa662cabf66b4c930c04d5a1055e9155d3d6159aae1a11a46bb3a4d6cb896630
+    atomic_v1.md: 074cfa20a7a8b1393143e8606ed4a4ead0d27a7d64a384d35389b023d4a7c0a4
+    controlled_atoms_v1.md: 50d81f2188b4046058581323b92eae33ecaeb2bb5f954e3593e140b59861de4e
+    controlled_facts_v1.md: ffd24b5824f97becb5d36b143c2f34ec1fdf7c54592bf7738425a6d5c27ffa62
+    controlled_v1.md: 97de8de251e7a025fc1b9cf2dc08920ba4a4462d1e4b2796aa28970ce4021b23
+    missing_v1.md: 52873dfaccd3f9c01497ff8020d81f8944b5d4be9537692b2de3c7b641cbab68
+    observed_v1.md: e63297dd0d182b6a1790fc4049df479e7268d9a05fcbfc5e170315e5b870e38a
+    panel_v1.md: fcdacda6e5740b99c1191e06307f09d79d6f224ac026d9acded7b464b9f7b917
+    premise_v1.md: 993264655fbc270ab419b52ca14cb13b2bfe249ee6c5bb7f67770e9a13dd8847
+    repr_facts_v1.md: 17b8a5d73457da487243a35578849197cb6201bbb5843145ec157c52ba409495
+    repr_native_synthetic_v1.md: d67e3bd1762a7c7dae60fe330eefa0b7973453d49b6f870ac746629961b1d06e
+    repr_native_v1.md: c29aaa1c0e4eca6cf0fbce1df422bfc576b578443da5b4a18de83a08efa8a740
+    repr_none_v1.md: 4bcf885dcd3d7cff4d4ca4cf0bf2dca347dd582faa5ad7469333b3a1c370db3b
+    repr_raw_synthetic_v1.md: bbcf6c4f9c6504a286bb930fb4a3e2794a74723ef5ab5ea56e609697b1d377ef
+    repr_raw_v1.md: cc4486764a6fb7e6779517ccb261fe89b17342f142a63a39fe1d063b294d2e0e
+    sanity_v1.md: 0fafdb5c14d8bd6834fd9b8efa243e80ad83b68db095d929ed5ea1e707b1c62f
+    transport_v1.md: f68af087e4d21e73ce3f7da2a6a46bf570d612c5cf523d418d39635cdc138969
+4_token_budget:
+  bioposttrain-1.7b-dna-rl:
+    pilot_truncation: 0.1376901798063624
+    pilot_cut_in_think: 0.17461964038727523
+    limit: 0.1
+    n_trials: 14460
+    max_generated_tokens: 16384
+    policy: regmech_sampled_16k
+    rule: truncation <= 0.10 -> 12288, else 16384
+  bioreason-1.7b:
+    pilot_truncation: 0.029245283018867925
+    pilot_cut_in_think: 0.25754716981132075
+    limit: 0.1
+    n_trials: 1060
+    max_generated_tokens: 12288
+    policy: regmech_sampled
+    rule: truncation <= 0.10 -> 12288, else 16384
+  bioreason-1.7b-te:
+    pilot_truncation: 0.17060857538035962
+    pilot_cut_in_think: 0.3237206085753804
+    limit: 0.1
+    n_trials: 14460
+    max_generated_tokens: 16384
+    policy: regmech_sampled_16k
+    rule: truncation <= 0.10 -> 12288, else 16384
+  bioreason-1.7b-vep-dna-te-v2:
+    pilot_truncation: 0.0
+    pilot_cut_in_think: 0.001139240506329114
+    limit: 0.1
+    n_trials: 7900
+    max_generated_tokens: 12288
+    policy: regmech_sampled
+    rule: truncation <= 0.10 -> 12288, else 16384
+  qwen3-1.7b:
+    pilot_truncation: 0.068125
+    pilot_cut_in_think: 0.0646875
+    limit: 0.1
+    n_trials: 9600
+    max_generated_tokens: 12288
+    policy: regmech_sampled
+    rule: truncation <= 0.10 -> 12288, else 16384
+  qwen3-32b:
+    pilot_truncation: 0.07333333333333333
+    pilot_cut_in_think: 0.0721875
+    limit: 0.05
+    n_trials: 9600
+    max_generated_tokens: 16384
+    policy: regmech_sampled_16k
+    rule: truncation <= 0.05 -> 12288, else 16384
+  qwen3-4b:
+    pilot_truncation: 0.03947916666666667
+    pilot_cut_in_think: 0.03927083333333333
+    limit: 0.1
+    n_trials: 9600
+    max_generated_tokens: 12288
+    policy: regmech_sampled
+    rule: truncation <= 0.10 -> 12288, else 16384
+5_model_matrix:
+  supported:
+    bioposttrain-1.7b-dna-rl:
+      execution: batch
+      role: native_secondary
+      strict_json_parse: 0.89
+      minimal_parse: 1.0
+      strict_supported: false
+      minimal_supported: true
+      validity_pilot:
+        A: TESTS
+        B_missing: DOES_NOT_TEST (collapsed)
+        C_grounded: DOES_NOT_TEST (collapsed)
+        atomic: TESTS
+    bioreason-1.7b:
+      execution: harbor
+      role: native_blocked_secondary
+      strict_json_parse: null
+      minimal_parse: null
+      strict_supported: false
+      minimal_supported: false
+      validity_pilot:
+        A: NOT_RUN
+        B_missing: TESTS (exploratory)
+        C_grounded: NOT_RUN
+        atomic: TESTS
+    bioreason-1.7b-te:
+      execution: harbor
+      role: native_primary
+      strict_json_parse: 0.98
+      minimal_parse: 1.0
+      strict_supported: true
+      minimal_supported: true
+      validity_pilot:
+        A: TESTS
+        B_missing: TESTS (exploratory)
+        C_grounded: DOES_NOT_TEST (collapsed)
+        atomic: TESTS
+    bioreason-1.7b-vep-dna-te-v2:
+      execution: harbor
+      role: vep_native_control
+      strict_json_parse: 0.0
+      minimal_parse: 1.0
+      strict_supported: false
+      minimal_supported: true
+      validity_pilot:
+        A: NOT_RUN
+        B_missing: NOT_RUN
+        C_grounded: TESTS
+        atomic: TESTS
+    qwen3-1.7b:
+      execution: harbor
+      role: base_text
+      strict_json_parse: 1.0
+      minimal_parse: 1.0
+      strict_supported: true
+      minimal_supported: true
+      validity_pilot:
+        A: TESTS
+        B_missing: TESTS (exploratory)
+        C_grounded: TESTS
+        atomic: TESTS
+    qwen3-32b:
+      execution: harbor
+      role: strong_text
+      strict_json_parse: 1.0
+      minimal_parse: 1.0
+      strict_supported: true
+      minimal_supported: true
+      validity_pilot:
+        A: TESTS
+        B_missing: DOES_NOT_TEST (collapsed)
+        C_grounded: TESTS
+        atomic: TESTS
+    qwen3-4b:
+      execution: batch
+      role: base_text_4b
+      strict_json_parse: 1.0
+      minimal_parse: 1.0
+      strict_supported: true
+      minimal_supported: true
+      validity_pilot:
+        A: TESTS
+        B_missing: DOES_NOT_TEST (collapsed)
+        C_grounded: TESTS
+        atomic: TESTS
+  declared_unsupported:
+    chatnt: interface_cannot_carry_prompt
+  capability_registry_sha256: afa6ddf2b575a1321c5565700c7d3851c636db5ceae4b5fd670bf866dec6709b
+  g6_thresholds:
+    strict_json_parse_min: 0.9
+    minimal_parse_min: 0.95
+    slots_equal_handles: true
+    cache_identity:
+      official_cosine_min: 0.99
+      n_recompute: 20
+6_native_cache:
+  primary: evo2_cache_te (official Evo2 path)
+  secondary: evo2_cache (blocked path, as served; condition full_native@blocked)
+7_attempts:
+  bioposttrain-1.7b-dna-rl:
+    primary: 3
+    secondary: 3
+    secondary_ratio_max: 4.598160127430564
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+  bioreason-1.7b:
+    primary: 3
+    secondary: 3
+    secondary_ratio_max: null
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+  bioreason-1.7b-te:
+    primary: 3
+    secondary: 3
+    secondary_ratio_max: 5.298786606559614
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+  qwen3-1.7b:
+    primary: 3
+    secondary: 3
+    secondary_ratio_max: 1.3004523752538197
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+  qwen3-32b:
+    primary: 3
+    secondary: 1
+    secondary_ratio_max: 0.006637741619805431
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+  qwen3-4b:
+    primary: 3
+    secondary: 3
+    secondary_ratio_max: 0.1785169983187232
+    rule: secondary 1 if every within-query / component variance ratio < 0.1, else 3
+8_wrong_dna:
+  rule: donor quartet with the same canonical label, eval split, different component, matched spacing bin and GC tertile;
+    recipient values and labels kept
+  eval_seed: 4242
+  release_cfg_sha256: 0417a8a8ef69918445fcd7a86652f012db2e1880948d359df64d8f9a75747115
+9_c_strata:
+  controlled_cfg_sha256: 894fce754ca4ba471849faaadbaeaaa645e470328a5fb3b5452d113ac5a6c4d1
+  controlled_corpus:
+    audit_all_pass: true
+    config_hash: 3ea1031944d719b9a607bfd8522c14bdf1e8f16896a6e925d1a4c8ab98e18cd4
+    corpus_id: controlled_v1
+    generator_version: regmech_controlled_v1.0.0
+    manifest_sha256: 04cc35a6c7a1315d515dc000900c39846bf5bd3b8fcbb699be976bfefe7e9ea6
+    split_id: controlled_structure_holdout_v1
+    split_sha256:
+      dev: 0bec1cbce45aced78e49ed952d21aab9da34801b81f2007aaac3d5512af7cf89
+      eval: c6881fabf211f9bd56b7a83e95ffadd119f28ce252de4512164efef2d718c693
+10_collapse:
+  additive_copy_rate_max: 0.8
+  modal_share_max: 0.5
+  cross_condition_identity_max: 0.9
+  c_accept_share:
+  - 0.35
+  - 0.65
+11_g9:
+  status: inconclusive:exploratory
+  consequence: B runs as planned; a model can still earn the claim via H1+H2
+  g9_sha256: 34c8f12d1443a36e8dd10d7b0f8238c12594a924607747971595b4f1c2bc82c9
+12_eval_size:
+  bioposttrain-1.7b-dna-rl|H1:native:
+    sigma_d: 0.10973509656513888
+    n_req_components: 159
+    eval_components_available: 241
+    mde_loss_at_available: 0.01979224508832739
+    powered_for_delta: true
+  bioposttrain-1.7b-dna-rl|H1:raw:
+    sigma_d: 0.16260666279390623
+    n_req_components: 349
+    eval_components_available: 241
+    mde_loss_at_available: 0.02932836461397364
+    powered_for_delta: false
+  bioreason-1.7b-te|H1:native:
+    sigma_d: 0.16587903823070763
+    n_req_components: 363
+    eval_components_available: 241
+    mde_loss_at_available: 0.029918582864045976
+    powered_for_delta: false
+  bioreason-1.7b-te|H1:raw:
+    sigma_d: 0.20168361545556976
+    n_req_components: 537
+    eval_components_available: 241
+    mde_loss_at_available: 0.03637643445301104
+    powered_for_delta: false
+  qwen3-1.7b|H1:raw:
+    sigma_d: 0.13908385842502083
+    n_req_components: 255
+    eval_components_available: 241
+    mde_loss_at_available: 0.02508570092836421
+    powered_for_delta: false
+  qwen3-32b|H1:raw:
+    sigma_d: 0.005830999473035813
+    n_req_components: 1
+    eval_components_available: 241
+    mde_loss_at_available: 0.001051701545746816
+    powered_for_delta: true
+  qwen3-4b|H1:raw:
+    sigma_d: 0.056648109809178594
+    n_req_components: 43
+    eval_components_available: 241
+    mde_loss_at_available: 0.010217271485866002
+    powered_for_delta: true
+13_analysis_plan_sha256: a435612a9a46ce274135a6805a2f7cf3c6e38fa40f4f6b6f5bc1b03206fb6e4a
+gates_sha256: c47384b1e009c8488275d5ce31c569a00710260a194c740ca0f2e672955b0428
+conditions_sha256: 356c964e21d866e9321c1b4365c3f3f1ab6bd91e5a87181d4c6f832b62e933d2

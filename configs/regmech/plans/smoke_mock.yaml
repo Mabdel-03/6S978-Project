@@ -1,0 +1,13 @@
+# M1 mock-gateway smoke: RegMechDirectAgent through the REAL Gateway (stub backend) under real Harbor --
+# registration, deterministic seed_base, per-episode handle authorization, native slot delivery, verifier parse.
+schema_version: regmech.plan.v1
+name: regmech_smoke_mock
+purpose: plumbing
+release: bm-regmech-smoke/smoke_v1
+conditions: all
+attempts: 2
+policy: regmech_greedy
+n_concurrent_trials: 32
+cells:
+  - {arm: regmech_direct, model: mock-text}
+  - {arm: regmech_direct, model: mock-native}

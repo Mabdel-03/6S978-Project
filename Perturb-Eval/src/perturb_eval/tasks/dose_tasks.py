@@ -149,7 +149,10 @@ def gold_p09(rec: TaskRecord, dose_labels: dict[tuple, dict], shapes: dict[tuple
     """``dose_labels[(profile, condition_id, gene)]`` and ``shapes[(profile, compound_id, context_key, gene)]``."""
     m = rec.meta
     qs = []
-    for qid, (gene, d) in m["query_map"].items():
+    # gold follows the PUBLIC query order: the meta's query_map is re-read from a sort_keys JSON index, where
+    # "q01d1000nM" sorts before "q01d100nM" (G4 addendum scan 2026-12-07: 5,910 G08i episodes out of order)
+    for qid in (q["query_id"] for q in rec.episode["queries"]):
+        gene, d = m["query_map"][qid]
         if d == "shape":
             s = shapes[(m["profile"], m["compound_id"], m["context_key"], gene)]
             ok = s["shape"] in SHAPES

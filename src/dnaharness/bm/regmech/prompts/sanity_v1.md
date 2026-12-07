@@ -1,0 +1,1 @@
+Task (protocol check). This item checks only the answer format. The inputs give a target and the exact value to report for it in the question field. Report that value unchanged as the point for the target.

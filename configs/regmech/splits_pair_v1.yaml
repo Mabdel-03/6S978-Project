@@ -1,0 +1,9 @@
+schema_version: regmech.split.v1
+split_id: pair_holdout_v1
+build_id: kim2021_v1_9708bbe971
+seed: 1729
+use: baselines_only          # compositional generalization across motif labels (step 0); not a model-eval split in v1
+n_heldout_labels: 15         # 14-16 allowed; canonical order-free pair keys
+eligibility: both_motifs_occur_in_another_label
+bridge_policy: purge_component
+dev_fraction_of_train_components: 0.125

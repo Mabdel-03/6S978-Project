@@ -25,10 +25,12 @@ families:
   S03: {pair_key: [episode_id], n_units: 33}
   P03: {pair_key: [parent_episode_id], n_units: 100}
   P04: {pair_key: [parent_episode_id], n_units: 50}
+  # DR-045: P05 was re-sharded to 7 programs; the 50 units (parents) are unchanged and every k7 shard of each is
+  # selected (runs/_plans/pilot_g6/p05_k7_plan.py writes the same record select_family does).
   P05: {pair_key: [parent_episode_id], n_units: 50}
   P06: {pair_key: [parent_episode_id], n_units: 20}
   P07: {pair_key: [parent_episode_id], n_units: 10}
   P08: {pair_key: [parent_episode_id], n_units: 10}
-  P09: {pair_key: [parent_episode_id], n_units: 10}
 excluded:
   I01: "no dev partition (all 77 GSE-group episodes are legacy test); its free_explanation format is exercised by I02 q02 and M01"
+  P09: "no dev partition (G08 dose folds: all 9,456 episodes are test). Any model run on them is final-test execution under the T-H09 freeze, so P09 is first run in the frozen final grid (DR-046)"

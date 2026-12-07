@@ -41,6 +41,10 @@ eval:
   # same disjointness from training.
   - bm-rulecomp-leafatoms
   - bm-regcomp-leafatoms
+  # RegMech (docs/regmech): compositional regulatory-DNA eval on the Kim et al. 2021 keratinocyte MPRA. Eval families
+  # are region_holdout_v1 components (no shared region, 1 kb feature, exact/RC insert, 40-mer or 90/90 homology with
+  # train or dev); A / atomic / protocol items use train families only; C uses split-specific synthetic backgrounds.
+  - bm-regmech
 
 # Prompt and harness debugging only.
 dev:
@@ -49,6 +53,7 @@ dev:
   - vep-brca1-dev
   - vep-panel-brca1-dev
   - vep-panel-indel-dev
+  - bm-regmech-dev               # RegMech M2 pilot: dev components only (+ train-family A/atomic items)
 
 # The only biological text and DNA post-training may see.
 train:
@@ -75,9 +80,11 @@ train:
   - bm-mutcomp-train-k2
   - bm-regcomp-train-atoms
   - bm-regcomp-train-pairs
+  - bm-regmech-train             # RegMech: train components only (optional SFT/probing release)
 
 # Smoke rows are cohort rows. Their accuracy is not a result.
 plumbing:
   - audit
   - kegg-dx-smoke
   - vep-smoke
+  - bm-regmech-smoke             # RegMech plumbing smoke (dev components, 2 items per condition)

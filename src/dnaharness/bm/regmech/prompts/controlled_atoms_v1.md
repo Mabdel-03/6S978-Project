@@ -1,0 +1,1 @@
+Task (synthetic sequence predicate; software benchmark). The constructs are synthetic 160 bp DNA sequences. Evaluate the single predicate in predicate_definitions on the actual sequence(s) (positions 0-based, half-open, forward strand; IUPAC codes R=A/G, Y=C/T, S=C/G, W=A/T, K=G/T, M=A/C, N=any) and report 1 if it is true and 0 if it is false as target_output.

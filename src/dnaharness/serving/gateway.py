@@ -7,6 +7,12 @@
   GET  /admin/trials/{key}      usage summary for a trial (token or "session:<id>")
   POST /t/{token}/fm/v1/evo2_score   VEP Stage 5 tool: zero-shot Evo2 score of the trial's OWN task
                                 (serving/evo2_score.py; trials registered with fm=true; needs --fm-scores)
+  GET  /admin/features          opt-in protocol features (RegMech: seed_base, allowed_handles, response block)
+
+RegMech opt-in (registration body key `regmech`: {seed_base, allowed_handles, capability_id}): per-call seed =
+native.seed_from_base(seed_base, call_idx); DNA handles outside allowed_handles -> HTTP 403; the response carries a
+`dnaharness` block (effective seed, decoding, handles resolved/neutralized, prompt fingerprint). Trials without the
+block take exactly the legacy path (state kept outside TrialState so legacy responses are byte-identical).
 
 Responsibilities
   * one decoding policy for every arm (temperature/top_p/top_k/max_tokens/seed are overwritten)
@@ -123,7 +129,30 @@ class Gateway:
                         max_child_calls=int(body.get("max_child_calls", 8)),
                         episode_id=body.get("episode_id"), policy=body.get("policy"))
         self.trials[st.key] = st
+        rm = body.get("regmech")
+        if rm is not None:
+            self._regmech_trials()[st.key] = self._regmech_block(rm)
         return st
+
+    # ------------------------------------------------------------------ RegMech opt-in (additive)
+    def _regmech_trials(self) -> Dict[str, dict]:
+        if getattr(self, "regmech_trials", None) is None:     # tolerate __new__-built gateways (tests)
+            self.regmech_trials = {}
+        return self.regmech_trials
+
+    @staticmethod
+    def _regmech_block(rm: dict) -> dict:
+        if not isinstance(rm, dict) or not isinstance(rm.get("seed_base"), str) or not rm["seed_base"]:
+            raise GatewayError(400, "regmech block needs a non-empty seed_base")
+        allowed = rm.get("allowed_handles") or []
+        if not isinstance(allowed, list) or not all(isinstance(h, str) and N.HANDLE_RE.fullmatch(h) for h in allowed):
+            raise GatewayError(400, "regmech allowed_handles must be a list of DNA handles")
+        return {"seed_base": rm["seed_base"], "allowed_handles": list(allowed),
+                "capability_id": rm.get("capability_id")}
+
+    def features(self) -> dict:
+        return {"regmech": {"version": 1, "seed_base": True, "allowed_handles": True, "response_block": True,
+                            "prompt_fingerprint": True}}
 
     def session_trial(self, session_id: str, model: str) -> TrialState:
         key = f"session:{session_id}"
@@ -167,6 +196,14 @@ class Gateway:
         be = self.backends[model]
         rnd: N.TextRenderer = be["renderer"]
         pol = dict(self.policies[st.policy or self.policy_name])
+        rm = (getattr(self, "regmech_trials", None) or {}).get(st.key)
+        if rm is not None:
+            allowed = set(rm["allowed_handles"])
+            used = [h for m in body.get("messages", []) for h in N.HANDLE_RE.findall(N.flatten_content(m.get("content")))]
+            if any(h not in allowed for h in used):
+                st.errors += 1
+                await self.log({**rec, "status": 403, "error": "unauthorized DNA handle"})
+                raise GatewayError(403, "DNA handle not authorized for this episode")
         try:
             res = N.apply_handle_policy(body.get("messages", []), route, rnd.native, self.handle_map)
             built = rnd.build(res, enable_thinking=pol.get("enable_thinking", True))
@@ -183,7 +220,10 @@ class Gateway:
             await self.log({**rec, "status": 429, "error": "context window full",
                             "prompt_tokens": built["n_prompt"]})
             raise GatewayError(429, "context window full for this trial")
-        seed = int(hashlib.sha256(f"{st.key}|{rec['call_idx']}".encode()).hexdigest()[:8], 16)
+        if rm is not None:
+            seed = N.seed_from_base(rm["seed_base"], rec["call_idx"])
+        else:
+            seed = int(hashlib.sha256(f"{st.key}|{rec['call_idx']}".encode()).hexdigest()[:8], 16)
         req = {"model": model, "max_tokens": int(min(pol["max_tokens"], remaining, room)),
                "temperature": pol["temperature"], "top_p": pol["top_p"], "top_k": pol["top_k"],
                "seed": seed, "stop_token_ids": rnd.stop_token_ids, "skip_special_tokens": True}
@@ -220,8 +260,13 @@ class Gateway:
                "latency_s": round(st.t_last - t0, 3), "content": content, "reasoning": reasoning}
         if self.log_messages:
             log["messages"] = body.get("messages")
+        fp = None
+        if rm is not None:
+            fp = N.prompt_fingerprint(built, res.dna_shas)
+            log["regmech"] = {"seed_base": rm["seed_base"], "prompt_fingerprint": fp,
+                              "capability_id": rm.get("capability_id")}
         await self.log(log)
-        return {
+        out_msg = {
             "id": f"chatcmpl-{uuid.uuid4().hex[:16]}", "object": "chat.completion",
             "created": int(t0), "model": model,
             "choices": [{"index": 0, "finish_reason": choice.get("finish_reason") or "stop",
@@ -230,6 +275,18 @@ class Gateway:
             "usage": {"prompt_tokens": built["n_prompt"], "completion_tokens": n_completion,
                       "total_tokens": built["n_prompt"] + n_completion},
         }
+        if rm is not None:
+            out_msg["dnaharness"] = {
+                "seed": seed, "policy": st.policy or self.policy_name,
+                "decoding": {"temperature": req["temperature"], "top_p": req["top_p"], "top_k": req["top_k"],
+                             "max_tokens": req["max_tokens"], "policy_max_tokens": pol["max_tokens"],
+                             "enable_thinking": pol.get("enable_thinking", True)},
+                "handles_resolved": res.n_resolved, "handles_neutralized": res.n_neutralized,
+                "dna_shas": list(res.dna_shas), "prompt_fingerprint": fp, "n_prompt": built["n_prompt"],
+                "n_dna": built["n_dna"], "finish_reason": choice.get("finish_reason"),
+                "truncated_in_think": trunc, "completion_tokens": n_completion, "reasoning_tokens": n_reason,
+                "max_model_len": self.max_model_len}
+        return out_msg
 
 
     async def fm_score(self, st: TrialState, body: Optional[dict] = None) -> dict:
@@ -284,8 +341,16 @@ def create_app(gw: "Gateway"):
     @app.post("/admin/trials")
     async def register(request: Request, x_admin_key: Optional[str] = Header(None)):
         check_admin(x_admin_key)
-        st = gw.register(await request.json())
+        try:
+            st = gw.register(await request.json())
+        except GatewayError as e:
+            return err(e)
         return asdict(st)
+
+    @app.get("/admin/features")
+    async def features(x_admin_key: Optional[str] = Header(None)):
+        check_admin(x_admin_key)
+        return gw.features()
 
     @app.get("/admin/trials/{key:path}")
     async def trial(key: str, x_admin_key: Optional[str] = Header(None)):

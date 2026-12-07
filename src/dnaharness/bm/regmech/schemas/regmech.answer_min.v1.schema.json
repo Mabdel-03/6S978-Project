@@ -1,0 +1,8 @@
+{
+ "$id": "regmech.answer_min.v1",
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "description": "Plain text. The LAST non-empty line must match the pattern exactly; it answers the single primary primitive (B: y11; C: the rule output). Earlier lines are ignored.",
+ "title": "RegMech minimal protocol (protocol-sanity condition; never pooled with JSON)",
+ "type": "string",
+ "x-last-line-pattern": "\\AAnswer: (-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\\Z"
+}
