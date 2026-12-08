@@ -10,7 +10,7 @@ drug's mechanism (LINCS; 2026 THP-1 data), with the name withheld, true or false
 
 **Soundness.** The data, not the name, determine the answer: a label-free nearest-neighbour vote recovers the
 class (genes 0.83/0.84 vs about 0.6 from the symbol alone, chance 0.10; every scored drug item), held-out halves
-replicate, and shuffled labels pass no class. Gene signatures are masked of all class genes. We found and controlled
+replicate, and shuffled labels pass no class. Signatures are masked of all class genes. We found and controlled
 a confound: the original knockdown question ("which complex does the gene belong to?") invites a lookup; a
 data-anchored rewording cut gpt-oss's following of a false gene name from 0.93 to 0.43 with a Python tool. On
 drugs without tools it changed nothing.
@@ -38,4 +38,4 @@ drugs without tools it changed nothing.
 on genes; 6/16 pre-registered gene pathways confirmed.
 
 ---
-Word count: 401 words (title through Limits; excluding the header line, the figure placeholder and this line; counted with `wc -w`, so ranges like 0.19–0.35 count as one word).
+Word count: 400 words (title through Limits; excluding the header line, the figure placeholder and this line; counted with `wc -w`, so ranges like 0.19–0.35 count as one word).
