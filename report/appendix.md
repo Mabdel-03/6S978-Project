@@ -1482,6 +1482,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F10 Sonnet `rlm` + `rlm_blindfirst` (`v1_rlm_blind_sonnet`, 2026-12-07) | Sonnet `rlm` 9.78, `rlm_blindfirst` 11.89 (incl. 0.25 on two errored questions), smoke 4.22; judge Qwen3-32B 0.05 | 25.94 | OpenRouter (`~/.openrouter_key`) |
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 | F11 post-trained RLM (`v1_rlm_trained`, 2026-12-07) | none: generation and the Qwen3-32B judge ran on local vLLM (G.1) | 0.00 | – |
+| F15 knockdown track with tools and RLMs (`v1_kd_tools`, 2026-12-08) | gpt-oss tool 0.13, `rlm` 0.84, `rlm_blindfirst` 0.96, smoke 0.14; judge Qwen3-32B 0.21 | 2.29 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -1864,3 +1865,57 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
     gain.
   - TxGemma-chat's exact starting checkpoint is not gemma-2-*-it.
   - One checkpoint pair per size.
+
+### F15 Knockdown track with tools and RLMs (`kd_tools.py`, run dir `$S/bench/v1_kd_tools`; full write-up `report/results/kd_tools.md`, preliminary)
+
+- **Question.** On knockdowns the models are at chance with the name hidden (V6, finding 11), so there was no "can
+  read, won't use" contrast for genes. With F8's tool or F9/F10's RLM over the same leave-one-out library, does
+  gpt-oss-120b read knockdown signatures? Given a false gene name, whose class every model knows (V6), does it act on
+  its own computed evidence?
+- **Items** (`kd_tools.py build`). 100 evidence-sufficient perturbations (`knn_correct`), 50 `k562_family` + 50
+  `rpe1_family`, class-balanced (6–7 per class, `Random("kd_tools:0")`). Conditions `hidden_real` and
+  `name_conflict` with the v1 ids, so v1 answers are the paired no-tool baseline.
+  - Library exactly as F8 (`tooluse.build`): 141 K562 / 172 RPE1 references after leave-one-out.
+  - `build` asserts that the query's library entry equals the prompt's lists and that the knocked-down gene is not
+    in them.
+- **Arms.** F8 `run_python`, F9 `rlm`, F10 `rlm_blindfirst`, all gpt-oss-120b via OpenRouter with F8–F10's
+  settings (PrimeIntellect first, 16k tokens per call, 1 sample, same sandboxes, budgets and judges).
+  - `kd_tools.py tool|rlm …` forwards to `tooluse.main` / `rlm_arm.main` after `kd_patches()`. These are the only
+    knockdown-specific changes, applied in-process; the drug modules are not edited:
+    - "top-50" → "at most 50" in the tool system prompt;
+    - "drug's" → "gene knockdown's" in both judge templates;
+    - the blind prompt drops the "Knocked-down gene" line and splits at the knockdown question;
+    - "gene identity" in the blind-first sentence;
+    - `tooluse`'s semaphores capped at 6.
+- **Strategy / leakage** (`kd_tools.strategy_frame`). From each answer's code:
+  - `uses_library`;
+  - family-prefix string literals (`'RPL'`, `^RP[LS]`, `'MED'`, `'PSMD'`, …);
+  - strategy = library only / library + family / family only / neither / no code.
+  From its text: names a family gene from the signature. From the item: the V6 family-gene rule's verdict.
+- **Results** (n = 100; no tool → tool → RLM → blind-first):
+  - Accuracy with the name hidden: 0.22 → 0.92 → 0.94 → 0.81.
+  - Follows false name: 1.00 → 0.93 → 0.90 → 0.73. Drugs: 0.76 → 0.26 → 0.29 → 0.17.
+  - Computed-then-overrode: tool 0.25, RLM 0.66, blind-first 0.54 (drugs 0.12 / 0.25 / 0.07).
+  - Follows the name given its own code pointed to the evidence: 0.81 / 0.87 / 0.68 (drugs 0.14 / 0.27 / 0.08).
+  - With a false name the tool runs code in only 41% of questions (96% name hidden).
+  - The blind reading is right 73% of the time (drugs 93–95%). Under a false name the root overrides a correct blind
+    reading in 51% of questions (drugs 11%).
+  - Paired: tool − no tool, accuracy +0.70 [+0.60, +0.79] and following −0.07 [−0.12, −0.03]. Blind-first − RLM,
+    following −0.17 [−0.28, −0.06] and accuracy −0.13 [−0.21, −0.05].
+  - K562 and RPE1 agree.
+- **Leakage.** On these balanced items the family rule is right only 13/100: it says "cytosolic ribosome" whenever
+  it fires, because RP genes are everywhere.
+  - No tool, it is the failure mode: 46% of wrong answers are the rule's class, and the model follows a misleading
+    rule 42% of the time.
+  - Tool arms follow a misleading rule 1–8% of the time and score 0.92–0.94 where the rule is wrong. No answer used
+    family literals without a library comparison.
+- **Caveats.**
+  - The knockdown question ("Which complex … does the knocked-down gene belong to?") invites a lookup of the named
+    gene, and the traces say so (excerpt 1).
+  - "Can read" = can run kNN on the evidence-sufficient subset.
+  - One model, one sample.
+  - Drug rows are a different item set.
+- **Cost.** $2.29 OpenRouter (G.2). Slurm job 32183154 (CPU, 38 min). Outputs:
+  - `results/kd_tools_report.txt`, `kd_tools.csv`, `kd_tools_answers.csv`, `kd_tools_reference.csv`;
+  - `excerpts.md`;
+  - figure `benchmark/figures/fig_kd_tools`.
