@@ -12,6 +12,12 @@ systems regenerate every context-dependent input), so no input is mixed across c
 * failures (no label) count as "different from gold" and are reported separately, never dropped.
 
 Uncertainty is a cluster bootstrap over targets (a target contributes all its readout pairs together).
+
+Split profiles: one condition can be a dev episode in several split profiles (e.g. G03, G04 and G09c), and each
+profile's episode has its own inputs (support set). Pairs are therefore formed WITHIN a profile, and reported per
+(system, draw, view, context pair, profile). The pooled entry per (system, draw, view, context pair) counts each
+biological pair (target, readout) once: from the first profile, in sorted order, holding both sides. Without this a
+condition present in three profiles would weigh three times (found at G7: "duplicate context row").
 """
 
 from __future__ import annotations
@@ -50,7 +56,7 @@ def context_swap_pairs(rows: Iterable[QRow]) -> list[tuple[QRow, QRow, str]]:
         if c is None:
             continue
         pair, cl = c
-        key = (r.system, r.draw, r.view, pair, r.cluster, r.readout)
+        key = (r.system, r.draw, r.view, pair, str(r.strata.get("profile") or ""), r.cluster, r.readout)
         if cl in by[key]:
             raise ValueError(f"duplicate context row for {key} in {cl}")
         by[key][cl] = r
@@ -60,6 +66,10 @@ def context_swap_pairs(rows: Iterable[QRow]) -> list[tuple[QRow, QRow, str]]:
         if a in d and b in d:
             out.append((d[a], d[b], key[3]))
     return out
+
+
+def _profile(p: tuple[QRow, QRow, str]) -> str:
+    return str(p[0].strata.get("profile") or "")
 
 
 def _stats(pairs: list[tuple[QRow, QRow, str]]) -> dict[str, float | int | None]:
@@ -83,14 +93,34 @@ def _stats(pairs: list[tuple[QRow, QRow, str]]) -> dict[str, float | int | None]
 
 
 def dgn03(rows: Iterable[QRow], b: int = BOOT_B, seed: int = BOOT_SEED) -> dict[str, Any]:
-    """DGN03 per (system, draw, context pair), with target-cluster bootstrap 95% intervals."""
-    pairs = context_swap_pairs(rows)
+    """DGN03 per ``system|draw|view|context pair`` (pooled, each biological pair once) and per
+    ``system|draw|view|context pair|profile``, with target-cluster bootstrap 95% intervals."""
+    rows = list(rows)
+    pairs = context_swap_pairs(rows)  # sorted by key, so profiles come in sorted order within a unit
+    if not pairs:  # explicit, never an empty table: e.g. a pilot sample with no target measured in both contexts
+        sides: dict[str, set] = defaultdict(set)
+        for r in rows:
+            c = _ctx(r) if r.family == "P03" and r.eligible and r.gold is not None else None
+            if c:
+                sides[c[1]].add(r.cluster)
+        return {"status": "no_context_pairs", "targets_per_context": {k: len(v) for k, v in sorted(sides.items())}}
     groups: dict[tuple, list] = defaultdict(list)
+    seen: set[tuple] = set()
+    n_all: dict[tuple, int] = defaultdict(int)
     for p in pairs:
-        groups[(p[0].system, p[0].draw, p[2])].append(p)
+        g = (p[0].system, p[0].draw, p[0].view, p[2])
+        groups[g + (_profile(p),)].append(p)
+        n_all[g] += 1
+        unit = g + (p[0].cluster, p[0].readout)
+        if unit not in seen:
+            seen.add(unit)
+            groups[g].append(p)
     out: dict[str, Any] = {}
-    for (sysid, draw, pair), ps in sorted(groups.items()):
+    for gk, ps in sorted(groups.items()):
         est = _stats(ps)
+        if len(gk) == 4:
+            est["n_pairs_all_profiles"] = n_all[gk]
+            est["profiles"] = sorted({_profile(p) for p in ps})
         by_t: dict[str, list] = defaultdict(list)
         for p in ps:
             by_t[p[0].cluster].append(p)
@@ -104,5 +134,5 @@ def dgn03(rows: Iterable[QRow], b: int = BOOT_B, seed: int = BOOT_SEED) -> dict[
                 if s.get(k) is not None:
                     boots[k].append(float(s[k]))
         ci = {k: [float(np.quantile(v, 0.025)), float(np.quantile(v, 0.975))] for k, v in boots.items() if v}
-        out[f"{sysid}|{draw}|{pair}"] = {**est, "n_targets": len(targets), "ci95": ci}
+        out["|".join(str(x) for x in gk)] = {**est, "n_targets": len(targets), "ci95": ci}
     return out

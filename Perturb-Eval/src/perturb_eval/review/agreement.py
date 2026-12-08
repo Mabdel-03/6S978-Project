@@ -1,6 +1,7 @@
 """Inter-judge and test-retest agreement (DR-001): quadratic-weighted kappa, ordinal Krippendorff's alpha, Cohen's
 kappa for support status, exact agreement; percentile bootstrap CIs with the ITEM as the resampling cluster (all
-claims of an answer move together). Only pairable units (both judges scored a numeric 0/1/2) enter the ordinal
+claims of an answer move together), or with a caller-given cluster such as the episode (every system's answer to one
+episode moves together; used for the dev rounds). Only pairable units (both judges scored a numeric 0/1/2) enter the ordinal
 statistics; unassessable/not_applicable rates are reported beside them.
 """
 
@@ -131,16 +132,27 @@ def _bootstrap(fn: Callable[[list], dict], per_item: list, draws: int, seed: int
 
 
 def agreement_report(kind: str, A: dict[str, dict], B: dict[str, dict], *, draws: int = 2000,
-                     seed: int = 20261207, low_alpha: float = 0.6) -> dict[str, Any]:
-    """A, B: item_id -> host verdict dict for two judges (or one judge's two retest rounds)."""
+                     seed: int = 20261207, low_alpha: float = 0.6,
+                     clusters: dict[str, str] | None = None) -> dict[str, Any]:
+    """A, B: item_id -> host verdict dict for two judges (or one judge's two retest rounds).
+
+    ``clusters``: item_id -> cluster key (e.g. the episode); the bootstrap then resamples clusters, not items.
+    """
     items = sorted(set(A) & set(B))
     per_item = _pairs(kind, A, B, items)
     point = _stats(kind, per_item)
-    ci = _bootstrap(lambda xs: _stats(kind, xs), per_item, draws, seed) if len(items) >= 2 else {}
+    units, cluster = per_item, "item"
+    if clusters is not None:
+        groups: dict[str, list] = {}
+        for iid, xs in zip(items, per_item):
+            groups.setdefault(clusters[iid], []).extend(xs)
+        units, cluster = [groups[k] for k in sorted(groups)], "given"
+    ci = _bootstrap(lambda xs: _stats(kind, xs), units, draws, seed) if len(units) >= 2 else {}
     for d, m in point.items():
         m["ci95"] = ci.get(d, {})
         a = m.get("krippendorff_alpha_ordinal")
         if a is not None:
             m["low_reliability"] = a < low_alpha
     return {"kind": kind, "n_items": len(items), "only_a": len(set(A) - set(B)), "only_b": len(set(B) - set(A)),
-            "dimensions": point, "bootstrap": {"draws": draws, "seed": seed, "cluster": "item"}}
+            "dimensions": point, "bootstrap": {"draws": draws, "seed": seed, "cluster": cluster,
+                                               "n_clusters": len(units)}}

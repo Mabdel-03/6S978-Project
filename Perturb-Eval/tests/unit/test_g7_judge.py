@@ -337,6 +337,11 @@ def test_agreement_statistics():
     assert rep["n_items"] == 7 and d["n_pairable"] == 7 and d["exact_agreement"] == pytest.approx(6 / 7)
     lo, hi, _ = d["ci95"]["krippendorff_alpha_ordinal"]
     assert lo <= d["krippendorff_alpha_ordinal"] <= hi
+    # episode clusters: same point estimate, the bootstrap resamples episodes (all answers to one move together)
+    cl = ag.agreement_report("mechanism", A, B, draws=200, seed=1, clusters={f"i{i}": f"e{i // 3}" for i in range(7)})
+    assert cl["dimensions"]["input_grounding"]["krippendorff_alpha_ordinal"] == d["krippendorff_alpha_ordinal"]
+    assert cl["bootstrap"]["cluster"] == "given" and cl["bootstrap"]["n_clusters"] == 3
+    assert rep["bootstrap"]["n_clusters"] == 7
 
 
 # ------------------------------------------------------------------------------------------------ precheck
@@ -381,6 +386,27 @@ def test_battery_items_and_criteria():
 
     res = evaluate([(e, good(e)) for _, e in pairs], CFG)
     assert res["passed"], res
+    assert all(d["rate"] == 1.0 for d in res["paired_discrimination"].values())  # corrupted claim 0 moved vs reference
+
+    # anchor v2: a correctly uncertain answer states its limits (the packet's assumptions, verbatim) and alternatives
+    unc = next(it for it, e in pairs if e["battery"] == "uncertain")
+    assert all(a in unc.answer.rationale for a in ref.context_assumptions)
+    assert "alternatives (" in unc.answer.rationale and not unc.answer.transforms["truncated"]
+    assert "rc-" not in unc.answer.rationale  # claims are named by table row, never by a reference id
+    assert "| 0.50 | yes |" in unc.answer.claims_table
+
+    # paired diagnostic: a corruption the clean reference already scores <= 1 on is "flagged" but did not move
+    def vacuous(exp):
+        r = good(exp)
+        if exp["battery"] == "reference":
+            r = {"units": {str(i): _c(ig=1) for i in range(2)}}
+        if exp["battery"] == "fabricated_evidence_id":
+            r = {"units": {str(i): _c(ig=1) for i in range(2)}}
+        return r
+
+    v = evaluate([(e, vacuous(e)) for _, e in pairs], CFG)
+    assert v["paired_discrimination"]["fabricated_evidence_id"]["rate"] == 0.0
+    assert v["criteria"]["corruptions_flagged"]["passed"]  # the predeclared absolute rule is unchanged
 
     def verbose_loving(exp):
         r = good(exp)

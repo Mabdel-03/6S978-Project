@@ -14,6 +14,10 @@ Outcome handling per result (never by position, always by ``custom_id``):
 Reproducibility: sampling cannot be fixed, so the record is the mechanism. Every request (params + sha256), batch
 id, raw response, usage and timestamp is appended to ``judge_ledger.jsonl``; verdicts are frozen per review round
 and a finished round is never overwritten (a re-judge is a new round).
+
+Transport (DR-050): ``configs/review/judge_v1.yaml`` ``transport.kind`` selects OpenRouter (the production path,
+same Messages request bodies, pinned to the first-party Anthropic provider and to a judge snapshot) or the
+official Anthropic SDK. Requests are built identically for both; only the wire differs.
 """
 
 from __future__ import annotations
@@ -305,11 +309,211 @@ class AnthropicTransport:
         return int(self.client.messages.count_tokens(**{k: v for k, v in params.items() if k in keep}).input_tokens)
 
 
-def credentials_status() -> dict:
+class JudgeServedMismatch(RuntimeError):
+    """A response not served by the declared judge snapshot through the declared provider (hard stop)."""
+
+
+class OpenRouterHTTPError(RuntimeError):
+    def __init__(self, status: int, detail: str):
+        super().__init__(f"OpenRouter HTTP {status}: {detail}")
+        self.status = status
+        self.detail = detail
+
+
+class JudgeCreditsExhausted(OpenRouterHTTPError):
+    """HTTP 402: the account cannot cover the request (OpenRouter reserves each in-flight request's maximum cost).
+
+    Not a judge outcome: the round stops without recording a result for the request, nothing is frozen, and a later
+    run resumes it once credits are added.
+    """
+
+
+def _dotenv_value(path: Path, name: str) -> str | None:
+    """``NAME=value`` from a dotenv file (``export`` prefix and one level of quotes allowed). Never logged."""
+    if not path.is_file():
+        return None
+    for line in path.read_text().splitlines():
+        s = line.strip()
+        if s.startswith("export "):
+            s = s[7:].lstrip()
+        if s.startswith(name + "="):
+            v = s.split("=", 1)[1].strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            return v or None
+    return None
+
+
+def _openrouter_key(t: dict) -> tuple[str | None, str, Path]:
+    """(key | None, source label, dotenv path). The environment variable wins over the dotenv file."""
+    name = t["key_env"]
+    p = (PKG_ROOT / t["dotenv"]).resolve()
+    if os.environ.get(name):
+        return os.environ[name], f"env:{name}", p
+    return _dotenv_value(p, name), f"dotenv:{p}", p
+
+
+_ENDED = ("completed", "failed", "expired", "cancelled")
+
+
+class OpenRouterTransport:
+    """OpenRouter (DR-050): Anthropic Messages format at ``/messages`` and the Batch API at ``/batches``.
+
+    Every request is pinned to the first-party provider (``provider.only``, no fallbacks; no ``models`` or
+    ``fallbacks`` field is ever sent), and every response must name the declared provider and the pinned snapshot
+    of the declared judge. Anything else raises ``JudgeServedMismatch`` (served != declared is a hard stop).
+    The config's judge ids (``claude-fable-5-2``) stay the judge identity; ``model_map`` gives the OpenRouter slug
+    and the pinned snapshot. OpenRouter has no token-counting endpoint, so ``count_tokens`` is not offered.
+    """
+
+    def __init__(self, cfg: dict, client: Any = None):
+        t = cfg["transport"]
+        if t["kind"] != "openrouter":
+            raise JudgeConfigError(f"transport kind {t['kind']} is not openrouter")
+        self.t = t
+        self.max_batch_requests = int(t["max_batch_requests"])
+        self._batch_judge: dict[str, str] = {}
+        if client is None:
+            import httpx
+
+            key, _, _ = _openrouter_key(t)
+            if not key:
+                raise JudgeConfigError(f"{t['key_env']} not found (environment or {t['dotenv']})")
+            client = httpx.Client(base_url=t["base_url"].rstrip("/"), timeout=float(t["timeout_s"]),
+                                  headers={"Authorization": f"Bearer {key}", "User-Agent": t["user_agent"],
+                                           "X-OpenRouter-Metadata": "enabled"})
+        self.client = client
+
+    # ---- identity
+    def _map(self, judge: str) -> dict:
+        try:
+            return self.t["model_map"][judge]
+        except KeyError:
+            raise JudgeConfigError(f"no OpenRouter mapping for judge model {judge}") from None
+
+    def _judge_of_snapshot(self, snapshot: str | None) -> str:
+        for judge, m in self.t["model_map"].items():
+            if snapshot == m["snapshot"]:
+                return judge
+        raise JudgeServedMismatch(f"batch served by {snapshot!r}, not a pinned judge snapshot")
+
+    def _check_served(self, judge: str, body: dict) -> None:
+        m = self._map(judge)
+        if body.get("provider") != self.t["expect_provider"]:
+            raise JudgeServedMismatch(f"{judge}: provider {body.get('provider')!r} != {self.t['expect_provider']!r}")
+        if body.get("model") not in (m["slug"], m["snapshot"]):
+            raise JudgeServedMismatch(f"{judge}: model {body.get('model')!r} != {m['slug']!r}")
+        md = body.get("openrouter_metadata") or {}
+        sel = [e for e in (md.get("endpoints") or {}).get("available", []) if e.get("selected")]
+        if sel and sel[0].get("model") != m["snapshot"]:
+            raise JudgeServedMismatch(f"{judge}: snapshot {sel[0].get('model')!r} != pinned {m['snapshot']!r}")
+
+    def _body(self, params: dict) -> dict:
+        b = dict(params)
+        b["model"] = self._map(params["model"])["slug"]
+        return b
+
+    # ---- HTTP
+    def _req(self, method: str, path: str, **kw: Any) -> dict:
+        r = self.client.request(method, path, **kw)
+        try:
+            d = r.json()
+        except ValueError:
+            d = None
+        if r.status_code >= 300 or not isinstance(d, dict):
+            err = (d or {}).get("error") if isinstance(d, dict) else None
+            msg = err.get("message") if isinstance(err, dict) else (r.text or "")[:300]
+            cls = JudgeCreditsExhausted if r.status_code == 402 else OpenRouterHTTPError
+            raise cls(r.status_code, str(msg)[:300])
+        return d
+
+    # ---- Transport protocol
+    def create_message(self, params: dict) -> dict:
+        body = {**self._body(params), "provider": self.t["provider_sync"]}
+        d = self._req("POST", "/messages", json=body)
+        self._check_served(params["model"], d)
+        d["_request_id"] = d.get("id")
+        return d
+
+    def create_batch(self, requests: list[dict]) -> str:
+        judges = {r["params"]["model"] for r in requests}
+        if len(judges) != 1:
+            raise ValueError(f"one judge model per batch, got {sorted(judges)}")
+        if len(requests) > self.max_batch_requests:
+            raise ValueError(f"{len(requests)} requests > max_batch_requests {self.max_batch_requests}")
+        judge = judges.pop()
+        sub = {"endpoint": "/v1/messages", "model": self._map(judge)["slug"], "provider": self.t["provider_batch"],
+               "completion_window": self.t["completion_window"],
+               "requests": [{"custom_id": r["custom_id"], "body": self._body(r["params"])} for r in requests]}
+        d = self._req("POST", "/batches", json=sub)
+        if d.get("provider") != self.t["expect_provider"] or self._judge_of_snapshot(d.get("model")) != judge:
+            raise JudgeServedMismatch(f"batch {d.get('id')}: {d.get('provider')!r}/{d.get('model')!r} for {judge}")
+        self._batch_judge[d["id"]] = judge
+        return d["id"]
+
+    def batch_status(self, batch_id: str) -> tuple[bool, dict]:
+        try:
+            d = self._req("GET", f"/batches/{batch_id}")
+        except OpenRouterHTTPError as e:  # just-submitted batches can 404 briefly; 429/5xx are transient
+            if e.status in (404, 408, 409, 425, 429) or e.status >= 500:
+                return False, {"status": f"http_{e.status}"}
+            raise
+        st = d.get("status")  # batch-level usage carries the cost (per-result usage.cost is null in batches)
+        return st in _ENDED, {"status": st, **(d.get("request_counts") or {}), "usage": d.get("usage")}
+
+    def batch_results(self, batch_id: str) -> Iterable[dict]:
+        meta = self._req("GET", f"/batches/{batch_id}")
+        judge = self._judge_of_snapshot(meta.get("model"))
+        if meta.get("provider") != self.t["expect_provider"]:
+            raise JudgeServedMismatch(f"batch {batch_id}: provider {meta.get('provider')!r}")
+        cursor = None
+        while True:
+            q: dict[str, Any] = {"limit": 500}
+            if cursor:
+                q["cursor"] = cursor
+            page = self._req("GET", f"/batches/{batch_id}/results", params=q)
+            for it in page.get("data") or []:
+                resp = it.get("response") or {}
+                body = resp.get("body")
+                if it.get("error") or resp.get("status_code") != 200 or not isinstance(body, dict) \
+                        or body.get("type") == "error":
+                    yield {"custom_id": it["custom_id"], "type": "errored", "message": None,
+                           "error": it.get("error") or {"status_code": resp.get("status_code"), "body": body}}
+                    continue
+                self._check_served(judge, body)
+                yield {"custom_id": it["custom_id"], "type": "succeeded", "message": body, "error": None,
+                       "request_id": resp.get("request_id")}
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
+
+    def count_tokens(self, params: dict) -> int:
+        raise NotImplementedError("OpenRouter has no token-counting endpoint")
+
+
+def make_transport(cfg: dict) -> Any:
+    kind = cfg.get("transport", {}).get("kind", "anthropic")
+    return OpenRouterTransport(cfg) if kind == "openrouter" else AnthropicTransport()
+
+
+def credentials_status(cfg: dict | None = None) -> dict:
     """Presence-only credential check (never prints or stores a secret)."""
     import shutil
     import subprocess
 
+    t = (cfg or {}).get("transport") or {}
+    if t.get("kind") == "openrouter":
+        key, via, p = _openrouter_key(t)
+        if key:
+            st = {"status": "present", "via": via, "transport": "openrouter"}
+            if via.startswith("dotenv:"):
+                mode = p.stat().st_mode & 0o777
+                st["dotenv_mode"] = oct(mode)
+                if mode & 0o077:
+                    st["warning"] = "the dotenv file is readable by group/other: chmod 600 it"
+            return st
+        return {"status": "blocked_missing_credentials", "transport": "openrouter",
+                "remedy": f"put {t['key_env']}=... in {p} or export it"}
     if os.environ.get("ANTHROPIC_API_KEY"):
         return {"status": "present", "via": "env:ANTHROPIC_API_KEY"}
     if shutil.which("ant"):
@@ -332,11 +536,25 @@ def _request_record(cid: str, params: dict) -> dict:
 
 def run_round(items: list[JudgeItem], role: str, cfg: dict, transport: Transport, ledger: JudgeLedger, *,
               retest: int = 0, adjudicate: dict[str, tuple[dict, dict]] | None = None,
-              sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time) -> dict[str, dict]:
-    """Judge ``items`` with one role through the Batches API; resume-safe from the ledger. Returns item -> outcome.
+              sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
+              mode: str = "batch", concurrency: int = 8, abandon_reason: str | None = None,
+              batch_chunk: int | None = None) -> dict[str, dict]:
+    """Judge ``items`` with one role; resume-safe from the ledger. Returns item -> outcome.
 
     Two passes at most: pass 0 for every item, pass 1 for the retryable outcomes of pass 0.
+
+    ``mode="batch"`` submits through the Batches API; ``mode="sync"`` sends the identical request bodies one by one
+    (``concurrency`` in flight) through ``create_message``. ``abandon_reason`` (operator action, DR-050 amendment)
+    marks every open batch of this role/retest as abandoned in the ledger: its requests are re-issued under fresh
+    custom ids in the same pass (an abandoned batch does not consume a pass) and anything it later returns is never
+    used. A stalled batch cannot be cancelled on every transport, hence abandonment rather than cancellation.
+
+    ``batch_chunk``: submit at most this many requests per batch and collect each batch before submitting the next.
+    OpenRouter reserves every in-flight request's maximum cost, so this bounds the reserved credit (1,559 Fable
+    requests at once reserve about $515 for about $70 of real spend).
     """
+    if mode not in ("batch", "sync"):
+        raise ValueError(f"mode {mode!r}")
     by_id = {it.item_id: it for it in items}
     if len(by_id) != len(items):
         raise ValueError("duplicate item ids")
@@ -344,6 +562,7 @@ def run_round(items: list[JudgeItem], role: str, cfg: dict, transport: Transport
     outcomes: dict[str, dict] = {}
     # ---- resume: outcomes already collected, batches submitted but not yet collected
     open_batches: dict[str, dict] = {}
+    abandoned_cids: set[str] = set()
     for rec in ledger.records():
         if rec.get("role") != role or rec.get("retest") != retest:
             continue
@@ -351,8 +570,24 @@ def run_round(items: list[JudgeItem], role: str, cfg: dict, transport: Transport
             open_batches[rec["batch_id"]] = rec
         elif rec["event"] == "batch_collected":
             open_batches.pop(rec["batch_id"], None)
+        elif rec["event"] == "batch_abandoned":
+            b = open_batches.pop(rec["batch_id"], None)
+            abandoned_cids.update(rec.get("custom_ids") or (b or {}).get("custom_ids") or [])
         elif rec["event"] == "outcome" and rec["item_id"] in by_id:
             outcomes[rec["item_id"]] = rec["outcome"]
+    if abandon_reason:
+        for bid, b in list(open_batches.items()):
+            ledger.append("batch_abandoned", **tag, batch_id=bid, **{"pass": b["pass"]}, custom_ids=b["custom_ids"],
+                          reason=abandon_reason, status_at_abandon=transport.batch_status(bid)[1])
+            abandoned_cids.update(b["custom_ids"])
+            open_batches.pop(bid)
+
+    def fresh_cid(item_id: str, pass_no: int) -> str:
+        attempt = pass_no
+        while custom_id(item_id, role, retest, attempt) in abandoned_cids:  # never reuse an abandoned request's id
+            attempt += 2
+        return custom_id(item_id, role, retest, attempt)
+
     for pass_no in (0, 1):
         for b in [b for b in open_batches.values() if b["pass"] == pass_no]:  # submitted, never collected
             _collect(b, by_id, cfg, transport, ledger, outcomes, tag, sleep, clock)
@@ -368,17 +603,30 @@ def run_round(items: list[JudgeItem], role: str, cfg: dict, transport: Transport
             continue
         reqs = []
         for it, mt in todo:
-            cid = custom_id(it.item_id, role, retest, pass_no)
+            cid = fresh_cid(it.item_id, pass_no)
             params = build_params(it, role, cfg, max_tokens=mt, adjudicate=(adjudicate or {}).get(it.item_id),
                                   ab_seed=cfg["protocol"])
             reqs.append(_request_record(cid, params))
-        for r in reqs:
-            ledger.append("request", **tag, **{"pass": pass_no}, custom_id=r["custom_id"],
-                          request_sha256=r["request_sha256"], params=r["params"])
-        bid = transport.create_batch(reqs)
-        b = ledger.append("batch_created", **tag, batch_id=bid, **{"pass": pass_no},
-                          custom_ids=[r["custom_id"] for r in reqs], config_sha256=cfg["_sha256"])
-        _collect(b, by_id, cfg, transport, ledger, outcomes, tag, sleep, clock)
+        if mode == "sync":
+            _run_sync(reqs, pass_no, by_id, cfg, transport, ledger, outcomes, tag, concurrency, sleep)
+            continue
+        cap = int(getattr(transport, "max_batch_requests", 0) or len(reqs))
+        if batch_chunk:
+            cap = min(cap, int(batch_chunk))
+        created = []
+        for k in range(0, len(reqs), cap):  # every chunk is submitted before any is collected, unless batch_chunk
+            chunk = reqs[k:k + cap]
+            for r in chunk:
+                ledger.append("request", **tag, **{"pass": pass_no}, custom_id=r["custom_id"],
+                              request_sha256=r["request_sha256"], params=r["params"])
+            bid = transport.create_batch(chunk)
+            created.append(ledger.append("batch_created", **tag, batch_id=bid, **{"pass": pass_no},
+                                         custom_ids=[r["custom_id"] for r in chunk], config_sha256=cfg["_sha256"],
+                                         transport=cfg.get("transport", {}).get("kind", "anthropic")))
+            if batch_chunk:
+                _collect(created.pop(), by_id, cfg, transport, ledger, outcomes, tag, sleep, clock)
+        for b in created:
+            _collect(b, by_id, cfg, transport, ledger, outcomes, tag, sleep, clock)
     # ---- anything still retryable after pass 1 is final
     for iid, o in list(outcomes.items()):
         if o["status"] in ("retry", "retry_bigger"):
@@ -388,6 +636,78 @@ def run_round(items: list[JudgeItem], role: str, cfg: dict, transport: Transport
         elif o["status"] == "refused":
             outcomes[iid] = {**o, "status": "judge_refused"}
     return outcomes
+
+
+_TRANSIENT_HTTP = (408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529)
+
+
+def _run_sync(reqs: list[dict], pass_no: int, by_id: dict, cfg: dict, transport: Transport, ledger: JudgeLedger,
+              outcomes: dict, tag: dict, concurrency: int, sleep: Callable) -> None:
+    """Synchronous path: the same request bodies, ledgered and classified exactly like batch results.
+
+    Transient HTTP failures (rate limits, 5xx, timeouts) are retried in place with backoff before a result is
+    recorded; a request that still fails is recorded as ``errored`` (retried in pass 1 like a batch error).
+    ``JudgeServedMismatch`` is a hard stop: queued requests are cancelled and the exception propagates.
+    Only the calling thread writes the ledger.
+
+    Leader-first scheduling (prompt caching): one request per packet is sent first; the packet's other requests are
+    released only when it has returned, so they read the cached rubric + packet prefix instead of each writing it.
+    """
+    from collections import deque
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    tries = int((cfg.get("sync") or {}).get("transient_tries", 5))
+    for r in reqs:
+        ledger.append("request", **tag, **{"pass": pass_no}, mode="sync", custom_id=r["custom_id"],
+                      request_sha256=r["request_sha256"], params=r["params"])
+
+    def call(r: dict) -> dict:
+        last: dict = {}
+        for k in range(tries):
+            try:
+                d = transport.create_message(r["params"])
+                return {"custom_id": r["custom_id"], "type": "succeeded", "message": d, "error": None,
+                        "request_id": d.get("_request_id")}
+            except (JudgeServedMismatch, JudgeCreditsExhausted):
+                raise
+            except OpenRouterHTTPError as e:
+                last = {"kind": "http", "status": e.status, "detail": e.detail}
+                if e.status not in _TRANSIENT_HTTP:
+                    break
+            except Exception as e:  # network / timeout; messages carry no credential
+                last = {"kind": type(e).__name__, "detail": str(e)[:300]}
+            if k + 1 < tries:
+                sleep(min(300.0, 15.0 * 2 ** k))
+        return {"custom_id": r["custom_id"], "type": "errored", "message": None, "error": last}
+
+    width = max(1, int(concurrency))
+    groups: dict[str, list[dict]] = {}
+    for r in reqs:
+        groups.setdefault(by_id[r["custom_id"].rsplit("-", 1)[0]].packet_key, []).append(r)
+    ready = deque(g[0] for g in groups.values())  # leaders, in packet order
+    followers = {pk: g[1:] for pk, g in groups.items() if len(g) > 1}
+    ex = ThreadPoolExecutor(max_workers=width)
+    try:
+        pending: set = set()
+        while ready or pending:
+            while ready and len(pending) < width:
+                pending.add(ex.submit(call, ready.popleft()))
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for f in done:
+                res = f.result()  # JudgeServedMismatch / JudgeCreditsExhausted propagate from here
+                cid = res["custom_id"]
+                iid = cid.rsplit("-", 1)[0]
+                ready.extend(followers.pop(by_id[iid].packet_key, []))
+                ledger.append("result", **tag, mode="sync", custom_id=cid, result=res)
+                o = classify_result(by_id[iid], res, cfg)
+                o["pass"] = pass_no
+                o["custom_id"] = cid
+                outcomes[iid] = o
+                ledger.append("outcome", **tag, item_id=iid, outcome=o)
+    except BaseException:
+        ex.shutdown(wait=True, cancel_futures=True)
+        raise
+    ex.shutdown(wait=True)
 
 
 def _collect(b: dict, by_id: dict, cfg: dict, transport: Transport, ledger: JudgeLedger, outcomes: dict,

@@ -2,7 +2,7 @@
 
 ``mechanism_reference.json`` is drafted from primary literature only, before any model answer exists, then frozen
 and hashed. Every claim carries at least one citation with a quoted span; the independent second review
-(``claude-fable-5-2`` with web_fetch, DR-001) moves a claim from ``draft`` to ``llm_reviewed`` or, on a mismatch,
+(``claude-fable-5-2`` against the cached cited abstracts, DR-001/DR-051, ``review/refreview.py``) moves a claim from ``draft`` to ``llm_reviewed`` or, on a mismatch,
 to a revised wording or ``unassessable``. ``human_reviewed`` is reserved for a later human calibration subset.
 
 The packet shown to a judge contains the public inputs the answering system saw plus the reference claims,

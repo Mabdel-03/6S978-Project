@@ -78,3 +78,10 @@ def test_dgn01_legacy_views_pair_on_the_perturbqa_row_not_the_view_specific_pare
     c = D.system_dgn(rows, 0, 200, 1)["DGN01"]["P01:baseline_profile-metadata_only"]
     assert c["n_pairs"] == 6 and c["unpaired"] == {"only_first": 0, "only_second": 0}
     assert c["flip_rate"] == pytest.approx(0.5)
+
+
+def test_a_view_with_no_rows_is_absent_not_zero_pairs():
+    c = D.contrast([], {"only_first": 12, "only_second": 0}, "accuracy", 10, 1)
+    assert c["status"] == "view_absent:second" and not c["incomplete_pairs"] and "estimate" not in c
+    assert D.contrast([], {"only_first": 0, "only_second": 3}, "accuracy", 10, 1)["status"] == "view_absent:first"
+    assert D.contrast([], {"only_first": 0, "only_second": 0}, "accuracy", 10, 1)["status"] == "no_pairs"

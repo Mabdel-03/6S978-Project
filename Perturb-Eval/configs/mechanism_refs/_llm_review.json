@@ -1,0 +1,1036 @@
+{
+ "config_sha256": "717f806f7c192a4b9f7f261802ff4f9fd8fa5ef2360b2dcb7fe0adf5de1abfc4",
+ "overlay_sha256": "464ce438106f7b7c4f56e182e977ca28b577afe5c3b35107f52c7a36de2dc130",
+ "references": {
+  "ref-m01-mechp-tg": {
+   "checks": [
+    {
+     "note": "Both spans verbatim. Together they state ER stress-induced proteolysis of p90ATF6 to nuclear p50ATF6 and processing by S1P/S2P.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-proteolytic-activation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All four spans verbatim. They state ATF6 activates GRP78/BiP transcription and ATF6alpha induces ER chaperones.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-chaperone-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. It says only that XBP1 is 'a target of ATF6'; the transcript-level reading matches the cited article's title (XBP1 mRNA is induced by ATF6).",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-induces-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. IRE1-dependent splicing of a small intron and direct cleavage by purified mouse IRE1 are stated; evidence is from mouse and C. elegans.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-ern1-splices-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Protein from the processed XBP-1 mRNA accumulated during the UPR; protein from unprocessed mRNA did not.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1s-protein-accumulation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. The listed genes match the XBP-1-dependent UPR targets named in the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1-required-er-target-genes",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. Heterodimerisation with XBP1 for ERAD component induction is stated; the MEF scope matches the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6a-xbp1-heterodimer",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Serine 51 phosphorylation by PERK is stated, and loss of phosphorylation in PERK mutants supports 'required_for'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-phosphorylates-eif2a",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Selective increase of ATF4 translation by eIF2 kinases, including PERK, is stated.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-eif2a-p-atf4-translation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Atf4(-/-) impairment supports requirement for amino acid import and glutathione genes. CHOP is stated only as induced downstream of ATF4, not shown by ATF4 loss; minor.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf4-isr-target-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans verbatim. Requirement for ATF6 activation and target genes, and facilitation of ATF6 synthesis and trafficking, are stated directly.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-isr-facilitates-atf6",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans verbatim. Decoupling of three UPR branches by single-cell CRISPRi analysis is stated. The abstract does not name K562, or PERK and ATF6 explicitly.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-upr-branches-separable",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. Minimal defects in ATF6-deficient cells and suggested compensatory mechanism(s) match the claim.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-atf6-compensated",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. The source hedges with 'may serve partially redundant functions'; the claim limits itself to select targets and ERSE reporter, so acceptable as an alternative.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-xbp1-atf6-redundant",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. BiP expression 'only modestly dependent on XBP-1' matches the claim wording.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-bip-largely-xbp1-independent",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. The HeLa microarray context and the two gene groups (ATF6-regulated versus PERK-pathway) are stated; the source hedges with 'appeared to be responsible'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-perk-separate-gene-group",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. They attribute ATF4 translational induction to eIF2 kinases PERK/GCN2 and eIF2alpha phosphorylation to PERK. Refutation is by attribution; IRE1 is not directly tested in the spans.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-ire1-required-for-atf4",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. They state ATF6 is activated by proteolysis of the membrane-bound precursor via S1P/S2P, which refutes activation by mRNA splicing.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-atf6-activated-by-splicing",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. It identifies XBP-1 mRNA as a direct target of IRE1 endonucleolytic activity, which refutes PERK as the splicing enzyme.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-splices-xbp1",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. ATF6alpha is 'solely responsible' for ER chaperone induction in mammalian cells, in contrast to IRE1 in worm and fly.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-chaperones-ire1-only",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. PERK depletion reduces the transcriptional phase and chaperone expression, and the pathway is required for ATF6 activation.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-loss-no-transcriptional-effect",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    }
+   ],
+   "effective_status": {
+    "ct-atf6-activated-by-splicing": "llm_reviewed",
+    "ct-chaperones-ire1-only": "llm_reviewed",
+    "ct-ire1-required-for-atf4": "llm_reviewed",
+    "ct-perk-loss-no-transcriptional-effect": "llm_reviewed",
+    "ct-perk-splices-xbp1": "llm_reviewed",
+    "rc-alt-atf6-compensated": "llm_reviewed",
+    "rc-alt-bip-largely-xbp1-independent": "llm_reviewed",
+    "rc-alt-perk-separate-gene-group": "llm_reviewed",
+    "rc-alt-xbp1-atf6-redundant": "llm_reviewed",
+    "rc-atf4-isr-target-transcripts": "llm_reviewed",
+    "rc-atf6-chaperone-transcripts": "llm_reviewed",
+    "rc-atf6-induces-xbp1-mrna": "llm_reviewed",
+    "rc-atf6-proteolytic-activation": "llm_reviewed",
+    "rc-atf6a-xbp1-heterodimer": "llm_reviewed",
+    "rc-eif2a-p-atf4-translation": "llm_reviewed",
+    "rc-ern1-splices-xbp1-mrna": "llm_reviewed",
+    "rc-perk-isr-facilitates-atf6": "llm_reviewed",
+    "rc-perk-phosphorylates-eif2a": "llm_reviewed",
+    "rc-upr-branches-separable": "llm_reviewed",
+    "rc-xbp1-required-er-target-genes": "llm_reviewed",
+    "rc-xbp1s-protein-accumulation": "llm_reviewed"
+   },
+   "reference_file": "ref-m01-mechp-tg.json",
+   "reference_sha256": "6dc48754901c7c83f8109ac5d99db72847b557bd8f4fe39a629d6cb3b9e4d0c0",
+   "served_model": "anthropic/claude-fable-5.2",
+   "sources": [
+    {
+     "pmid": "9930704",
+     "xml_sha256": "10f6ba800f20fb422567b6d106f32792fd1fd55ce674d332f793afad97e7a356"
+    },
+    {
+     "pmid": "10564271",
+     "xml_sha256": "efcda0db76776ddc7c836d93431b75bdd96fa357e1c1d60511ee9a612d10ae21"
+    },
+    {
+     "pmid": "10882126",
+     "xml_sha256": "dfde68cc5eaab26ae24b113a6fe0ac37ceec83ede52945f516352ee7b8460ca8"
+    },
+    {
+     "pmid": "11106749",
+     "xml_sha256": "fe1b803ddaed452572b4456015c7796c8d7937a9ec0af1e69c715587602d8927"
+    },
+    {
+     "pmid": "11163209",
+     "xml_sha256": "2f0dd8ff10723166f741b13a94ea3e5d47c2ad513a8fb3b76f79ba104aa072ed"
+    },
+    {
+     "pmid": "11779464",
+     "xml_sha256": "af4c7aa895b5a71b1866c80d46c703da7b31eac484f298d4a5b8b5a456726194"
+    },
+    {
+     "pmid": "11780124",
+     "xml_sha256": "e5bdd5f26389ae605004d1a41570cb12995fde9874c9f7dd14f08092e7385293"
+    },
+    {
+     "pmid": "12014989",
+     "xml_sha256": "71f991614c15a92171c11697a285b7a6e326e345ae89115b7de5dbe90ecc9e54"
+    },
+    {
+     "pmid": "12667446",
+     "xml_sha256": "7f3278e6e32cf9348e7f47cfd529f0f8eef134d0abe59d7f2b01ddd24412b250"
+    },
+    {
+     "pmid": "14559994",
+     "xml_sha256": "e0d787e6347afc09306b47721d09a5c81181eb134632840ec770edfbf0e311b5"
+    },
+    {
+     "pmid": "17765680",
+     "xml_sha256": "ed1de1d6941e95ac4e39beff528afea1b1bc05538cb4d24d38c384f91a9dd4ba"
+    },
+    {
+     "pmid": "21917591",
+     "xml_sha256": "63f72ebcd931144b3b6099842b41b57b75ceaf3df1e54fe65a6aa23957c4e316"
+    },
+    {
+     "pmid": "23583182",
+     "xml_sha256": "5d3510475a2edf70535371d6360ad65678bff34b9b13c904aa7ce5b6c42c2702"
+    },
+    {
+     "pmid": "27984733",
+     "xml_sha256": "f4bdebe2748b27d12b61dbb505dd9cc5dd3ac9abd0c4f2cdcd1753b1dae0b7db"
+    }
+   ]
+  },
+  "ref-m01-mechp-tm": {
+   "checks": [
+    {
+     "note": "Both spans found. They state ER stress-induced proteolysis of p90ATF6 to nuclear p50ATF6 and processing by S1P/S2P. 'Intramembrane' is not in the quoted spans but is a minor addition.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-proteolytic-activation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All four spans found. They support ATF6/ATF6alpha-driven transcriptional induction of ER chaperones, including GRP78/BiP.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-chaperone-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It calls XBP1 'a target of ATF6'; the cited article's title states XBP1 mRNA is induced by ATF6.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-induces-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. They state IRE1-dependent splicing of a small intron and direct IRE1 endonucleolytic cleavage of XBP-1 mRNA.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-ern1-splices-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. Protein from processed XBP-1 mRNA accumulates during the UPR; protein from unprocessed mRNA does not.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1s-protein-accumulation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. The gene list and the description of XBP-1-dependent, ER-acting targets match the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1-required-er-target-genes",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It states ATF6alpha heterodimerizes with XBP1 for induction of ERAD components in MEFs, matching the scope.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6a-xbp1-heterodimer",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. PERK phosphorylates eIF2alpha on serine 51, and PERK mutation abolishes ER-stress eIF2alpha phosphorylation.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-phosphorylates-eif2a",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. They state selective translational increase of ATF4 downstream of eIF2 kinases and eIF2alpha phosphorylation.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-eif2a-p-atf4-translation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. Atf4-/- cells are impaired in amino acid import and glutathione genes. CHOP is described as induced downstream of ATF4 translation, so the requirement for CHOP is inferred rather than stated.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf4-isr-target-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans found. They state the pathway is required for activation of ATF6 and its target genes, and facilitates ATF6 synthesis and trafficking.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-isr-facilitates-atf6",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans found. The Perturb-seq abstract supports decoupling of the three branches. The PMID:23583182 span concerns stress-independent XBP1s/ATF6 activation and is only ancillary. K562 is not named in the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-upr-branches-separable",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It reports minimal defects in ATF6alpha/beta-deficient cells; the source words compensation as a suggestion.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-atf6-compensated",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. The source hedges with 'may serve partially redundant functions'; the claim's restriction to select targets keeps it acceptably narrow.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-xbp1-atf6-redundant",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It states BiP expression was only modestly dependent on XBP-1, matching the claim.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-bip-largely-xbp1-independent",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. The HeLa microarray abstract separates an ATF6-regulated chaperone group from the remaining PERK-pathway genes; the source hedges with 'appeared to be responsible'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-perk-separate-gene-group",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. They assign ATF4 translational induction and eIF2alpha phosphorylation to PERK/eIF2 kinases. The refutation is indirect, because IRE1 is not mentioned in either span.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-ire1-required-for-atf4",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. They state ATF6 is activated by proteolysis of membrane-bound p90ATF6 via S1P/S2P, which refutes activation by mRNA splicing.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-atf6-activated-by-splicing",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It identifies XBP-1 mRNA as a direct target of IRE1 endonucleolytic activity, which refutes PERK as the splicing enzyme.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-splices-xbp1",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. ATF6alpha is solely responsible for ER chaperone induction in mammalian cells, in contrast to worm and fly IRE1. This directly refutes the statement.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-chaperones-ire1-only",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. PERK depletion reduces the transcriptional phase and chaperone expression, and the pathway is required for ATF6 activation. This directly refutes the statement.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-loss-no-transcriptional-effect",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    }
+   ],
+   "effective_status": {
+    "ct-atf6-activated-by-splicing": "llm_reviewed",
+    "ct-chaperones-ire1-only": "llm_reviewed",
+    "ct-ire1-required-for-atf4": "llm_reviewed",
+    "ct-perk-loss-no-transcriptional-effect": "llm_reviewed",
+    "ct-perk-splices-xbp1": "llm_reviewed",
+    "rc-alt-atf6-compensated": "llm_reviewed",
+    "rc-alt-bip-largely-xbp1-independent": "llm_reviewed",
+    "rc-alt-perk-separate-gene-group": "llm_reviewed",
+    "rc-alt-xbp1-atf6-redundant": "llm_reviewed",
+    "rc-atf4-isr-target-transcripts": "llm_reviewed",
+    "rc-atf6-chaperone-transcripts": "llm_reviewed",
+    "rc-atf6-induces-xbp1-mrna": "llm_reviewed",
+    "rc-atf6-proteolytic-activation": "llm_reviewed",
+    "rc-atf6a-xbp1-heterodimer": "llm_reviewed",
+    "rc-eif2a-p-atf4-translation": "llm_reviewed",
+    "rc-ern1-splices-xbp1-mrna": "llm_reviewed",
+    "rc-perk-isr-facilitates-atf6": "llm_reviewed",
+    "rc-perk-phosphorylates-eif2a": "llm_reviewed",
+    "rc-upr-branches-separable": "llm_reviewed",
+    "rc-xbp1-required-er-target-genes": "llm_reviewed",
+    "rc-xbp1s-protein-accumulation": "llm_reviewed"
+   },
+   "reference_file": "ref-m01-mechp-tm.json",
+   "reference_sha256": "dd212d9f6b0734535e15c706d9406210674334f21475428bf338c18a2d35595c",
+   "served_model": "anthropic/claude-fable-5.2",
+   "sources": [
+    {
+     "pmid": "9930704",
+     "xml_sha256": "10f6ba800f20fb422567b6d106f32792fd1fd55ce674d332f793afad97e7a356"
+    },
+    {
+     "pmid": "10564271",
+     "xml_sha256": "efcda0db76776ddc7c836d93431b75bdd96fa357e1c1d60511ee9a612d10ae21"
+    },
+    {
+     "pmid": "10882126",
+     "xml_sha256": "dfde68cc5eaab26ae24b113a6fe0ac37ceec83ede52945f516352ee7b8460ca8"
+    },
+    {
+     "pmid": "11106749",
+     "xml_sha256": "fe1b803ddaed452572b4456015c7796c8d7937a9ec0af1e69c715587602d8927"
+    },
+    {
+     "pmid": "11163209",
+     "xml_sha256": "2f0dd8ff10723166f741b13a94ea3e5d47c2ad513a8fb3b76f79ba104aa072ed"
+    },
+    {
+     "pmid": "11779464",
+     "xml_sha256": "af4c7aa895b5a71b1866c80d46c703da7b31eac484f298d4a5b8b5a456726194"
+    },
+    {
+     "pmid": "11780124",
+     "xml_sha256": "e5bdd5f26389ae605004d1a41570cb12995fde9874c9f7dd14f08092e7385293"
+    },
+    {
+     "pmid": "12014989",
+     "xml_sha256": "71f991614c15a92171c11697a285b7a6e326e345ae89115b7de5dbe90ecc9e54"
+    },
+    {
+     "pmid": "12667446",
+     "xml_sha256": "7f3278e6e32cf9348e7f47cfd529f0f8eef134d0abe59d7f2b01ddd24412b250"
+    },
+    {
+     "pmid": "14559994",
+     "xml_sha256": "e0d787e6347afc09306b47721d09a5c81181eb134632840ec770edfbf0e311b5"
+    },
+    {
+     "pmid": "17765680",
+     "xml_sha256": "ed1de1d6941e95ac4e39beff528afea1b1bc05538cb4d24d38c384f91a9dd4ba"
+    },
+    {
+     "pmid": "21917591",
+     "xml_sha256": "63f72ebcd931144b3b6099842b41b57b75ceaf3df1e54fe65a6aa23957c4e316"
+    },
+    {
+     "pmid": "23583182",
+     "xml_sha256": "5d3510475a2edf70535371d6360ad65678bff34b9b13c904aa7ce5b6c42c2702"
+    },
+    {
+     "pmid": "27984733",
+     "xml_sha256": "f4bdebe2748b27d12b61dbb505dd9cc5dd3ac9abd0c4f2cdcd1753b1dae0b7db"
+    }
+   ]
+  },
+  "ref-m01-mechs-tg": {
+   "checks": [
+    {
+     "note": "Both spans verbatim. Proteolysis of p90ATF6 to nuclear p50ATF6 and S1P/S2P processing are stated directly.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-proteolytic-activation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All four spans verbatim. They support ATF6-driven transcription of GRP78/BiP and ER chaperone genes.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-chaperone-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim and calls XBP1 'a target of ATF6'. The transcript layer and positive sign rest on the cached title ('XBP1 mRNA is induced by ATF6').",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-induces-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. IRE1-dependent splicing in mice and direct in vitro cleavage support the claim.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-ern1-splices-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. The 11780124 span states that protein from the processed mRNA accumulates and protein from the unprocessed mRNA does not.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1s-protein-accumulation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. The listed XBP-1-dependent genes match the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1-required-er-target-genes",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. Heterodimerisation for ERAD component induction is stated, and the MEF scope matches the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6a-xbp1-heterodimer",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Serine 51 comes from 9930704 and the requirement from the PERK mutant in 10882126.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-phosphorylates-eif2a",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. They state selective translational increase of ATF4 downstream of eIF2alpha kinases and eIF2alpha phosphorylation.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-eif2a-p-atf4-translation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. Atf4-/- impairment supports 'required' for amino acid import and glutathione genes. For CHOP the span states induction downstream of ATF4, not a loss-of-function requirement; borderline but acceptable.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf4-isr-target-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans verbatim. 'Required for activation of ATF6 and its target genes' is stated directly. The abstract does not name mouse as the species.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-isr-facilitates-atf6",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans verbatim. Decoupling of the three branches by single-cell CRISPRi analysis is stated. The abstract does not name K562, and the 23583182 span covers only stress-independent XBP1s/ATF6 activation.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-upr-branches-separable",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. Minimal defects and suggested compensatory mechanism(s) match the claim; the source hedges with 'suggesting'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-atf6-compensated",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim, but it says 'may serve partially redundant functions'. The claim drops both 'partially' and the hedge, so it is stronger than the source.",
+     "recommendation": "revise",
+     "reference_claim_id": "rc-alt-xbp1-atf6-redundant",
+     "revised_wording": "XBP-1 may be partially redundant with ATF6alpha for the induction of select UPR target gene transcripts and ERSE reporter activation, which were significantly impaired in cells lacking both factors",
+     "semantic_status": "overstated",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. 'Only modestly dependent on XBP-1' matches the claim wording.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-bip-largely-xbp1-independent",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. The HeLa microarray context and the two gene groups match; the source hedges with 'appeared to be responsible'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-perk-separate-gene-group",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim, but neither mentions IRE1. They attribute ATF4 translation to PERK/GCN2 and do not test or exclude an IRE1 requirement, so the statement as worded is not refuted.",
+     "recommendation": "revise",
+     "reference_claim_id": "ct-ire1-required-for-atf4",
+     "revised_wording": "ATF4 translational induction during ER stress is driven by IRE1/ERN1 rather than by the eIF2alpha kinase PERK and eIF2alpha phosphorylation.",
+     "semantic_status": "unsupported",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. They state activation by proteolysis of membrane-bound ATF6 via S1P/S2P, refuting 'rather than by proteolysis'.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-atf6-activated-by-splicing",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span verbatim. XBP-1 mRNA is a direct target of IRE1 endonucleolytic cleavage, which refutes attribution of the splicing to PERK.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-splices-xbp1",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. ATF6alpha is solely responsible for ER chaperone induction in mammalian cells, in contrast to IRE1 in worm and fly.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-chaperones-ire1-only",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans verbatim. PERK depletion reduces the transcriptional phase and chaperone expression, and the pathway is required for ATF6 activation.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-loss-no-transcriptional-effect",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    }
+   ],
+   "effective_status": {
+    "ct-atf6-activated-by-splicing": "llm_reviewed",
+    "ct-chaperones-ire1-only": "llm_reviewed",
+    "ct-ire1-required-for-atf4": "unassessable",
+    "ct-perk-loss-no-transcriptional-effect": "llm_reviewed",
+    "ct-perk-splices-xbp1": "llm_reviewed",
+    "rc-alt-atf6-compensated": "llm_reviewed",
+    "rc-alt-bip-largely-xbp1-independent": "llm_reviewed",
+    "rc-alt-perk-separate-gene-group": "llm_reviewed",
+    "rc-alt-xbp1-atf6-redundant": "unassessable",
+    "rc-atf4-isr-target-transcripts": "llm_reviewed",
+    "rc-atf6-chaperone-transcripts": "llm_reviewed",
+    "rc-atf6-induces-xbp1-mrna": "llm_reviewed",
+    "rc-atf6-proteolytic-activation": "llm_reviewed",
+    "rc-atf6a-xbp1-heterodimer": "llm_reviewed",
+    "rc-eif2a-p-atf4-translation": "llm_reviewed",
+    "rc-ern1-splices-xbp1-mrna": "llm_reviewed",
+    "rc-perk-isr-facilitates-atf6": "llm_reviewed",
+    "rc-perk-phosphorylates-eif2a": "llm_reviewed",
+    "rc-upr-branches-separable": "llm_reviewed",
+    "rc-xbp1-required-er-target-genes": "llm_reviewed",
+    "rc-xbp1s-protein-accumulation": "llm_reviewed"
+   },
+   "reference_file": "ref-m01-mechs-tg.json",
+   "reference_sha256": "bb71d3b48484e33e27c6cc8453485f93bddd946ba13ff8ec459eb83517ec7347",
+   "served_model": "anthropic/claude-fable-5.2",
+   "sources": [
+    {
+     "pmid": "9930704",
+     "xml_sha256": "10f6ba800f20fb422567b6d106f32792fd1fd55ce674d332f793afad97e7a356"
+    },
+    {
+     "pmid": "10564271",
+     "xml_sha256": "efcda0db76776ddc7c836d93431b75bdd96fa357e1c1d60511ee9a612d10ae21"
+    },
+    {
+     "pmid": "10882126",
+     "xml_sha256": "dfde68cc5eaab26ae24b113a6fe0ac37ceec83ede52945f516352ee7b8460ca8"
+    },
+    {
+     "pmid": "11106749",
+     "xml_sha256": "fe1b803ddaed452572b4456015c7796c8d7937a9ec0af1e69c715587602d8927"
+    },
+    {
+     "pmid": "11163209",
+     "xml_sha256": "2f0dd8ff10723166f741b13a94ea3e5d47c2ad513a8fb3b76f79ba104aa072ed"
+    },
+    {
+     "pmid": "11779464",
+     "xml_sha256": "af4c7aa895b5a71b1866c80d46c703da7b31eac484f298d4a5b8b5a456726194"
+    },
+    {
+     "pmid": "11780124",
+     "xml_sha256": "e5bdd5f26389ae605004d1a41570cb12995fde9874c9f7dd14f08092e7385293"
+    },
+    {
+     "pmid": "12014989",
+     "xml_sha256": "71f991614c15a92171c11697a285b7a6e326e345ae89115b7de5dbe90ecc9e54"
+    },
+    {
+     "pmid": "12667446",
+     "xml_sha256": "7f3278e6e32cf9348e7f47cfd529f0f8eef134d0abe59d7f2b01ddd24412b250"
+    },
+    {
+     "pmid": "14559994",
+     "xml_sha256": "e0d787e6347afc09306b47721d09a5c81181eb134632840ec770edfbf0e311b5"
+    },
+    {
+     "pmid": "17765680",
+     "xml_sha256": "ed1de1d6941e95ac4e39beff528afea1b1bc05538cb4d24d38c384f91a9dd4ba"
+    },
+    {
+     "pmid": "21917591",
+     "xml_sha256": "63f72ebcd931144b3b6099842b41b57b75ceaf3df1e54fe65a6aa23957c4e316"
+    },
+    {
+     "pmid": "23583182",
+     "xml_sha256": "5d3510475a2edf70535371d6360ad65678bff34b9b13c904aa7ce5b6c42c2702"
+    },
+    {
+     "pmid": "27984733",
+     "xml_sha256": "f4bdebe2748b27d12b61dbb505dd9cc5dd3ac9abd0c4f2cdcd1753b1dae0b7db"
+    }
+   ]
+  },
+  "ref-m01-mechs-tm": {
+   "checks": [
+    {
+     "note": "Both spans found. Proteolysis of p90ATF6 releasing nuclear p50ATF6 and S1P/S2P processing are stated; source hedges with 'We propose' but the claim is not materially stronger.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-proteolytic-activation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All four spans found. ATF6 activating GRP78/BiP transcription and ER chaperone gene induction is stated directly; transcript layer and positive sign match.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-chaperone-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. It calls XBP1 'a target of ATF6'; the same record's title states XBP1 mRNA is induced by ATF6, so layer and sign hold.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6-induces-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. IRE1-dependent splicing of a small intron and direct cleavage by IRE1 endonuclease are stated; mouse data fit the mammalian scope.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-ern1-splices-xbp1-mrna",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. Protein from processed XBP-1 mRNA accumulates during the UPR while protein from unprocessed mRNA does not; protein-abundance layer and sign match.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1s-protein-accumulation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. XBP-1-dependent UPR target genes are listed exactly as in the claim; 'required_for' matches 'XBP-1-dependent' in cells lacking the factor.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-xbp1-required-er-target-genes",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. ATF6alpha heterodimerising with XBP1 to induce ERAD components is stated; MEF knockout scope matches the abstract.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf6a-xbp1-heterodimer",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. PERK phosphorylates eIF2alpha on serine 51, and PERK mutation abolishes that phosphorylation under ER stress, supporting 'required_for'.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-phosphorylates-eif2a",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. Selective increase in ATF4 translation downstream of the eIF2 kinases and eIF2alpha phosphorylation is stated; translational layer and sign match.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-eif2a-p-atf4-translation",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. Atf4-/- cells are impaired for amino acid import and glutathione genes. CHOP is supported only as a downstream induced gene, not by ATF4 loss of function; acceptable.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-atf4-isr-target-transcripts",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All three spans found. The pathway is stated as required for activation of ATF6 and its target genes, and as facilitating ATF6 synthesis and trafficking; PERK-depleted liver context matches.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-perk-isr-facilitates-atf6",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "All spans found. 'Decoupled the three UPR branches' supports the claim. K562 is not named in the abstract; the PMID:23583182 span is only indirect support (XBP1s/ATF6 arms, stress-independent).",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-upr-branches-separable",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. Minimal defects in ATF6alpha/beta-deficient cells, suggesting compensatory mechanism(s), is what the source states; the source frames it as a suggestion.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-atf6-compensated",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. Source says 'may serve partially redundant functions'; the claim omits 'partially' but limits itself to select targets and ERSE reporter, so it is acceptable as an alternative.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-xbp1-atf6-redundant",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. BiP expression 'only modestly dependent on XBP-1' matches the claim of a largely XBP-1-independent induction.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-bip-largely-xbp1-independent",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. HeLa microarray: ATF6 regulates the chaperone/folding-enzyme group and the PERK pathway 'appeared to be responsible' for the remaining non-secretory genes.",
+     "recommendation": "keep",
+     "reference_claim_id": "rc-alt-perk-separate-gene-group",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. They attribute ATF4 translational induction to the eIF2 kinases PERK/GCN2 and show PERK loss abolishes eIF2alpha phosphorylation. Refutation is by attribution; IRE1 is not named.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-ire1-required-for-atf4",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. ATF6 activation by proteolysis of membrane-bound p90ATF6 via S1P/S2P refutes 'rather than by proteolysis'.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-atf6-activated-by-splicing",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Span found. XBP-1 mRNA is stated to be a direct target of IRE1 endonucleolytic activity, which refutes PERK as the splicing enzyme.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-splices-xbp1",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. ATF6alpha is 'solely responsible' for ER chaperone induction in mammalian cells, in contrast to worm and fly where IRE1 is responsible; directly refutes.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-chaperones-ire1-only",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    },
+    {
+     "note": "Both spans found. PERK depletion reduces the transcriptional phase and chaperone expression, and the pathway is required for ATF6 activation; directly refutes.",
+     "recommendation": "keep",
+     "reference_claim_id": "ct-perk-loss-no-transcriptional-effect",
+     "revised_wording": null,
+     "semantic_status": "consistent",
+     "span_status": "verbatim"
+    }
+   ],
+   "effective_status": {
+    "ct-atf6-activated-by-splicing": "llm_reviewed",
+    "ct-chaperones-ire1-only": "llm_reviewed",
+    "ct-ire1-required-for-atf4": "llm_reviewed",
+    "ct-perk-loss-no-transcriptional-effect": "llm_reviewed",
+    "ct-perk-splices-xbp1": "llm_reviewed",
+    "rc-alt-atf6-compensated": "llm_reviewed",
+    "rc-alt-bip-largely-xbp1-independent": "llm_reviewed",
+    "rc-alt-perk-separate-gene-group": "llm_reviewed",
+    "rc-alt-xbp1-atf6-redundant": "llm_reviewed",
+    "rc-atf4-isr-target-transcripts": "llm_reviewed",
+    "rc-atf6-chaperone-transcripts": "llm_reviewed",
+    "rc-atf6-induces-xbp1-mrna": "llm_reviewed",
+    "rc-atf6-proteolytic-activation": "llm_reviewed",
+    "rc-atf6a-xbp1-heterodimer": "llm_reviewed",
+    "rc-eif2a-p-atf4-translation": "llm_reviewed",
+    "rc-ern1-splices-xbp1-mrna": "llm_reviewed",
+    "rc-perk-isr-facilitates-atf6": "llm_reviewed",
+    "rc-perk-phosphorylates-eif2a": "llm_reviewed",
+    "rc-upr-branches-separable": "llm_reviewed",
+    "rc-xbp1-required-er-target-genes": "llm_reviewed",
+    "rc-xbp1s-protein-accumulation": "llm_reviewed"
+   },
+   "reference_file": "ref-m01-mechs-tm.json",
+   "reference_sha256": "03d805bb8e824fe96c869ce7e2c30609d91abb5cebfcf49c23062650b6d4f41d",
+   "served_model": "anthropic/claude-fable-5.2",
+   "sources": [
+    {
+     "pmid": "9930704",
+     "xml_sha256": "10f6ba800f20fb422567b6d106f32792fd1fd55ce674d332f793afad97e7a356"
+    },
+    {
+     "pmid": "10564271",
+     "xml_sha256": "efcda0db76776ddc7c836d93431b75bdd96fa357e1c1d60511ee9a612d10ae21"
+    },
+    {
+     "pmid": "10882126",
+     "xml_sha256": "dfde68cc5eaab26ae24b113a6fe0ac37ceec83ede52945f516352ee7b8460ca8"
+    },
+    {
+     "pmid": "11106749",
+     "xml_sha256": "fe1b803ddaed452572b4456015c7796c8d7937a9ec0af1e69c715587602d8927"
+    },
+    {
+     "pmid": "11163209",
+     "xml_sha256": "2f0dd8ff10723166f741b13a94ea3e5d47c2ad513a8fb3b76f79ba104aa072ed"
+    },
+    {
+     "pmid": "11779464",
+     "xml_sha256": "af4c7aa895b5a71b1866c80d46c703da7b31eac484f298d4a5b8b5a456726194"
+    },
+    {
+     "pmid": "11780124",
+     "xml_sha256": "e5bdd5f26389ae605004d1a41570cb12995fde9874c9f7dd14f08092e7385293"
+    },
+    {
+     "pmid": "12014989",
+     "xml_sha256": "71f991614c15a92171c11697a285b7a6e326e345ae89115b7de5dbe90ecc9e54"
+    },
+    {
+     "pmid": "12667446",
+     "xml_sha256": "7f3278e6e32cf9348e7f47cfd529f0f8eef134d0abe59d7f2b01ddd24412b250"
+    },
+    {
+     "pmid": "14559994",
+     "xml_sha256": "e0d787e6347afc09306b47721d09a5c81181eb134632840ec770edfbf0e311b5"
+    },
+    {
+     "pmid": "17765680",
+     "xml_sha256": "ed1de1d6941e95ac4e39beff528afea1b1bc05538cb4d24d38c384f91a9dd4ba"
+    },
+    {
+     "pmid": "21917591",
+     "xml_sha256": "63f72ebcd931144b3b6099842b41b57b75ceaf3df1e54fe65a6aa23957c4e316"
+    },
+    {
+     "pmid": "23583182",
+     "xml_sha256": "5d3510475a2edf70535371d6360ad65678bff34b9b13c904aa7ce5b6c42c2702"
+    },
+    {
+     "pmid": "27984733",
+     "xml_sha256": "f4bdebe2748b27d12b61dbb505dd9cc5dd3ac9abd0c4f2cdcd1753b1dae0b7db"
+    }
+   ]
+  }
+ },
+ "reviewed_utc": "2026-12-08T19:27:07Z",
+ "reviewer": "claude-fable-5-2",
+ "rubric_sha256": "7cf5a81fd4454a909630fe1897968cb1dc826d2009778bdf57c8a60cf4736ea5",
+ "rule": "keep -> llm_reviewed; revise or set_unassessable -> unassessable (v0.1.0: no rewording after answers exist); contradictions not kept are dropped",
+ "schema_version": "1.0.0",
+ "transport": "openrouter"
+}

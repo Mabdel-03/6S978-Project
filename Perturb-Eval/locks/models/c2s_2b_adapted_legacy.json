@@ -1,0 +1,57 @@
+{
+ "architectures": [
+  "Gemma2ForCausalLM"
+ ],
+ "data_sha256": "2e667c3a0dea298c6499966888b4489074860dbcffc334d3bbb57f7cded95a2b",
+ "files": {
+  "config.json": {
+   "blob": null,
+   "bytes": 805,
+   "sha256": "7f55dee0fe58a424b42205e6f091e68693f25ea9f9b76c44d9bbbd98fec13c70"
+  },
+  "generation_config.json": {
+   "blob": null,
+   "bytes": 168,
+   "sha256": "784ca26f45a937725a3056440711d6f09c4693ed38cfb40ee0b8dc9237d65fce"
+  },
+  "model.safetensors": {
+   "blob": null,
+   "bytes": 5228717512,
+   "sha256": "4051b26e7ee817a379aeaac9348e3cd428b148ac1f4aab3c8771d5a7f081718e"
+  },
+  "special_tokens_map.json": {
+   "blob": null,
+   "bytes": 555,
+   "sha256": "db82f8bd9b25d14f9c788e6bde64de84d42f1c2538f1c245ba6cb3e872d14b18"
+  },
+  "tokenizer.model": {
+   "blob": null,
+   "bytes": 4945541,
+   "sha256": "a343c33e9f5cd740f55625b7fc556d71599c239ada13f6308387d6ce79b3a9d6"
+  },
+  "tokenizer_config.json": {
+   "blob": null,
+   "bytes": 1120,
+   "sha256": "a1625569b41792112ff0626e1e2c2f82aa0091dc64457dc332ee95ae82e8583f"
+  },
+  "training_manifest.json": {
+   "blob": null,
+   "bytes": 6232,
+   "sha256": "c580d650dfbe15a8daa34726f1f9e64bf6d5be3321471990a41d31ee55f22c5c"
+  }
+ },
+ "files_digest": "88608ddf13db8c6f657f584018d3212598d867e46c984c2ec8899c0f0e735062",
+ "license": null,
+ "local_snapshot": true,
+ "max_position_embeddings": 8192,
+ "model_type": "gemma2",
+ "parent_system": "c2s_scale_2b",
+ "regime": "adapted",
+ "repo_id": "perturb-eval-local/c2s_2b_adapted_legacy",
+ "resolved_utc": "2026-12-08T13:42:31Z",
+ "revision": "88608ddf13db8c6f657f584018d3212598d867e46c984c2ec8899c0f0e735062",
+ "schema_version": "1.0.0",
+ "snapshot": "/orcd/compute/bcs/001/mabdel03/perturb-eval/models/adapted/c2s_2b_adapted_legacy/final",
+ "split_profile": "G00",
+ "system_id": "c2s_2b_adapted_legacy"
+}

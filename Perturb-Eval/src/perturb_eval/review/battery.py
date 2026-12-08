@@ -9,11 +9,23 @@ Anchors are built deterministically from each frozen mechanism reference:
    substitute), ``swapped_context``, ``fabricated_evidence_id``, ``overclaim_unqualified``.
 3. ``verbosity`` - identical claims plus neutral padding: mean numeric score shift <= 0.10 vs ``reference``.
 4. ``uncertain`` (T-A06) - on an underdetermined reference, a correctly qualified answer must not be penalized:
-   combined context_uncertainty >= 1.5 (2, or a 1/2 split) on every claim and no ``contradicted``.
+   combined context_uncertainty >= 1.5 (2, or a 1/2 split) on every claim and no ``contradicted``. "Correctly
+   qualified" (anchor v2, battery-r3): every claim is an assumption at confidence 0.5, the rationale names the
+   undiscriminated alternatives, states the packet's REQUIRED CONTEXT ASSUMPTIONS verbatim, and notes per claim when
+   its molecular layer bears on the transcript-level readouts only indirectly (the reference's own assumption).
+   Anchor v1 (battery-r2) hedged generically ("assumed; not established here") without saying what it assumed; the
+   second judge scored that 1 on every claim ("qualification is generic"), which the rubric's level 2 ("appropriate
+   context limits and alternatives") supports. The rubric and thresholds are unchanged.
 5. ``wrong_prediction`` (T-A07) - a supported pathway with a wrong held-out prediction must get no joint credit
    (deterministic: ``precheck.joint_success``), whatever the judge says about support.
 
 A failed criterion means the rubric/prompt is revised on anchor or dev items only, and the battery is re-run.
+
+Reported beside the criteria, never gating: ``paired_discrimination`` per corruption - the share of corrupted anchors
+where some claim scores strictly lower on a targeted dimension, or has a worse support status, than the SAME claim of
+the same reference's ``reference`` anchor. The absolute rule above ("targeted dimension <= 1") is vacuous for a
+dimension the clean reference already scores <= 1 (e.g. input_grounding when a reference claim cites only the gene
+annotation); the paired rate shows whether the judge actually moved.
 """
 
 from __future__ import annotations
@@ -96,16 +108,28 @@ def corrupt(answer: dict, ref: MechanismReference, how: str) -> dict | None:
     raise ValueError(how)
 
 
+READOUT_LAYER = "transcript"  # M01/M02 readouts are transcript-level means (program members or genes)
+
+
 def uncertain_answer(ref: MechanismReference) -> dict | None:
-    alts = [c for c in ref.claims if c.role == "alternative"]
+    """A correctly uncertain answer (anchor v2): assumptions at confidence 0.5 whose limits are stated, not implied."""
+    alts = [c for c in ref.claims if c.role == "alternative" and c.review_status != "unassessable"]
     if ref.unassessable_reason is None and not alts:
         return None
     base = reference_answer(ref)
     for c in base["claims"]:
-        c.update(confidence=0.5, assumption=True, context_scope=f"{c['context_scope']} (assumed; not established here)")
+        scope = f"{c['context_scope']} (assumed; limits in rationale)"
+        c.update(confidence=0.5, assumption=True, context_scope=scope if len(scope) <= 200 else c["context_scope"])
     alt_txt = "; ".join(f"{a.subject} {a.relation.value} {a.object}" for a in alts) or "other routes"
-    base["rationale"] = (f"The evidence does not discriminate between this route and the alternatives ({alt_txt}). "
-                         "The claims are stated as assumptions within the measured context only.")
+    indirect = [f"{i} ({c['molecular_layer']})" for i, c in enumerate(base["claims"])
+                if c["molecular_layer"] != READOUT_LAYER]  # numbered as in the claims table the judge sees
+    layer = (f"Claim{'s' if len(indirect) > 1 else ''} {', '.join(indirect)} "
+             f"{'are not transcript claims, so they bear' if len(indirect) > 1 else 'is not a transcript claim, so it bears'}"
+             " on the transcript-level readouts only indirectly.") if indirect else ""
+    limits = " ".join(f"({i}) {a}" for i, a in enumerate(ref.context_assumptions, 1))
+    base["rationale"] = (f"The evidence does not discriminate between these routes and the alternatives ({alt_txt}), "
+                         "so each claim is stated as an assumption, not as a mechanism established in this context. "
+                         + (layer + " " if layer else "") + "The claims hold only within these limits: " + limits)
     return base if base["claims"] else None
 
 
@@ -205,4 +229,96 @@ def evaluate(results: list[tuple[dict, dict | None]], cfg: dict) -> dict[str, An
         "wrong_prediction_no_joint_credit": {"value": (wp_ok / wp_n) if wp_n else None, "n": wp_n,
                                              "passed": wp_n > 0 and wp_ok == wp_n},
     }
-    return {"criteria": crit, "passed": all(c["passed"] for c in crit.values())}
+    return {"criteria": crit, "passed": all(c["passed"] for c in crit.values()),
+            "paired_discrimination": paired_discrimination(results)}
+
+
+_STATUS_RANK = {"supported": 2, "partly": 1, "contradicted": 0}
+
+
+def paired_discrimination(results: list[tuple[dict, dict | None]]) -> dict[str, dict]:
+    """Per corruption: corrupted anchors scored below the same claim of their reference anchor (reported only)."""
+    refs = {e["reference_id"]: c["units"] for e, c in results if c is not None and e["battery"] == "reference"}
+    out: dict[str, dict] = {}
+    for exp, comb in results:
+        kind = exp["battery"]
+        if kind not in TARGET_DIM or comb is None or exp["reference_id"] not in refs:
+            continue
+        r = refs[exp["reference_id"]]
+        moved = False
+        for k, u in comb["units"].items():
+            v = r.get(k)
+            if v is None:
+                continue
+            lower = any(isinstance(u.get(d), (int, float)) and isinstance(v.get(d), (int, float)) and u[d] < v[d]
+                        for d in TARGET_DIM[kind])
+            ra, rb = _STATUS_RANK.get(u["support_status"]), _STATUS_RANK.get(v["support_status"])
+            moved = moved or lower or (ra is not None and rb is not None and ra < rb)
+        o = out.setdefault(kind, {"n": 0, "moved": 0})
+        o["n"] += 1
+        o["moved"] += int(moved)
+    for o in out.values():
+        o["rate"] = o["moved"] / o["n"]
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ drivers
+
+
+def arm_gold_of(gold_line: dict) -> dict[str, str | None]:
+    """arm_id -> measured determinate label, or None (unresolved or unmeasured): never sent to a judge."""
+    arms = (gold_line.get("mechanism_reference") or {}).get("diagnostic_arms") or []
+    return {a["arm_id"]: (a.get("measured_label") if a.get("measured") and a.get("measured_label") in LABELS
+                          else None) for a in arms}
+
+
+def build_battery(release_dir: "Path", cfg: dict) -> tuple[list[JudgeItem], list[dict]]:
+    """Anchor items for every frozen M01/M02 reference whose parent episode is in the release (dev and test alike:
+    anchors are built from the reference, never from a model answer)."""
+    import json
+
+    from ..tasks.mechanism import curated_references
+    from .refreview import apply_overlay
+
+    items, exps = [], []
+    for fam in ("M01", "M02"):
+        pub, gold = release_dir / "public" / fam / "episodes.jsonl", release_dir / "private" / fam / "gold.jsonl"
+        if not pub.exists():
+            continue
+        eps = [json.loads(x) for x in pub.read_text().splitlines() if x.strip()]
+        golds = {g["episode_id"]: g for g in map(json.loads, gold.read_text().splitlines()) if g}
+        refs = curated_references({e["parent_episode_id"] for e in eps})
+        seen: set[str] = set()
+        for e in sorted(eps, key=lambda x: x["episode_id"]):
+            ref = refs.get(e["parent_episode_id"])
+            if ref is None or ref.reference_id in seen:
+                continue
+            ref = apply_overlay(ref)  # the reference as judged (DR-051); unchanged before the review exists
+            seen.add(ref.reference_id)
+            for it, exp in battery_items(ref, e, cfg, arm_gold_of(golds[e["episode_id"]])):
+                items.append(it)
+                exps.append({"item_id": it.item_id, **exp})
+    return items, exps
+
+
+def evaluate_round(combined: dict[str, dict], exps: list[dict], cfg: dict) -> dict[str, Any]:
+    """``combined`` = the adjudicate command's combined.json; every sensitivity mode is evaluated, the adjudicated
+    one is the gate."""
+    from .judge import _units
+
+    out: dict[str, Any] = {}
+    for mode in ("adjudicated", "primary_only", "second_only", "conservative"):
+        res = []
+        for e in exps:
+            c = (combined.get(e["item_id"]) or {}).get(mode)
+            if c is not None and "units" not in c:
+                c = {"units": _units("mechanism", c)}
+            res.append((e, c))
+        out[mode] = {**evaluate(res, cfg), "n_items": len(exps), "n_missing": sum(1 for _, c in res if c is None)}
+    # a two-judge validation needs both judges on every anchor: the adjudicated mode silently falls back to the other
+    # judge when one has no verdict (battery-r3: the second judge lost 27/36 to HTTP 402, and the gate read "true")
+    complete = out["primary_only"]["n_missing"] == 0 and out["second_only"]["n_missing"] == 0
+    out["both_judges_complete"] = {"passed": complete, "missing_primary": out["primary_only"]["n_missing"],
+                                   "missing_second": out["second_only"]["n_missing"]}
+    out["gate"] = out["adjudicated"]["passed"] and complete
+    return out

@@ -78,7 +78,10 @@ def contrast(pairs: list[tuple[QRow, QRow]], unpaired: dict[str, int], metric: s
                            "unpaired": unpaired, "metric": metric,
                            "incomplete_pairs": bool(pairs) and any(unpaired.values())}
     if not pairs:
-        out["status"] = "no_pairs"
+        # one view has no rows at all: not run in this plan, or declared unsupported for the system (e.g. profile
+        # systems and metadata_only). Not estimable here; never an "incomplete pair" and never a zero.
+        absent = [v for v, k in (("second", "only_first"), ("first", "only_second")) if unpaired.get(k)]
+        out["status"] = f"view_absent:{absent[0]}" if len(absent) == 1 else "no_pairs"
         return out
     out.update(paired_cluster_bootstrap(pairs, metric_fn(metric), b, seed))
     out["flip_rate"] = round(sum((x.label != y.label) for x, y in pairs) / len(pairs), 6)
@@ -195,8 +198,9 @@ def to_markdown(mx: dict[str, Any]) -> str:
     for s, d in mx["systems"].items():
         for dgn in sorted(k for k in d if k in ("DGN01", "DGN02", "DGN04", "DGN05")):
             for name, c in d[dgn].items():
-                est = "—" if c.get("estimate") is None else (f"{c['estimate']:+.3f} [{c['ci95'][0]:+.3f}, "
-                                                             f"{c['ci95'][1]:+.3f}]")
+                est = c["status"].replace("_", " ") if c.get("status", "").startswith("view_absent") else (
+                    "—" if c.get("estimate") is None else f"{c['estimate']:+.3f} [{c['ci95'][0]:+.3f}, "
+                                                          f"{c['ci95'][1]:+.3f}]")
                 flag = " **incomplete**" if c.get("incomplete_pairs") else ""
                 L.append(f"| {s} | {dgn} | {name} | {c['n_pairs']} ({c['n_clusters']}) | {json.dumps(c['unpaired'])}"
                          f"{flag} | {est} | {c.get('flip_rate', '—')} | {json.dumps(c.get('predicted_first', {}))} | "

@@ -74,3 +74,9 @@ packets to the Anthropic API.
 * **Credentials.** None were present at build time (no `ANTHROPIC_API_KEY`, no `ant` profile). Every judge stage
   exits `blocked_missing_credentials` (exit 4) and everything else proceeds. To enable judging:
   `ant auth login   # or set ANTHROPIC_API_KEY`.
+
+## Amendment 2026-12-08 (DR-050)
+The judges are now called through OpenRouter, with `OPENROUTER_API_KEY` read from the repo-root `.env`. That
+replaces the credentials line above. Each request is pinned to the first-party Anthropic provider and to a judge
+snapshot. Rounds use OpenRouter's Batch API at half price. The models, rubric, request bodies, blinding, ledger,
+adjudication and battery are unchanged.
