@@ -21,7 +21,7 @@ Run these commands from the repository root on ORCD in the team's `dnaharness` s
 
 ```bash
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
-export PILOT="${PILOT:-$HOME/orcd/scratch/6S978/pilot_perturb}"
+export PILOT="${PILOT:-$HOME/perturb-pilot}"
 ```
 
 **Reuse archived predictions.** Supply the exact v2 item file used to generate the predictions. Pilot IDs are positional and reused when regenerating items, so archive the items with their matching predictions. Use one prediction file per model or thinking setting. The default selection is up to 24 perturbations sampled across the available classes with seed 0, and the default response is sample 0 for each prompt. The same three conditions are required for every selected perturbation and model.
@@ -44,9 +44,9 @@ TASKS=gene SET=_review sbatch slurm/moa_pilot.sbatch Qwen/Qwen3-8B
 
 After the job completes, use `items_gene_review.jsonl` and `preds_gene_review_Qwen3-8B.jsonl` in `prepare`. The chosen outputs include the real signature with the identity hidden, a randomly scrambled signature with the identity hidden, and the real signature paired with an incorrect name. Every condition also includes a generic explanation that is given the correct class. This baseline checks whether the rubric awards credit for linking an explanation to the specific measurements.
 
-### Isolated ORCD run with Transformers
+### Isolated Transformers run
 
-The `lesterhg` ORCD checkout does not contain the perturb pilot module or the shared `DNAH_ROOT` serving environment. An isolated run can use `transformers_infer.py` and the existing CUDA/Transformers image at `/orcd/scratch/orcd/013/lesterhg/astra-native-20261128.kzvj1V/evo2-30869827.sif`. It downloads the pinned public Qwen3-8B revision to the run's own `hf_home` on the regular CPU partition, then runs inference on one L40S GPU. This avoids edits to the existing checkout and keeps the model cache with the run artifacts.
+For a standalone run, use a CUDA-compatible Apptainer image and a new run directory. Download the pinned public Qwen3-8B revision to a run-local Hugging Face cache on a CPU job, then run inference on one GPU. This keeps the model cache and outputs with the run artifacts.
 
 Place these files in a new run directory, create its `logs/` directory, and submit the two jobs in order:
 
