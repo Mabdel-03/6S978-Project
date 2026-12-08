@@ -59,10 +59,13 @@ Assay type, which matters for how noisy each signature is:
   (the GDPx series, gated on Hugging Face under `ginkgo-datapoints`). We did not confirm that the THP-1 reFRAME
   counts are public, so we use only the Enrichr up/down lists. Provenance: Enrichr's catalog
   (`/Enrichr/datasetStatistics`, checked 2026-12-07) lists `Ginkgo_reFRAME_DrugSeq_2026` with 21,660 terms and
-  14,848 genes, and links to https://thevirtualcell.com/. That appears to be the release from Ginkgo Datapoints'
-  Virtual Cell Pharmacology Initiative (standardised cell line, public data from early 2026), which is not part
-  of the GDPx series. **[TODO: confirm the release name and accession; the THP-1 cell line comes from the term
-  strings.]**
+  14,848 genes, and links to https://thevirtualcell.com/. That site belongs to Ginkgo Datapoints' Virtual Cell
+  Pharmacology Initiative (VCPI), which is separate from the GDPx series. VCPI's ReFRAME release (announced
+  2026-10-27) is arrayed DRUG-seq of 12,949 compounds from the ReFRAME repurposing library, one compound per well at
+  10 µM in THP-1 cells (resting monocytes). It is CC BY 4.0, free to registered users at thevirtualcell.com
+  (https://datapoints.ginkgo.bio/updates). This matches our term strings (`<drug>::THP-1::::10uM`). An earlier VCPI
+  THP-1 release covers about 2,200 compounds. VCPI publishes no DOI or accession; cite the release and the Enrichr
+  library.
 - **Replogle 2022 Perturb-seq (single cell).** The full per-cell data is public, but we again use only Enrichr's
   pseudobulk up/down lists.
 - **sci-Plex (single cell).** This library is present in `$DATA` but not used in v1 (see above).

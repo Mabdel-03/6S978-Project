@@ -144,9 +144,10 @@ Other data resources mentioned in the README:
 - Ye C, et al. DRUG-seq for miniaturized high-throughput transcriptome profiling in drug discovery. *Nat Commun*
   9:4307 (2018). https://doi.org/10.1038/s41467-018-06500-x. 433 compounds × 8 doses; profiles cluster by MoA.
 - Ginkgo Datapoints GDPx1: DRUG-seq of 1,264 LOPAC compounds in A549. https://datapoints.ginkgo.bio/functional-genomics/gdpx1
-- **`thp1_drug` source.** Enrichr's catalog lists `Ginkgo_reFRAME_DrugSeq_2026` (21,660 terms), linking to
-  https://thevirtualcell.com/. This is most likely the Ginkgo Datapoints Virtual Cell Pharmacology Initiative
-  release, not a GDPx set (GDPx1 A549, GDPx2 primary cells, GDPx4 HEK293). **[accession still to confirm]**
+- **`thp1_drug` source.** Ginkgo Datapoints, Virtual Cell Pharmacology Initiative (VCPI), ReFRAME release
+  (2026-10-27): arrayed DRUG-seq of 12,949 compounds, 10 µM, THP-1, CC BY 4.0, at https://thevirtualcell.com/
+  (announcement: https://datapoints.ginkgo.bio/updates). Used via Enrichr's `Ginkgo_reFRAME_DrugSeq_2026` library
+  (21,660 terms). It postdates the models' training cutoffs.
   VCPI announcement: https://www.genengnews.com/topics/artificial-intelligence/ginkgo-datapoints-launches-virtual-cell-initiative-for-ai-drug-discovery/
 - Recursion RxRx3-core: 222,601 images, 736 CRISPR knockouts and 1,674 compounds at 8 doses (an imaging dataset, not
   transcriptional). https://arxiv.org/abs/2503.20158
