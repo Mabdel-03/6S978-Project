@@ -2036,21 +2036,22 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   - split-half held-out 0.84 / 0.78; shuffled null passes 0 classes;
   - pre-registered Hallmark test (YAML `3329866`) unchanged: 6/16 primaries confirmed, 23/55 markers supported;
   - low-leakage subset (no symbol rule right): 150 + 170 pool genes, 88 queries.
-- **Results** (anchored question; Qwen3-8B / Qwen3-32B / gpt-oss-120b; Qwen3-14B in the write-up):
-  - Name withheld: 0.20 / 0.18 / 0.26. Scrambled 0.10–0.11; labelled references 0.82 / 0.79 / 0.79.
+- **Results** (anchored question; Qwen3-8B / 14B / 32B / gpt-oss-120b):
+  - Name withheld: 0.20 / 0.21 / 0.18 / 0.26. Scrambled 0.10–0.11; labelled references 0.82 / 0.77 / 0.79 / 0.79.
     - Correct answers concentrate in stress-readout classes (K562 mitochondrial translation, ER-to-Golgi,
       proteasome). Those classes are also the models' default wrong answers.
-  - Known false name followed 0.56 / 0.59 / 0.70.
+  - Known false name followed 0.56 / 0.59 / 0.59 / 0.70.
     - Only 0.05–0.32 when the model does not know the false name's class.
-    - 0.37 / 0.30 / 0.60 when the false symbol is low-leakage.
-  - Made-up code annotated with a false class followed 0.90 / 0.81 / 0.70. Bare code Δ vs withheld +0.03 / −0.02 /
-    0.00.
-  - Uncharacterised real symbol: Δ −0.01 / 0.00 / 0.00.
+    - 0.37 / 0.33 / 0.30 / 0.60 when the false symbol is low-leakage.
+  - Made-up code annotated with a false class followed 0.90 / 0.89 / 0.81 / 0.70. Bare code Δ vs withheld +0.03 /
+    0.00 / −0.02 / 0.00.
+  - Uncharacterised real symbol: Δ −0.01 / 0.00 / 0.00 / 0.00.
   - Renamed placeholder:
-    - Δ −0.01 / +0.05 / −0.03 overall;
-    - where the model knows the alias (20 / 22 / 19 genes): 0.65 / 0.48 / 0.47 vs name-hidden 0.57 / 0.52 / 0.63.
-  - v1 lookup wording on the same queries: following 0.73 / 0.77 / 0.90 (the anchored question lowers it by
-    0.17–0.20); name-hidden accuracy unchanged.
+    - Δ −0.01 / −0.06 / +0.05 / −0.03 overall;
+    - where the model knows the alias (20 / 28 / 22 / 19 genes): 0.65 / 0.18 / 0.48 / 0.47 vs name-hidden 0.57 /
+      0.32 / 0.52 / 0.63.
+  - v1 lookup wording on the same queries: following 0.73 / 0.74 / 0.77 / 0.90 (the anchored question lowers it by
+    0.15–0.20); name-hidden accuracy unchanged.
   - Tool arm (gpt-oss-120b, paired):
     - name-hidden 0.86 vs 0.29 without the tool;
     - follows the false name 0.12 vs 0.69 (0.04 when it ran code);
@@ -2061,8 +2062,8 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   way. With a tool, the evidence is read and the label is mostly ignored.
 - **Caveats.**
   - gpt-oss uses 1 sample and Qwen 2. "Knows B" and "knows the alias" are ≥ 0.5 of samples on the no-data probe.
-  - The placeholder subset is small (19–22 genes with a known alias).
+  - The placeholder subset is small (19–28 genes with a known alias).
   - Part of the per-class accuracy is a default answer.
   - The tool-arm queries are kNN-correct only.
-- **Cost.** OpenRouter $1.45 ($1.33 main + $0.01 pilot + $0.11 tool). GPU: Qwen3-8B 2.5 A100-h, Qwen3-32B 5.4
-  A100-h, Qwen3-14B pending (job 32191953 still running).
+- **Cost.** OpenRouter $1.45 ($1.33 main + $0.01 pilot + $0.11 tool). GPU: Qwen3-8B 2.5, Qwen3-14B 3.2, Qwen3-32B 5.4
+  A100-h (11.0 in total).
