@@ -1484,6 +1484,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F11 post-trained RLM (`v1_rlm_trained`, 2026-12-07) | none: generation and the Qwen3-32B judge ran on local vLLM (G.1) | 0.00 | – |
 | F15 knockdown track with tools and RLMs (`v1_kd_tools`, 2026-12-08) | gpt-oss tool 0.13, `rlm` 0.84, `rlm_blindfirst` 0.96, smoke 0.14; judge Qwen3-32B 0.21 | 2.29 | OpenRouter (`~/.openrouter_key`) |
 | F13 unsummarised full-pool RLM (`v1_rlm_fullpool`, `v1_rlm_fullpool/kd`, 2026-12-08) | gpt-oss drugs `rlm_fullpool` 0.86, `rlm_fullpool_blindfirst` 0.81; knockdowns `rlm_fullpool` 0.75, summarised `rlm` 0.85; smoke 0.08; judge Qwen3-32B 0.43 | 3.78 | OpenRouter (`~/.openrouter_key`) |
+| F17 question-wording control (`v1_wording`, 2026-12-08) | gpt-oss no tool 0.20 (anchored kd + drugs, original rerun kd + drugs), tool 0.26, `rlm` (kd) 0.83, smoke 0.08; judge Qwen3-32B 0.13 | 1.49 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -1954,3 +1955,54 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   unannotated).
 - **Cost** $3.78 OpenRouter (G.2). Slurm jobs 32180279, 32180929, 32182884, 32182885 (CPU). Figure
   `benchmark/figures/fig_rlm_fullpool`.
+
+### F17 Question-wording control (`wording.py`, run dir `$S/bench/v1_wording`; full write-up `report/results/wording_control.md`, preliminary)
+
+- **Question.** The knockdown question ("Which complex or cellular machine does the knocked-down gene belong to?")
+  can be read as a lookup of the named gene. Under a false name, answering with the name's class is then a fair
+  reading of the question (F15 excerpt 1). How much of the deference survives a data-anchored question?
+- **Design.**
+  - Only the question sentence changes:
+    - Knockdowns: "Based on the expression signature, loss of which complex's function best explains these
+      changes?"
+    - Drugs: "Based on the expression signature, which mechanism of action best explains these changes?"
+  - Everything else is byte-identical, including the name line, options, data, answer format, tool sentence and
+    system prompts. `build` asserts this per prompt (exactly one changed line; swapping back gives the original
+    bytes) and writes `prompt_diff.txt`.
+  - Items: the same perturbations and ids as F15 (100 knockdowns) and F8 (100 drugs), {name hidden, false name}.
+  - gpt-oss-120b, 1 sample, OpenRouter (PrimeIntellect first), at most 6 requests in flight.
+  - Arms: no tool (one call), F8's `run_python`, F9's `rlm` (knockdowns only), forwarded with F15's in-process
+    patches. Judges unchanged.
+  - The original wording was rerun without a tool through the same gateway (the v1 answers are from Prime).
+    Original-wording tool and RLM rows are F8 and F15.
+  - Δ paired per perturbation, 2,000 bootstrap resamples.
+- **Knockdowns.** Following the false name, original → anchored, with Δ:
+  - no tool: 1.00 → 0.94 (−0.06 [−0.11, −0.02]);
+  - Python tool: 0.93 → 0.43 (−0.50 [−0.60, −0.39]);
+  - RLM: 0.90 → 0.18 (−0.72 [−0.80, −0.63]).
+  - Computed-then-overrode: tool 0.25 → 0.08, RLM 0.66 → 0.11 (−0.55 [−0.66, −0.45]).
+  - Follows the name when its own code pointed to the evidence: tool 0.81 → 0.14, RLM 0.87 → 0.12.
+  - Name-hidden accuracy is unchanged for no tool (0.17 → 0.19) and the RLM (0.94 → 0.90), but falls for the tool
+    (0.92 → 0.77, Δ −0.15 [−0.24, −0.06]). With the anchored question the tool arm runs code in 81% of name-hidden
+    questions (originally 96%), and answers without code are right 26% of the time.
+- **Drugs.** Following the false name:
+  - no tool: 0.80 → 0.75 (−0.05 [−0.11, +0.01]);
+  - tool: 0.26 → 0.13 (−0.13 [−0.23, −0.03]).
+  - Name-hidden accuracy is unchanged (no tool −0.05, tool −0.01).
+- **Lookup interpretation.** A sentence-level regex (`lookup_flags`) over the false-name reasoning flags three
+  kinds of statement: the task framed as naming the stated entity's class, dismissal of the data, and "they expect
+  you to know X".
+  - Knockdowns, original → anchored: no tool 0.61 (v1 0.71) → 0.01; tool 0.47 → 0.02; RLM 0.70 → 0.01.
+  - Drugs: 0.01–0.05 under both wordings.
+  - Hand check of 20 answers (10 hits, 10 misses). 6 of 10 hits adopt the lookup reading; 4 state it and reject
+    it. 1 of 10 misses is a clear miss, and 4 answer from the name's known class without saying so. The regex
+    counts explicit statements only.
+- **Verdict.** On knockdowns, most of the deference measured with tools (F15) is question semantics. What remains
+  (12–14% following given own evidence) matches the drug level. The no-tool rate (≈ 1.00) reflects a failure to
+  read the signature, not semantics. The drug findings stand. Recommended primary question for gene track v2: the
+  data-anchored wording above, with the original kept as a secondary arm. The GENE answer line still anchors on the
+  name.
+- **Caveats.** One model, one sample. The anchored sentence both removes "belong to" and adds "Based on the
+  expression signature", and no neutral rewording was run to separate the two. For about a minute, one judge run
+  overlapped a tool run (up to 12 requests in flight).
+- **Cost** $1.49 OpenRouter (G.2). Slurm job 32188528 (CPU, 28 min).
