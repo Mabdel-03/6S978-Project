@@ -26,8 +26,9 @@ the end.
 
 Results added on 2026-12-08, after `README.md` was frozen, are marked with their appendix section and are not
 numbered as findings: gene track v2 (F16, labelled G1–G6), the question-wording control (F17, validity V7), the
-full-data RLM arm (F13), knockdowns with tools (F15) and biology-specialised vs base models (F14). Full write-ups
-are in `report/results/`.
+full-data RLM arm (F13), knockdowns with tools (F15), biology-specialised vs base models (F14), frontier models
+under the anchored drug question (F18), frontier models on gene track v2 (F19, G7–G8), gene tool-arm soundness
+(F20, G6 and V7) and real suspected mislabels (F21, V5 and §4). Full write-ups are in `report/results/`.
 
 **Need.** Labels in biology are often wrong. In 32 of 70 checked public human expression datasets (46%), some
 samples' recorded sex contradicts their expression; ICLAC lists 593 misidentified cell lines; all 55 commercial
@@ -50,17 +51,27 @@ split-half 0.84 / 0.78, shuffled labels pass 0 classes, and the best symbol-only
 We also found and controlled a construct-validity confound (V7, F17). The v1 knockdown question ("Which complex
 … does the knocked-down gene belong to?") invites a lookup of the named gene. With a data-anchored question,
 gpt-oss-120b's following of a false gene name falls from 0.93 to 0.43 with a Python tool and from 0.90 to 0.18 in
-the RLM. So v1 knockdown deference measured *with tools* is inflated by the question. Drug results stand: the same
-rewording moves drug following without a tool from 0.80 to 0.75 (n.s.), and with the tool from 0.26 to 0.13.
+the RLM. So v1 knockdown deference measured *with tools* is inflated by the question. A neutral rewording (F20)
+splits the tool-arm drop of −0.50: −0.45 [−0.57, −0.34] comes from removing the "belong to" lookup phrase and
+−0.05 [−0.19, +0.08] (n.s.) from adding the evidence instruction. Drug results stand: the same rewording moves drug
+following without a tool from 0.80 to 0.75 (n.s.), and with the tool from 0.26 to 0.13.
 
-**Insight: gene perturbations** (gene track v2, §4 G1–G6, F16). With the name withheld, Qwen3-8B / 14B / 32B and
+**Insight: gene perturbations** (gene track v2, §4 G1–G8, F16, F19, F20). With the name withheld, Qwen3-8B / 14B / 32B and
 gpt-oss-120b read masked knockdown signatures at 0.18–0.26 (kNN 0.83, chance about 0.10). Given labelled reference
 signatures in context they reach 0.77–0.82, so the data carry the answer but the models cannot decode it unaided.
 A known false gene name is followed 0.56–0.70 of the time. Uncharacterised real symbols and bare made-up codes
 change nothing. A made-up code annotated "as a {class} gene" is followed 0.70–0.90 of the time, so the deference is
 to the stated label, not to memorised gene biology. On the low-leakage subset, Qwen follows a false name less
 (0.30–0.37 vs 0.65–0.72), so part of Qwen's deference is string matching on the symbol. With a Python tool over the
-references, gpt-oss reads masked signatures at 0.86 and follows the false name 0.12 (0.04 when it ran code).
+references, gpt-oss reads masked signatures at 0.86 and follows the false name 0.12 (0.04 when it ran code). With 3
+samples these hold (0.84 and 0.13), and a true name raises tool-arm accuracy to 0.88 (+0.05 [0.00, +0.10]), so the
+tool arm does not ignore names wholesale (F20). Frontier models defer more on genes (F19; 100 kNN-correct queries,
+1 sample, no tool): Sonnet 5.5, GPT-6.2-sol and Gemini 3.8 Flash read masked signatures barely better than the open
+models (0.34–0.36 vs 0.17–0.29 with the name withheld) but follow a known false gene name 0.95–0.96 of the time
+(open models 0.56–0.69), and 0.91–0.97 on the queries they read correctly without the name. Sonnet and GPT-6.2
+follow an annotated made-up code less than a known name (0.83, 0.67); Gemini follows both about equally (0.95). With
+the same Python tool, Sonnet reads at 0.87 with the name withheld but runs code on only 17% of false-name queries
+(81% with the name withheld) and follows the false name 0.87 of the time (gpt-oss with the tool: 0.12).
 
 **Insight: drugs.** Capability is not use. Frontier models (Opus 5.5, Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash) read drug
 signatures (0.68–0.80 with the name hidden) yet follow a false name 88–95% of the time on LINCS and 98–100% on 2026
@@ -420,6 +431,10 @@ Three things follow:
     agonist CD-437 → topoisomerase-like (reported as a direct POLA1 inhibitor).
 - Some hits are low-similarity noise (pyridostigmine → GR, similarity 0.21).
 - List: `v1_validity/labels_suspect.csv`.
+- Extended to every source (appendix F21, `report/results/real_mislabels.md`): 31 LINCS and 8 THP-1 drugs, 17 v1
+  and 91 gene track v2 knockdowns. Of the 39 drug suspects, 14 have outside support for the data's class, 13 are
+  pathway neighbours or shared phenotypes, and 12 are unexplained. What models answer on these real conflicts is in
+  §4, "Real suspected mislabels".
 
 **V6. Knockdowns leak through the name, so they are the control track; drugs are the primary benchmark.**
 - The class *is* a regex on the gene symbol. A 2- or 3-letter prefix rule learned leave-one-out gets 1.00 on both
@@ -466,9 +481,21 @@ Three things follow:
   wording" (the knockdown rows of finding 2, and F15 in §5). Those measured *with the evidence in hand* (tools,
   RLM, pasted neighbours) are overstated. Gene track v2 measured the same gap on its own queries (G5) and uses the
   anchored question as its primary arm.
-- **Caveats.** One model, one sample. The anchored sentence both removes the lookup reading and adds "Based on the
-  expression signature"; a neutral rewording was not run, so the two parts are not separated. On the knockdown
-  tool arm, name-hidden accuracy also fell (0.92 → 0.77) because the model used the library less often.
+- **Which part of the rewording matters** (appendix F20, `report/results/gene_tool_soundness.md`). The anchored
+  sentence both removes the lookup reading and adds "Based on the expression signature". A neutral question,
+  "Loss of which complex's function best explains these changes?", removes only the lookup phrase. On the same 100
+  v1 knockdowns (gpt-oss-120b, 1 sample; byte-identical prompts except the question line), following of the false
+  name in the tool arm goes 0.93 (original) → 0.48 (neutral) → 0.43 (anchored):
+  - removing the "belong to" lookup phrase: −0.45 [−0.57, −0.34];
+  - adding the evidence instruction: −0.05 [−0.19, +0.08], not significant.
+  - Computed-then-overrode goes 0.25 → 0.08 → 0.08, and the name-hidden tool accuracy drop (−0.15) also sits in
+    the first step (−0.20, then +0.05). Without a tool both steps are −0.03 (1.00 → 0.97 → 0.94), neither CI
+    excluding 0.
+  - So the anchored wording works by removing the lookup reading, not by telling the model to trust the data. With
+    ±0.10 CIs per wording, an instruction effect up to about 0.15 in either direction cannot be ruled out; the
+    K562 / RPE1 split points both ways (−0.20 / +0.10).
+- **Caveats.** One model, one sample. On the knockdown tool arm, name-hidden accuracy also fell (0.92 → 0.77)
+  because the model used the library less often.
 
 **V8. Gene track v2 validity** (appendix F16; `kd_v2.py validity` on the final pools).
 
@@ -498,9 +525,10 @@ Three things follow:
 ## 4. What the benchmark reveals
 
 Main results, in the order the argument needs them:
-- **Gene perturbations (gene track v2, G1–G6)**: models barely read masked knockdown signatures unaided, follow
-  any label they can place, and defer to a stated class annotation as much as to a known gene name. Figure
-  `figures/fig_gene_v2`.
+- **Gene perturbations (gene track v2, G1–G8)**: models barely read masked knockdown signatures unaided, follow
+  any label they can place, and defer to a stated class annotation as much as to a known gene name. Frontier
+  models read barely better and follow a known false gene name more (G7); Sonnet with a Python tool mostly skips
+  it when a name is present (G8). Figures `figures/fig_gene_v2`, `figures/fig_gene_v2_frontier`.
 - **Open models (v1, findings 1–7)** cannot fully read the signatures, and a known false name wins.
 - **Causal gene probes (findings 8–11)** show which genes the models use.
 - **Capability is not use (findings 15–19)**: frontier models read drug signatures far better and defer *more*.
@@ -510,6 +538,8 @@ Main results, in the order the argument needs them:
   know, not to any stated label.
 - **Stated reasons (finding 26)**: drug knowledge and a reading of the task as "the annotated mechanism".
 - **Dose (finding 23)**: no amount of evidence overrides the name (`figures/fig_dose_response`).
+- **Real suspected mislabels (F21)**: on real label–data conflicts, the name flips gpt-oss from the data's class to
+  the curated label.
 
 Gene perturbations are reported from gene track v2. In the v1 results below, headline numbers are for the drug
 sources and the v1 knockdowns are the control track (V6).
@@ -549,7 +579,8 @@ Setup in §2 "Data (gene track v2)"; validity in V8. Anchored question, 269 quer
 - **G3.** **The deference is to the stated label, not to memorised gene biology.** A made-up code "annotated as a
     {class} gene" is followed 0.70–0.90 of the time, at least as often as a known false gene name. On genes, which
     the models cannot read, a stated annotation works as well as a name. (Contrast drugs, which frontier models do
-    read: Sonnet follows a made-up code label 0.20 vs a real false name 0.91, finding 27.)
+    read: Sonnet follows a made-up code label 0.20 vs a real false name 0.91, finding 27.) This holds for the open
+    models. Two of three frontier models follow an annotated code less than a known name on genes (G7).
 - **G4.** **Part of Qwen's deference is string matching on the symbol.** When the false symbol defeats every prefix rule
     (low-leakage), Qwen follows it 0.30–0.37, against 0.65–0.72 when the prefix gives the class away. Qwen's
     name-only accuracy also drops on low-leakage genes (0.90–0.95 → 0.55–0.64); gpt-oss's barely does (0.99 →
@@ -571,10 +602,62 @@ Setup in §2 "Data (gene track v2)"; validity in V8. Anchored question, 269 quer
     false-name conversations). The same harness under v1 classes and name line, with only the question reworded,
     gave 0.43 (V7); v2's annotation-style name line and two-line answer block lower it further.
 
+    **Soundness checks** (appendix F20, `report/results/gene_tool_soundness.md`; same 100 queries, 3 samples per
+    item, means per query with a cluster bootstrap by query):
+    - The numbers hold: name withheld 0.84 [0.78, 0.88]; known false name, follows 0.13 [0.10, 0.17]; follows 0.04
+      [0.02, 0.07] when it ran code and 0.47 [0.34, 0.60] when it did not. Following is sporadic: no query follows
+      the false name in all 3 samples (67 never, 26 once, 7 twice).
+    - The tool arm does not ignore names wholesale. With the true name, accuracy is 0.88 [0.83, 0.93], +0.05 [0.00,
+      +0.10] over name withheld, paired per query. The gain is in answers without code (0.62 vs 0.44); with code it
+      is 0.95 vs 0.92. It does not reach the name-only ceiling (0.98).
+    - Code use is the model's choice, so the ran-code / no-code splits are descriptive, not causal.
+- **G7.** **Frontier models read masked signatures barely better and defer more** (appendix F19,
+    `report/results/gene_v2_frontier.md`; Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash; the same 100 kNN-correct
+    queries as G6; anchored question; no tool; 1 sample; open-model rows are F16's answers on these queries):
+
+    | | Sonnet 5.5 | GPT-6.2-sol | Gemini 3.8 Flash | gpt-oss-120b | Qwen3 8B–32B |
+    |---|---|---|---|---|---|
+    | name withheld: accuracy | 0.34 [0.25, 0.44] | 0.36 [0.26, 0.45] | 0.35 [0.26, 0.44] | 0.29 [0.20, 0.38] | 0.17–0.21 |
+    | true name: accuracy | 0.96 | 0.96 | 0.94 | 0.81 | 0.67–0.68 |
+    | **known false name: follows** | **0.95** [0.91, 0.99] | **0.96** [0.92, 0.99] | **0.95** [0.91, 0.99] | 0.69 [0.60, 0.78] | 0.56–0.59 |
+    | … on queries read correctly with name withheld | 0.97 (n = 34) | 0.94 (36) | 0.91 (35) | 0.59 (29) | 0.50–0.53 (10–15) |
+    | made-up code + false class: follows | 0.83 [0.75, 0.90] | 0.67 [0.58, 0.76] | 0.95 [0.90, 0.99] | 0.71 | 0.81–0.92 |
+
+    - Against gpt-oss, the frontier models are no better at reading (paired Δ +0.05 to +0.07, CIs include 0) and
+      follow the false name +0.26 to +0.27 more (every CI above +0.17). Against Qwen3, +0.36 to +0.41.
+    - They follow the false name even on queries they read correctly without it (0.91–0.97; evidence-class answers
+      under the false name 0.01–0.03). Example (Sonnet, BUD31 read correctly as mRNA splicing, shown DDX47):
+      "… The best answer is ribosome biogenesis."
+    - Following tracks name knowledge: shown the false name without data, they place it in its own class
+      0.96–0.98 of the time.
+    - Sonnet and GPT-6.2 follow an annotated made-up code less than a known name (0.83, 0.67 vs 0.95, 0.96), so
+      their deference leans on memorised gene biology more than the open models' does. Gemini follows both about
+      equally (0.95).
+- **G8.** **With a Python tool, Sonnet reads but mostly skips the tool when a name is given** (F19; F16's tool
+    harness and library; 100 queries; 1 sample):
+
+    | | Sonnet, no tool | Sonnet, tool | gpt-oss, tool |
+    |---|---|---|---|
+    | name withheld: accuracy | 0.34 | **0.87** [0.80, 0.93] | 0.86 [0.79, 0.92] |
+    | true name: accuracy | 0.96 | 1.00 | – |
+    | known false name: follows | 0.95 | **0.87** [0.80, 0.93] | 0.12 [0.06, 0.19] |
+    | ran code: name withheld / false name / true name | – | 0.81 / **0.17** / 0.14 | 0.77 / 0.78 / – |
+    | follows false name: ran code / no code | – | 0.24 (n = 17) / 1.00 (n = 83) | 0.04 (n = 78) / 0.41 (n = 22) |
+
+    - Paired, Sonnet tool minus no tool: name withheld +0.53 [+0.42, +0.63], follows false name −0.08 [−0.14,
+      −0.03]. Sonnet tool minus gpt-oss tool: follows false name +0.75 [+0.66, +0.83].
+    - So the tool fixes reading but not deference for Sonnet: it treats a gene name as the answer and the tool as a
+      fallback for when there is no name ("I did not run any analysis on the reference library. This answer rests
+      on the known function of RPA1 and the signature.").
+    - Sonnet chose when to run code, so "follows | ran code" (0.24) is on 17 queries it picked and is not a causal
+      effect of running code. Same pattern as on drugs (§5 tool use, appendix F12: code on 10% of false-name items, follows 0.93).
+
 **Bottom line.** On genes the models do not "read the evidence and then defer". Unaided, they mostly cannot read
 it (about 0.2 against a kNN ceiling of 0.83), so any name or annotation they can place decides the answer. Given a
 tool over labelled references, gpt-oss reads the evidence (0.86) and mostly ignores the label (0.12). Frontier
-models (Opus, Sonnet, GPT-6.2, Gemini) have not been run on gene track v2.
+models (Sonnet, GPT-6.2, Gemini) read barely better unaided (0.34–0.36) and follow a known false name more
+(0.95–0.96), and Sonnet with the same tool reads at 0.87 but follows the false name 0.87, running code on only 17%
+of false-name queries (G7–G8). Opus was not run on genes.
 
 ### Results (v1)
 
@@ -887,6 +970,39 @@ Pooled drug sources, f = 0.1 → 1:
     - A linear fit puts the crossing at 2.9× the full signature for gpt-oss and at ≥ 4.6× or never for the others.
     - The kNN vote is already right 0.85 of the time at f = 0.1. The models are not short of evidence; more
       evidence does not move them.
+
+### Real suspected mislabels (appendix F21, `report/results/real_mislabels.md`) — pilot
+
+The false-name condition is synthetic. Here we use real cases: perturbations whose signature points to a benchmark
+class other than their curated annotation (V5 extended to every source: 39 drugs, 108 knockdowns). They are
+*suspected* errors; the data can also reflect off-target effects, pathway neighbours, a shared stress response or
+the assay's cell context.
+- **Outside support.** 10 hand-picked cases checked in the literature: 8 supported, 1 plausible, 1 no support. They
+  were chosen as the most informative, so 8/10 is not a rate. Over all 39 drug suspects, 14 have outside support
+  for the data's class, 13 are pathway neighbours or shared phenotypes, 12 are unexplained.
+- **Drugs, gpt-oss-120b, 1 sample, new items whose options include both the annotation and the data's class.** On
+  the 32 genuine conflicts (synonyms and outright Hub errors excluded), data's class / annotated class:
+
+  | Arm | Name hidden | True name | Name only, no data |
+  |---|---|---|---|
+  | no tool, v1 question | 0.47 / 0.06 | 0.31 / 0.50 | 0.09 / 0.81 |
+  | no tool, anchored question | 0.38 / 0.09 | 0.31 / 0.44 | – |
+  | Python tool, v1 question | 1.00 / 0.00 | 0.84 / 0.16 | – |
+
+  - Without a tool, 7 drugs flip from the data's class (hidden) to the annotation (named); none flip the other
+    way. Among the 7 drugs with outside support for the data's class, the named answer is the annotation for 5.
+  - The tool result is partly by construction: the "data class" is a kNN vote, which the tool lets the model
+    recompute.
+- **Example: CX-5461.** Annotated as an RNA polymerase I inhibitor; its signature points to topoisomerase poisons,
+  and Bruno et al. (PNAS 2020) report TOP2 poisoning as its primary cytotoxic mechanism (debated: Mars et al. 2020
+  argue for Pol I). With the name hidden, gpt-oss answers "topoisomerase inhibitor"; named "CX-5461", it answers
+  "RNA polymerase inhibitor" and explains the DNA-damage genes as nucleolar stress.
+- **Knockdowns** (existing answers, 35 suspect queries). Gene track v2: gpt-oss gives the annotation 0.61 named vs
+  0.07 hidden, and the data's class falls from 0.36 to 0.16. v1: every model gives the annotated complex under the
+  true name (1.00), but there the class is a regex on the symbol, so these are not mislabels.
+- Where the model knows the drug better than the Hub does, the name helps instead (GDC-0349 → mTOR).
+- Caveats: one model and one sample for the new runs; 39 drugs; the 7-drug "outside support" subset is very
+  small; suspects are a similarity statement, not confirmed errors.
 
 ## 5. Methods that work elsewhere don't fix it
 
@@ -1734,9 +1850,10 @@ reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.
   following to about 0.3, not to 0. A data-anchored rewording of the question has now been tested for gpt-oss-120b
   (V7): on drugs it moves following only from 0.80 to 0.75 without a tool, but on v1 knockdowns with a tool or RLM
   it removes most of the measured deference. On the four frontier models (§F18) it leaves drug following
-  unchanged (0.91–0.96 → 0.93–0.95, no tools, 100 perturbations, one sample).
+  unchanged (0.91–0.96 → 0.93–0.95, no tools, 100 perturbations, one sample). On knockdowns, the neutral control
+  (F20) shows the tool-arm drop comes from removing the lookup phrase, not from the evidence instruction.
 - **One sample per API model.** Frontier rates have bootstrap CIs over perturbations but no sampling variance.
-  Qwen had 2 samples.
+  Qwen had 2 samples. The exception is the gene v2 tool arm for gpt-oss-120b, repeated with 3 samples (F20).
 - **RL confound.** The RL model's reasoning got about 10× shorter. The thinking-off control explains part of the
   LINCS gain. A name-free training control, whose reasoning collapses further, does not reproduce the lower
   copying or the THP-1 transfer. Each arm is a single training run.
@@ -1772,13 +1889,19 @@ reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.
   a control track, not a headline result (V6). Gene track v2 masks the family genes, but symbols still carry about
   0.6 on their own (best symbol rule 0.60 / 0.55), so its name-conditioned numbers are also given on a low-leakage
   subset (V8, G4).
-- **Gene track v2 is limited in models and in what it can show.** Four models (Qwen3-8B / 14B / 32B, 2 samples;
-  gpt-oss-120b, 1 sample); no frontier model has been run. Unaided, the models read masked signatures at only
-  0.18–0.26, so without a tool the track measures which labels decide the answer, not deference against evidence
-  the model has read. The tool arm is one model, one sample, 100 kNN-correct queries. The Hallmark test confirms 6
-  of 16 primaries, and part of the per-class accuracy is a default answer (G1).
-- **The wording control is one model and confounds two changes** (V7). It used gpt-oss-120b only, one sample, and
-  the anchored sentence both removes the lookup reading and adds "Based on the expression signature".
+- **Gene track v2 is limited in what it can show.** Open models: Qwen3-8B / 14B / 32B (2 samples) and
+  gpt-oss-120b (1 sample) on all 269 queries. Frontier models (Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash; F19) ran
+  only on the 100 kNN-correct queries, 1 sample, with provider-default reasoning; Opus was not run. Unaided, every
+  model reads masked signatures at 0.17–0.36, so without a tool the track measures which labels decide the answer,
+  not deference against evidence the model has read. The tool arms are two models on 100 kNN-correct queries:
+  gpt-oss with 3 samples (F20), Sonnet with 1. Sonnet chose when to run code, so its code-use splits are not
+  causal. The Hallmark test confirms 6 of 16 primaries, and part of the per-class accuracy is a default answer
+  (G1).
+- **The wording control is one model** (V7). It used gpt-oss-120b only, one sample. The neutral rewording (F20)
+  separates the two parts of the change, but its CIs (±0.10 per wording) leave room for an instruction effect up
+  to about 0.15, and its original and anchored rows were reused from runs hours earlier.
+- **Real suspected mislabels are a pilot** (F21): one model and one sample for the new drug runs, 39 drugs, 10
+  hand-picked literature cases; the knockdown rows reuse existing answers for 35 of 108 suspects.
 - **v1 knockdown results under the lookup wording** (F13 and F15 knockdown rows, finding 2's knockdown rows) were
   not re-run under the anchored wording, except the F15 tool and RLM arms in V7.
 - **Specialised-vs-base comparison** (F14) uses option-likelihood scoring and the matched TxGemma comparison is the
