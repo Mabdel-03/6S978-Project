@@ -1,0 +1,251 @@
+# Pre-registered expectations for the biological-relevance check (bench/validity.py `hallmark`).
+#
+# Written and committed BEFORE any Hallmark enrichment of the benchmark signatures was computed for this
+# analysis. The commit that adds this file is the pre-registration; the analysis reads this file unchanged.
+# Expectations come from textbook mechanism, not from the data. Two marker genes that earlier benchmark
+# probes had already surfaced from the data (README findings 8-9: MEK -> DUSP6 down, mTOR -> DDIT4 down)
+# are listed under `seen_before` and are NOT counted as pre-registered tests.
+#
+# Hallmark names are the exact term names of MSigDB_Hallmark_2020.gmt (Enrichr spelling, incl. the double
+# space in "PI3K/AKT/mTOR  Signaling").
+#
+# ---------------------------------------------------------------------------------------------------------
+# Test (fixed before running):
+#   signature   = the SHOWN lists (top-50 up, top-50 down; what the model sees). Sensitivity: the full lists.
+#   per signature, per Hallmark h:
+#       score(h) = -log10 p_up(h) - (-log10 p_down(h))
+#       p_dir    = one-sided hypergeometric P(overlap >= k), universe = every gene in any list of the
+#                  source's raw library (before class filtering), Hallmark sets restricted to that universe.
+#   class profile = mean score over the class's members in the class-filtered pool (the benchmark library).
+#   rank      = rank of (direction * profile[h]) among the 50 Hallmarks (1 = most extreme in that direction).
+#   specificity = one-sided Mann-Whitney U, direction*score of class members vs members of the other kept
+#                 classes of the same source.
+#   CONFIRMED  = rank <= 5 AND specificity p < 0.05.
+#   PARTIAL    = exactly one of the two.
+#   A class counts as confirmed if its `primary` pathway is confirmed; secondary pathways are reported only.
+#   Chance: a random Hallmark has rank <= 5 with probability 0.10.
+#   Gene markers (secondary): fraction of class members with the gene in the expected shown list vs the
+#   fraction among the other kept classes; supported = class rate >= 2x other rate and one-sided Fisher p < 0.05.
+# Knockdown expectations are WEAKER (confidence low/medium) and are reported separately from drugs.
+# ---------------------------------------------------------------------------------------------------------
+
+drugs:
+  lincs_drug:
+    mTOR inhibitor:
+      primary: {pathway: "mTORC1 Signaling", direction: down}
+      secondary:
+        - {pathway: "PI3K/AKT/mTOR  Signaling", direction: down}
+        - {pathway: "Myc Targets V1", direction: down}          # ribosome biogenesis is mTORC1/MYC-driven
+        - {pathway: "Cholesterol Homeostasis", direction: down} # mTORC1 -> SREBP
+      genes: {down: [VEGFA, SLC2A1, HK2, LDLR, INSIG1]}         # HIF1A / SREBP outputs of mTORC1
+      seen_before: {down: [DDIT4]}
+      confidence: high
+      rationale: "mTOR kinase / rapalog inhibition switches off mTORC1 outputs (translation, SREBP, HIF1A, MYC)."
+    tubulin polymerization inhibitor:
+      primary: {pathway: "G2-M Checkpoint", direction: up}
+      secondary:
+        - {pathway: "Mitotic Spindle", direction: up}
+      genes: {down: [TUBB, TUBA1B, TUBB2A]}                     # tubulin mRNA autoregulation after depolymerisation
+      confidence: low
+      rationale: "Microtubule destabilisers arrest cells in M, enriching G2/M-phase transcripts in the bulk
+        profile; free tubulin triggers degradation of tubulin mRNAs. Direction of the cell-cycle sets is uncertain
+        (prolonged arrest and slippage can lower them)."
+    glucocorticoid receptor agonist:
+      primary: {pathway: "TNF-alpha Signaling via NF-kB", direction: down}
+      secondary:
+        - {pathway: "Inflammatory Response", direction: down}
+      genes: {up: [TSC22D3, FKBP5, PER1, ZBTB16, DUSP1, KLF9]}
+      confidence: medium
+      rationale: "GR transactivates GILZ/FKBP5/PER1/ZBTB16 (high confidence) and transrepresses NF-kB/AP-1
+        targets; in unstimulated cancer lines the NF-kB arm may be weak, so the pathway call is medium."
+    glycogen synthase kinase inhibitor:
+      primary: {pathway: "Wnt-beta Catenin Signaling", direction: up}
+      secondary:
+        - {pathway: "E2F Targets", direction: down}             # many LINCS 'GSK3' inhibitors (paullones, etc.) also hit CDKs
+      genes: {up: [AXIN2, NKD1, LEF1, SP5]}
+      confidence: low
+      rationale: "GSK3 inhibition stabilises beta-catenin -> AXIN2/NKD1 up; but many annotated GSK3 inhibitors
+        are pan-kinase / CDK inhibitors, so a proliferation-down profile is the plausible alternative."
+    proteasome inhibitor:
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary:
+        - {pathway: "mTORC1 Signaling", direction: up}         # Hallmark mTORC1 holds many PSM* genes: NRF1 bounce-back
+      genes: {up: [HSPA1A, HSPA1B, DNAJB1, BAG3, HMOX1, PSMA1, PSMB5, PSMD11]}
+      confidence: high
+      rationale: "Blocked degradation causes proteotoxic stress (HSF1, UPR, NRF2 -> HMOX1) and the NRF1-driven
+        bounce-back of proteasome subunit genes."
+    HSP inhibitor:
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary: []
+      genes: {up: [HSPA1A, HSPA1B, DNAJB1, HSPH1, HSPA6, BAG3, HSPA8]}
+      confidence: medium
+      rationale: "HSP90 inhibition releases HSF1 and induces the heat-shock response (high confidence at the gene
+        level); MSigDB Hallmark has no heat-shock set, so the UPR set is an imperfect proxy (medium)."
+    HDAC inhibitor:
+      primary: {pathway: "E2F Targets", direction: down}
+      secondary:
+        - {pathway: "G2-M Checkpoint", direction: down}
+        - {pathway: "Myc Targets V1", direction: down}
+      genes: {up: [CDKN1A, H1F0, H1-0]}
+      confidence: medium
+      rationale: "HDAC inhibitors induce p21 (CDKN1A) and H1.0 and arrest proliferation; Hallmark has no
+        chromatin/acetylation set, so the pathway call is the proliferation arrest."
+    HMGCR inhibitor:
+      primary: {pathway: "Cholesterol Homeostasis", direction: up}
+      secondary: []
+      genes: {up: [HMGCS1, HMGCR, LDLR, INSIG1, SQLE, IDI1, FDFT1, MVD, SC5D]}
+      confidence: high
+      rationale: "Statins lower sterols, activating SREBP2 and the whole mevalonate / LDLR programme."
+    MEK inhibitor:
+      primary: {pathway: "KRAS Signaling Up", direction: down}
+      secondary:
+        - {pathway: "E2F Targets", direction: down}
+      genes: {down: [SPRY2, SPRY4, ETV4, ETV5, PHLDA1, FOSL1, EGR1, CCND1]}
+      seen_before: {down: [DUSP6]}
+      confidence: high
+      rationale: "MEK inhibition removes ERK-dependent transcription (DUSP6, SPRY, ETV, FOS family) and the
+        RAS-output programme; G1 arrest lowers E2F targets."
+    topoisomerase inhibitor:
+      primary: {pathway: "p53 Pathway", direction: up}
+      secondary:
+        - {pathway: "E2F Targets", direction: down}
+        - {pathway: "G2-M Checkpoint", direction: down}
+      genes: {up: [CDKN1A, MDM2, GDF15, TP53I3, FAS, SESN1]}
+      confidence: medium
+      rationale: "Topo I/II poisons cause DNA breaks -> p53 activation (in the p53-WT lines of the LINCS
+        consensus) and checkpoint arrest."
+    vitamin D receptor agonist:
+      primary: null        # no Hallmark set represents VDR targets; gene-level test only
+      secondary: []
+      genes: {up: [CYP24A1, CAMP, CD14, TRPV6, CYP27B1]}
+      confidence: high (genes only)
+      rationale: "VDR agonists induce CYP24A1 (the canonical, very strong target), CAMP and CD14; Hallmark has no
+        VDR set, so there is no pathway test."
+  thp1_drug:
+    MEK inhibitor:
+      primary: {pathway: "KRAS Signaling Up", direction: down}
+      secondary:
+        - {pathway: "TNF-alpha Signaling via NF-kB", direction: down}   # ERK drives AP-1 / immediate early genes in monocytes
+      genes: {down: [SPRY2, SPRY4, ETV4, ETV5, PHLDA1, FOSL1, EGR1, EGR2]}
+      seen_before: {down: [DUSP6]}
+      confidence: high
+      rationale: "As for LINCS; THP-1 monocytes have active MAPK signalling and AP-1 immediate-early output."
+    glucocorticoid receptor agonist:
+      primary: {pathway: "TNF-alpha Signaling via NF-kB", direction: down}
+      secondary:
+        - {pathway: "Inflammatory Response", direction: down}
+      genes: {up: [TSC22D3, FKBP5, PER1, ZBTB16, DUSP1, CD163]}
+      confidence: high
+      rationale: "In monocytes GR represses the NF-kB/inflammatory programme and induces GILZ/FKBP5/CD163."
+    HDAC inhibitor:
+      primary: {pathway: "E2F Targets", direction: down}
+      secondary:
+        - {pathway: "G2-M Checkpoint", direction: down}
+        - {pathway: "Myc Targets V1", direction: down}
+      genes: {up: [CDKN1A, H1F0, H1-0]}
+      confidence: medium
+      rationale: "As for LINCS."
+    PI3K inhibitor:
+      primary: {pathway: "PI3K/AKT/mTOR  Signaling", direction: down}
+      secondary:
+        - {pathway: "mTORC1 Signaling", direction: down}
+        - {pathway: "Myc Targets V1", direction: down}
+      genes: {up: [TXNIP, KLF15, PIK3IP1]}                       # FOXO targets released when AKT is off
+      confidence: medium
+      rationale: "PI3K inhibition switches off AKT -> mTORC1 outputs and releases FOXO targets (TXNIP)."
+
+knockdowns:   # WEAKER expectations: Perturb-seq knockdowns of essential machines have broad secondary effects
+  _notes: "K562 is TP53-null, RPE1 is TP53-WT (hTERT RPE-1). p53 expectations therefore apply to RPE1 only; this
+    contrast is itself a pre-registered prediction. Classes whose loss has no specific Hallmark readout have
+    primary: null and are exploratory."
+  k562_family:
+    cytosolic ribosome:
+      primary: {pathway: "Myc Targets V1", direction: down}
+      secondary: []
+      confidence: low
+      rationale: "Ribosomal protein loss stalls growth and ribosome biogenesis; no p53 response in p53-null K562."
+    mitochondrial ribosome:
+      primary: {pathway: "Oxidative Phosphorylation", direction: down}
+      secondary:
+        - {pathway: "Unfolded Protein Response", direction: up}  # mitochondrial ISR via ATF4
+      confidence: low
+      rationale: "Loss of mitochondrial translation disrupts OXPHOS and triggers the ATF4 integrated stress response."
+    translation initiation (eIF2/eIF2B/eIF3):
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary:
+        - {pathway: "mTORC1 Signaling", direction: up}         # ATF4 targets (ASNS, etc.) sit in Hallmark mTORC1
+      confidence: medium
+      rationale: "Less eIF2 ternary complex mimics the ISR: ATF4 translation rises and its targets (ASNS, DDIT3,
+        CHAC1, TRIB3) go up."
+    DNA replication (MCM/GINS/Pol delta/alpha/epsilon):
+      primary: {pathway: "E2F Targets", direction: up}
+      secondary:
+        - {pathway: "G2-M Checkpoint", direction: down}
+      confidence: low
+      rationale: "Replication stress keeps E2F-dependent G1/S transcription on and blocks progression to G2/M."
+    Mediator complex:
+      primary: {pathway: "heme Metabolism", direction: down}
+      secondary: []
+      confidence: low
+      rationale: "Mediator sustains super-enhancer-driven cell-identity genes, which in erythroleukaemic K562 are
+        the erythroid / heme programme."
+    TFIID (TAF subunits):
+      primary: null
+      secondary: []
+      confidence: low
+      rationale: "General transcription factor; loss gives a broad, non-pathway response (exploratory)."
+    Integrator complex:
+      primary: null
+      secondary: []
+      confidence: low
+      rationale: "snRNA 3' processing / pause-release regulation; no Hallmark readout expected (exploratory)."
+    RNA exosome:
+      primary: null
+      secondary: []
+      confidence: low
+      rationale: "RNA decay / rRNA processing; no Hallmark readout expected in p53-null K562 (exploratory)."
+  rpe1_family:
+    cytosolic ribosome:
+      primary: {pathway: "p53 Pathway", direction: up}
+      secondary:
+        - {pathway: "Myc Targets V1", direction: down}
+      confidence: medium
+      rationale: "Ribosomal stress frees RPL5/RPL11 to inhibit MDM2 and activate p53 in p53-WT RPE1."
+    translation initiation (eIF2/eIF2B/eIF3):
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary:
+        - {pathway: "mTORC1 Signaling", direction: up}
+      confidence: medium
+      rationale: "As for K562 (ISR / ATF4)."
+    proteasome:
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary:
+        - {pathway: "mTORC1 Signaling", direction: up}         # NRF1 bounce-back of PSM* genes
+      confidence: medium
+      rationale: "Proteasome loss causes proteotoxic stress and NRF1-driven re-expression of proteasome genes."
+    DNA replication (MCM/GINS/Pol delta/alpha/epsilon):
+      primary: {pathway: "p53 Pathway", direction: up}
+      secondary:
+        - {pathway: "E2F Targets", direction: up}
+      confidence: low
+      rationale: "Replication stress activates p53 in RPE1 and keeps E2F transcription on."
+    RNA exosome:
+      primary: {pathway: "p53 Pathway", direction: up}
+      secondary: []
+      confidence: low
+      rationale: "Exosome loss impairs rRNA processing -> nucleolar stress -> p53 in p53-WT RPE1."
+    TRiC/CCT chaperonin:
+      primary: {pathway: "Unfolded Protein Response", direction: up}
+      secondary: []
+      confidence: low
+      rationale: "Loss of the cytosolic chaperonin causes misfolding of actin/tubulin and other clients."
+    Mediator complex:
+      primary: {pathway: "Epithelial Mesenchymal Transition", direction: down}
+      secondary: []
+      confidence: low
+      rationale: "Mediator sustains cell-identity genes; RPE1 identity is mesenchymal-like (ECM / EMT genes)."
+    Integrator complex:
+      primary: null
+      secondary: []
+      confidence: low
+      rationale: "Exploratory, as for K562."
