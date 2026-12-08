@@ -1488,6 +1488,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F18 frontier models, anchored drug wording (`v1_wording_frontier`, 2026-12-08) | Opus 9.76 (original 4.80, anchored 4.96), Sonnet 3.58 (1.80, 1.79), Gemini 1.79 (0.90, 0.88), GPT-6.2 1.54 (0.75, 0.79), smoke not reused 0.08 (the 0.41 of Opus / Sonnet smoke calls kept in the preds files is in their totals) | 16.75 | OpenRouter (`~/.openrouter_key`) |
 | F19 frontier models on gene track v2 (`v2_kd/frontier`, 2026-12-08) | no tool: Sonnet 4.05, Gemini 2.38, GPT-6.2 1.33; Sonnet tool arm 3.72; smoke not reused 0.21 | 11.69 | OpenRouter (`~/.openrouter_key`) |
 | F21 real suspected mislabels (`v1_real_mislabels`, 2026-12-08) | gpt-oss no tool 0.049 (v1 + anchored question, name only; 195 calls), tool 0.044 (78 conversations) | 0.09 | OpenRouter (`~/.openrouter_key`) |
+| F20 gene tool arm soundness (`v2_kd/tool_soundness`, `v1_wording_neutral`, 2026-12-08) | gpt-oss v2 tool arm 0.357 (700 conversations: true name × 3 samples, samples 1–2 of hidden / false name), neutral wording no tool 0.050, tool 0.121, smoke 0.012; judge Qwen3-32B 0.015 | 0.55 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -2211,3 +2212,56 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   32264090, 46.4 min). Up to 4 in-flight calls at the cancel were not recorded.
 - **Cost.** $11.69 OpenRouter (G.2), under the $15 cap. The smoke projection was $10.7, so no cut was needed. CPU
   only. Figure `benchmark/figures/fig_gene_v2_frontier`.
+
+### F20 Gene tool arm: true name, repeat samples, neutral wording (`gene_soundness.py`, run dirs `$S/bench/v2_kd/tool_soundness` and `$S/bench/v1_wording_neutral`; full write-up `report/results/gene_tool_soundness.md`)
+
+- **Question.** Three gaps in F16's tool arm and F17's wording control:
+  - F16's tool arm had no true-name condition, so "ignores the false name" could also mean "ignores every name";
+  - F16's tool arm had 1 sample;
+  - F17's anchored question both removes the "belong to" lookup phrase and adds "Based on the expression
+    signature".
+- **Design.** gpt-oss-120b via OpenRouter (PrimeIntellect first), the existing harnesses unchanged, at most 2
+  requests in flight.
+  - **v2.** The same 100 kNN-correct queries, `run_python` harness and library as F16. We add `name_real`, built
+    like the other two conditions; each prompt differs from the name-hidden one only in the name line.
+  - **3 samples** per item × {name hidden, true name, known false name}. Sample 0 of name-hidden and false-name is
+    F16's run, copied in. CIs are bootstraps over queries of per-query means, i.e. clustered by query.
+  - **Neutral wording.** On F17's 100 v1 knockdown perturbations × {name hidden, false name}, the question line
+    becomes "Loss of which complex's function best explains these changes?". That is the anchored sentence without
+    "Based on the expression signature, ".
+    - Prompts are asserted byte-identical to both F17 wordings except for the question line.
+    - No tool and Python tool (+ Qwen3-32B judge), 1 sample.
+    - Compared with the unchanged F15 / F17 original and anchored rows, paired per perturbation.
+- **Results, v2 tool arm** (3 samples, clustered):
+  - name hidden 0.84 [0.78, 0.88] (1 sample: 0.86);
+  - known false name: follows 0.13 [0.10, 0.17] (0.12); 0.04 when it ran code, 0.47 when it did not; accuracy
+    0.75;
+  - true name: accuracy 0.88 [0.83, 0.93], Δ vs hidden +0.05 [0.00, +0.10]:
+    - with code 0.95 vs 0.92;
+    - without code 0.62 vs 0.44;
+    - without the tool, the same queries give 0.81 (true name + signature) and 0.98 (name only).
+  - No query follows the false name in all 3 samples (67 / 26 / 7 queries follow it in 0 / 1 / 2 samples).
+- **Results, neutral wording** (original → neutral → anchored; steps paired per perturbation):
+  - **Tool, follows false name 0.93 → 0.48 → 0.43.** Removing the lookup phrase: −0.45 [−0.57, −0.34]. Adding the
+    evidence instruction: −0.05 [−0.19, +0.08].
+  - Evidence class under false name 0.07 → 0.50 → 0.50.
+  - Computed-then-overrode 0.25 → 0.08 → 0.08.
+  - Follows given own code → evidence 0.81 → 0.15 → 0.14.
+  - Name-hidden tool accuracy 0.92 → 0.72 → 0.77: the F17 cost (−0.15) is also in the first step, −0.20.
+  - No tool, follows 1.00 → 0.97 → 0.94: −0.03 per step, neither CI excludes 0.
+  - Lookup regex: 0.47–0.61 → 0.00–0.01 → 0.01–0.02.
+- **Reading.**
+  - The F16 tool numbers are stable across samples.
+  - The tool arm uses a correct name (it helps most when no code is run) while overriding a false one with its
+    computation. So low following is not blanket name-blindness.
+  - F17's knockdown wording effect is the lookup phrase. The evidence instruction adds nothing measurable.
+- **Caveats.**
+  - One model.
+  - v2 parts use kNN-correct queries only.
+  - The neutral control has 1 sample and reuses the F15 / F17 rows, which were run hours earlier with the same
+    routing.
+  - The instruction step differs by cell (K562 −0.20, RPE1 +0.10). An instruction effect up to about ±0.15 cannot
+    be excluded.
+  - The neutral question still refers to "these changes".
+- **Cost.** $0.55 OpenRouter (G.2), under the $3 cap; the smoke projection was $0.50, so no cut to 2 samples.
+  Slurm job 32263699 (CPU, `pi_mghassem`, 66 min).
