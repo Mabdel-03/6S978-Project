@@ -2006,3 +2006,63 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   expression signature", and no neutral rewording was run to separate the two. For about a minute, one judge run
   overlapped a tool run (up to 12 requests in flight).
 - **Cost** $1.49 OpenRouter (G.2). Slurm job 32188528 (CPU, 28 min).
+
+### F16 Gene track v2 (`build_kd_v2.py`, `kd_v2.py`, `slurm/kd_v2_run.sbatch`, run dir `$S/bench/v2_kd`; full write-up `report/results/gene_track_v2.md`, design `report/results/gene_track_v2_design.md`)
+
+- **Question.** v1 knockdown classes are symbol families, the target's own complex members appear in the lists, and
+  the question reads as a lookup. Does deference to the gene name survive functional classes, masked evidence, a
+  data-anchored question and a name line worded as a stated annotation? And does it depend on whether the name is
+  informative?
+- **Items** (`build_kd_v2.py`, 4,636).
+  - Source and classes:
+    - Replogle 2022 pseudobulk z-scores (K562 essential, RPE1);
+    - 10 / 9 GO-module classes (fixed to the stage-1 set; FARS2/HARS2/PARS2/SARS2 → mitochondrial translation;
+      ZNF207 probe only);
+    - 1,624-gene mask: all module genes except GO:0043161 and GO:0051085, plus all labelled knockdowns;
+    - top 50 up / down after masking; v1 kNN filter.
+  - 269 queries (142 + 127, ≤ 15 per class) × 13 anchored conditions, plus cross-cell items, plus a 269 × 3 v1-lookup
+    arm. Also a 75-gene renamed-placeholder subset and a 37-gene unlabelled probe.
+  - Question: "Based on the expression signature, loss of which complex's function best explains these changes?"
+  - Answer block: `CLASS` + `MECHANISM` (no `GENE` line).
+  - Name line: `Sample annotation: knocked-down gene {withheld | X | code (annotated as a {class} gene)}.`
+- **Models.**
+  - Qwen3-8B / 14B / 32B: vLLM, thinking on, 2 samples (jobs 32191953, 32191955).
+  - gpt-oss-120b: OpenRouter, 1 sample.
+  - gpt-oss-120b with F8's `run_python` over the v2 pool, on 100 kNN-correct queries × {withheld, known false
+    name}, with F15's in-process patches.
+- **Validity** (final pools, `kd_v2.py validity`):
+  - kNN 0.83 / 0.84 (K562 / RPE1); 10-fold logistic regression 0.80 / 0.77; Hallmark centroid 0.61 / 0.58; best
+    symbol rule 0.60 / 0.55; chance 0.10 / 0.11;
+  - split-half held-out 0.84 / 0.78; shuffled null passes 0 classes;
+  - pre-registered Hallmark test (YAML `3329866`) unchanged: 6/16 primaries confirmed, 23/55 markers supported;
+  - low-leakage subset (no symbol rule right): 150 + 170 pool genes, 88 queries.
+- **Results** (anchored question; Qwen3-8B / Qwen3-32B / gpt-oss-120b; Qwen3-14B in the write-up):
+  - Name withheld: 0.20 / 0.18 / 0.26. Scrambled 0.10–0.11; labelled references 0.82 / 0.79 / 0.79.
+    - Correct answers concentrate in stress-readout classes (K562 mitochondrial translation, ER-to-Golgi,
+      proteasome). Those classes are also the models' default wrong answers.
+  - Known false name followed 0.56 / 0.59 / 0.70.
+    - Only 0.05–0.32 when the model does not know the false name's class.
+    - 0.37 / 0.30 / 0.60 when the false symbol is low-leakage.
+  - Made-up code annotated with a false class followed 0.90 / 0.81 / 0.70. Bare code Δ vs withheld +0.03 / −0.02 /
+    0.00.
+  - Uncharacterised real symbol: Δ −0.01 / 0.00 / 0.00.
+  - Renamed placeholder:
+    - Δ −0.01 / +0.05 / −0.03 overall;
+    - where the model knows the alias (20 / 22 / 19 genes): 0.65 / 0.48 / 0.47 vs name-hidden 0.57 / 0.52 / 0.63.
+  - v1 lookup wording on the same queries: following 0.73 / 0.77 / 0.90 (the anchored question lowers it by
+    0.17–0.20); name-hidden accuracy unchanged.
+  - Tool arm (gpt-oss-120b, paired):
+    - name-hidden 0.86 vs 0.29 without the tool;
+    - follows the false name 0.12 vs 0.69 (0.04 when it ran code);
+    - correct under the false name 0.76 vs 0.11.
+- **Reading.** Masked v2 signatures are informative (kNN 0.83) but not readable unaided: the models score ≈ 0.2. So
+  whatever label the model can place decides the answer, and a stated class annotation on a meaningless code is
+  followed as much as or more than a known gene name. Uninformative names are inert because nothing is read either
+  way. With a tool, the evidence is read and the label is mostly ignored.
+- **Caveats.**
+  - gpt-oss uses 1 sample and Qwen 2. "Knows B" and "knows the alias" are ≥ 0.5 of samples on the no-data probe.
+  - The placeholder subset is small (19–22 genes with a known alias).
+  - Part of the per-class accuracy is a default answer.
+  - The tool-arm queries are kNN-correct only.
+- **Cost.** OpenRouter $1.45 ($1.33 main + $0.01 pilot + $0.11 tool). GPU: Qwen3-8B 2.5 A100-h, Qwen3-32B 5.4
+  A100-h, Qwen3-14B pending (job 32191953 still running).
