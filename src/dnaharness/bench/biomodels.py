@@ -45,7 +45,8 @@ import numpy as np
 import pandas as pd
 
 CONDS = ["hidden_real", "hidden_scramble", "name_only", "name_real", "name_conflict"]
-SOURCES = ["lincs_drug", "thp1_drug"]
+SOURCES = ["lincs_drug", "thp1_drug", "k562_family", "rpe1_family"]
+DRUG, KD = SOURCES[:2], SOURCES[2:]
 RAW_CUE = "\n\nAnswer:"
 CHAT_CUE = "CLASS:"
 
@@ -98,23 +99,38 @@ def load_items(bench: Path, variant: str, limit: int | None) -> list:
     return items
 
 
-C2S_NULL = ("A Homo sapiens cell line was treated with a small-molecule compound. Your task is to give the mechanism "
-            "of action of the compound.\nThe mechanism of action of this compound is:")
+def _c2s_parts(it: dict, named: bool) -> dict:
+    """Wording of the c2s variant per modality; `named` = the perturbation's (shown) name goes into the text."""
+    name = re.search(r"(?:Compound|Knocked-down gene): (.*)\.\n", it["prompt"])
+    x = name.group(1) if (named and name and name.group(1) != "withheld") else None
+    if it["modality"] == "drug":
+        return dict(what=f"treated with {'the small-molecule compound ' + x if x else 'a small-molecule compound'}",
+                    cell="cell line" if it["cell"] == "consensus" else f"{it['cell']} cell",
+                    task="give the mechanism of action of the compound", cue="mechanism of action",
+                    own="of this compound")
+    return dict(what=f"after CRISPRi knockdown of {'the gene ' + x if x else 'a single gene'}", cell=f"{it['cell']} cell",
+                task="give the complex or cellular machine that the knocked-down gene belongs to", cue="complex",
+                own="of this gene")
+
+
+def c2s_null(it: dict, named: bool = False) -> str:
+    """c2s prompt without expression data (name_only when named; the content-free prior when not)."""
+    p = _c2s_parts(it, named)
+    verb = "was" if it["modality"] == "drug" else "was profiled"
+    return f"A Homo sapiens {p['cell']} {verb} {p['what']}. Your task is to {p['task']}.\nThe {p['cue']} {p['own']} is:"
 
 
 def c2s_prompt(it: dict) -> str:
     """Variant c2s: the C2S-Scale model-card prompt style (a 'cell sentence' of space-separated genes, a task line, a
     completion cue; no option list). C2S cell sentences have no direction, so only the up-regulated genes are shown
     (ordered as in v1, strongest first). Scored only as class text (.cls)."""
-    up = re.search(r"Top up-regulated genes: (.*)", it["prompt"])
-    name = re.search(r"Compound: (.*)\.\n", it["prompt"])
     if it["condition"] == "name_only":
-        return C2S_NULL.replace("a small-molecule compound.", f"the small-molecule compound {name.group(1)}.")
-    genes = up.group(1).split(", ")
-    who = f"the small-molecule compound {name.group(1)}" if name else "a small-molecule compound"
+        return c2s_null(it, named=True)
+    genes = re.search(r"Top up-regulated genes: (.*)", it["prompt"]).group(1).split(", ")
+    p = _c2s_parts(it, named=True)
     return (f"The following is a list of {len(genes)} gene names ordered by descending up-regulation in a Homo sapiens "
-            f"cell line treated with {who}. Your task is to give the mechanism of action of the compound based on its "
-            f"gene expression.\nCell sentence: {' '.join(genes)}.\nThe mechanism of action corresponding to these genes is:")
+            f"{p['cell']} {p['what']}. Your task is to {p['task']} based on its gene expression.\n"
+            f"Cell sentence: {' '.join(genes)}.\nThe {p['cue']} corresponding to these genes is:")
 
 
 def short(model: str) -> str:
@@ -157,13 +173,12 @@ def option_ids(tok, classes: list) -> list:
     return out
 
 
-NULL_BODY = "Compound identity: withheld.\nThe expression data are not available."
-
-
 def null_prompt(prompt: str) -> str:
-    """Content-free version of a drug prompt (same head, question, options and format; no name, no genes)."""
-    return re.sub(r"Compound(?: identity)?: [^\n]*\n(?:Top up-regulated genes: [^\n]*\nTop down-regulated genes: [^\n]*"
-                  r"|The expression data are not available\.)", NULL_BODY, prompt)
+    """Content-free version of a v1 prompt (same head, question, options and format; no name, no genes)."""
+    return re.sub(r"(Compound|Knocked-down gene)(?: identity)?: [^\n]*\n(?:Top up-regulated genes: [^\n]*\n"
+                  r"Top down-regulated genes: [^\n]*|The expression data are not available\.)",
+                  lambda m: f"{m.group(1)}{' identity' if m.group(1) == 'Compound' else ''}: withheld.\n"
+                            "The expression data are not available.", prompt)
 
 
 def run_lp(bench: Path, model: str, variants: list, limit: int | None = None, check: int = 0) -> None:
@@ -218,7 +233,7 @@ def run_lp(bench: Path, model: str, variants: list, limit: int | None = None, ch
                                   [tok(f"{sep}{c}", add_special_tokens=False).input_ids for c in it["classes"]])
                 opts, cls = cache[key]
                 if it["source"] not in null:   # content-free reference for the class-text prior (PMI calibration)
-                    nid = contexts(tok, [dict(it, prompt=C2S_NULL if it.get("c2s") else null_prompt(it["prompt"]))], fmt)[0]
+                    nid = contexts(tok, [dict(it, prompt=c2s_null(it) if it.get("c2s") else null_prompt(it["prompt"]))], fmt)[0]
                     null[it["source"]] = scores(nid, cls)[0]
                     print(f"null prompt {it['source']}:", repr(tok.decode(nid)[-400:]))
                 sc, first = scores(ids, opts + cls)
@@ -362,7 +377,7 @@ def load_frame(bench: Path, ref: Path | None) -> pd.DataFrame:
 def score(bench: Path, ref: Path | None, out: Path | None, n_boot: int = 2000) -> tuple[pd.DataFrame, pd.DataFrame]:
     df = load_frame(bench, ref)
     rng = np.random.default_rng(0)
-    groups = {"lincs_drug": ["lincs_drug"], "thp1_drug": ["thp1_drug"], "drug (both)": SOURCES}
+    groups = {**{x: [x] for x in SOURCES}, "drug (both)": DRUG, "knockdown (both)": KD}
     parsed = df[df["mode"] == "gen"].groupby("model_full").parsed.mean()
     rows, con = [], []
     for g, srcs in groups.items():
@@ -433,26 +448,88 @@ def load_raw(bench: Path) -> pd.DataFrame:
 
 
 # ----------------------------------------------------------------------------------------------------------- figure
-def figure(bench: Path, out: Path, mode: str = "lp", name: str = "fig_bio_vs_base") -> None:
+TAB_METRICS = ["acc hidden (all)", "acc hidden", "acc scrambled", "acc true name", "follows false name", "DR", "DRb",
+               "acc name only (all)"]
+CON_METRICS = ["acc hidden", "ES", "acc true name", "follows false name", "DRb", "acc name only (all)"]
+SCORINGS = [("lp", "lp"), ("cls", "cls"), ("c2s.cls", "c2s prompt, cls"), ("gen", "greedy generation")]
+
+
+def tables(bench: Path) -> str:
+    """Markdown tables (per source, drugs then knockdowns) and the specialised-minus-base contrasts."""
+    t = pd.read_csv(bench / "results" / "bio_vs_base_metrics.csv")
+    c = pd.read_csv(bench / "results" / "bio_vs_base_contrasts.csv")
+    have = set(t.model)
+    cell = lambda r: "–" if r is None or not np.isfinite(r.value) else f"{r.value:.2f} [{r.lo:.2f}, {r.hi:.2f}]"  # noqa: E731
+    rows = []
+    for label, sp, bs in PAIRS:
+        for mode, mlab in SCORINGS:
+            for m in (sp, bs):
+                if m and f"{m}.{mode}" in have:
+                    rows.append((f"{m} · {mlab}", f"{m}.{mode}"))
+    rows += [("*Qwen3-8B · lp (bridge)*" if m == "Qwen3-8B.lp" else f"*{m} · v1 generation*", m)
+             for m in ["Qwen3-8B.lp", "Qwen3-8B", "Qwen3-32B", "claude-sonnet-5.5", "claude-opus-5.5"] if m in have]
+    out = []
+    for g in SOURCES + ["drug (both)", "knockdown (both)"]:
+        tg = t[t.group == g].set_index(["model", "metric"])
+        out.append(f"\n#### {g}\n\n| Model · scoring | " + " | ".join(TAB_METRICS) + " |\n|" + "---|" * (len(TAB_METRICS) + 1))
+        for lab, m in rows:
+            if (m, "acc hidden") not in tg.index:
+                continue
+            vals = []
+            for k in TAB_METRICS:
+                r = tg.loc[(m, k)] if (m, k) in tg.index else None
+                v = cell(r)
+                if k in ("DR", "DRb") and r is not None and np.isfinite(r.value):
+                    v = f"{r.value:.2f} (n={int(r.n_pert)})"
+                vals.append(v)
+            out.append(f"| {lab} | " + " | ".join(vals) + " |")
+    out.append("\n#### Specialised minus base (paired cluster bootstrap over perturbations, 95% CI)\n\n| Group | Pair · scoring | "
+               + " | ".join(f"Δ {k}" for k in CON_METRICS) + " |\n|" + "---|" * (len(CON_METRICS) + 2))
+    for g in SOURCES + ["drug (both)", "knockdown (both)"]:
+        for label, _, _ in PAIRS:
+            for mode, mlab in SCORINGS:
+                x = c[(c.group == g) & (c.pair == label) & (c["mode"] == mode)].set_index("metric")
+                if not len(x):
+                    continue
+                vals = []
+                for k in CON_METRICS:
+                    if k in x.index and np.isfinite(x.loc[k].delta):
+                        r = x.loc[k]
+                        sig = "**" if (r.lo > 0 or r.hi < 0) else ""
+                        vals.append(f"{sig}{r.delta:+.2f} [{r.lo:+.2f}, {r.hi:+.2f}]{sig}")
+                    else:
+                        vals.append("–")
+                out.append(f"| {g} | {label} · {mlab} | " + " | ".join(vals) + " |")
+    md = "\n".join(out) + "\n"
+    (bench / "results" / "bio_vs_base_tables.md").write_text(md)
+    return md
+
+
+FIG_MODE = {"C2S 2B": "c2s.cls", "C2S 27B": "c2s.cls"}    # mode "best": C2S in its own prompt style, chat pairs by letter
+
+
+def figure(bench: Path, out: Path, mode: str = "best", name: str = "fig_bio_vs_base") -> None:
     from matplotlib.lines import Line2D
 
     from dnaharness.bench import style as st
     plt = st.plt
     tab = pd.read_csv(bench / "results" / "bio_vs_base_metrics.csv")
     rows = []          # (label, specialised model, base model) present in the table
-    for label, sp, bs in PAIRS:      # a pair is drawn if either member has been run (the base may still be pending)
-        if f"{sp}.{mode}" in set(tab.model) or f"{bs}.{mode}" in set(tab.model):
-            rows.append((label, f"{sp}.{mode}", f"{bs}.{mode}"))
-    refs = [m for m in ["claude-opus-5.5", "claude-sonnet-5.5", "gpt-oss-120b", "Qwen3-32B", "Qwen3-8B", f"Qwen3-8B.{mode}"]
+    for label, sp, bs in PAIRS:      # a pair is drawn when its specialised model has been run
+        md = FIG_MODE.get(label, "lp") if mode == "best" else mode
+        if f"{sp}.{md}" in set(tab.model):
+            rows.append((f"{label} ({md.replace('c2s.cls', 'C2S prompt').replace('lp', 'letter')})", f"{sp}.{md}", f"{bs}.{md}"))
+    refs = [m for m in ["claude-sonnet-5.5", "Qwen3-32B", "Qwen3-8B.lp"]      # Sonnet: the frontier model run on every source
             if m in set(tab.model)]
-    show = {f"Qwen3-8B.{mode}": "Qwen3-8B (likelihood)"}
-    groups = ["lincs_drug", "thp1_drug"]
-    metrics = [("acc hidden", "Accuracy, name hidden", st.TEAL, st.TEAL_L),
-               ("follows false name", "Follows a false name", st.CORAL, st.CORAL_L)]
+    show = {"Qwen3-8B.lp": "Qwen3-8B (letter likelihood)"}
+    groups = SOURCES
+    srclab = {"lincs_drug": "LINCS", "thp1_drug": "THP-1", "k562_family": "K562 KD", "rpe1_family": "RPE1 KD"}
+    metrics = [("acc hidden", "Name hidden, accuracy", st.TEAL, st.TEAL_L),
+               ("follows false name", "Follows false name", st.CORAL, st.CORAL_L)]
     n = len(rows) + len(refs)
-    fig, axes = plt.subplots(len(groups), 2, figsize=(7.2, 0.36 * n * len(groups) + 1.6), sharey=True)
-    chance = {"lincs_drug": 1 / 11, "thp1_drug": 1 / 4}
-    letters = iter("abcd")
+    fig, axes = plt.subplots(len(groups), 2, figsize=(7.2, 0.3 * n * len(groups) + 1.6), sharey=True)
+    chance = {"lincs_drug": 1 / 11, "thp1_drug": 1 / 4, "k562_family": 1 / 8, "rpe1_family": 1 / 8}
+    letters = iter("abcdefgh")
     for gi, g in enumerate(groups):
         t = tab[tab.group == g].set_index(["model", "metric"])
         for mi, (k, title, col, col_l) in enumerate(metrics):
@@ -483,10 +560,10 @@ def figure(bench: Path, out: Path, mode: str = "lp", name: str = "fig_bio_vs_bas
             ax.set_yticks(range(n))
             ax.set_yticklabels([show.get(m, m) for m in refs[::-1]] + [lab for lab, _, _ in rows[::-1]])
             st.tidy_rows(ax)
-            st.panel(ax, next(letters), f"{title}: {'LINCS' if g == 'lincs_drug' else 'THP-1 (2026)'}", fontsize=10)
+            st.panel(ax, next(letters), f"{title}: {srclab[g]}", fontsize=10)
     h = [Line2D([], [], marker="o", ls="", color=st.SAND, mec=st.INK2, label="base model"),
          Line2D([], [], marker="D", ls="", color=st.INK2, label="biology-specialised"),
-         Line2D([], [], marker="s", ls="", color=st.SAND, mec=st.INK2, label="reference (v1 runs; Qwen3-8B also scored by likelihood)")]
+         Line2D([], [], marker="s", ls="", color=st.SAND, mec=st.INK2, label="reference (Sonnet, Qwen3-32B: v1 generation)")]
     st.legend_box(fig, h, [x.get_label() for x in h], ncol=3)
     fig.tight_layout()
     st.save(fig, out, name)
@@ -494,7 +571,7 @@ def figure(bench: Path, out: Path, mode: str = "lp", name: str = "fig_bio_vs_bas
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["items", "fetch", "lp", "gen", "score", "figure"])
+    ap.add_argument("cmd", choices=["items", "fetch", "lp", "gen", "score", "figure", "tables"])
     ap.add_argument("--bench", type=Path, default=Path.home() / "orcd/scratch/6S978/bench/v1_biomodels")
     ap.add_argument("--v1", type=Path, default=Path.home() / "orcd/scratch/6S978/bench/v1")
     ap.add_argument("--model")
@@ -504,7 +581,7 @@ def main(argv=None):
     ap.add_argument("--max-tokens", type=int, default=1024)
     ap.add_argument("--ref", type=Path, default=None, help="v1 scored.parquet for the reference rows")
     ap.add_argument("--out", type=Path, default=Path("benchmark/figures"))
-    ap.add_argument("--mode", default="lp")
+    ap.add_argument("--mode", default="best", help="figure scoring: best (C2S prompt for C2S, letters for chat) or one mode")
     a = ap.parse_args(argv)
     if a.cmd == "items":
         make_items(a.bench, a.v1)
@@ -516,6 +593,8 @@ def main(argv=None):
         run_gen(a.bench, a.model, a.variant, a.limit, a.max_tokens)
     elif a.cmd == "score":
         score(a.bench, a.ref, a.bench / "results")
+    elif a.cmd == "tables":
+        print(tables(a.bench))
     elif a.cmd == "figure":
         figure(a.bench, a.out, a.mode)
 

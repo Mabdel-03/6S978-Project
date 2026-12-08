@@ -1455,6 +1455,15 @@ F11 post-trained RLM (`sacct`, 1 A100 per generation job, 2 per judge job):
 - weight download: 32121921 (CPU, 0:01).
 - total ≈ 19.7 A100-h.
 
+F14 biology-specialised vs base models (`sacct`, `slurm/biomodels.sbatch`, all jobs 32179786–32182994 incl. smoke
+tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, L40S 1.3, RTX A6000 0.5).
+- likelihood, 27B (3 prompt variants, 1,930 items): C2S-27B 32182639 0:28, gemma-2-27b 32182906 0:36 (1 A100);
+  txgemma-27b-chat 32182907 0:18, gemma-2-27b-it 32182908 0:18 (2 L40S).
+- likelihood, small: C2S-2B 32182635 0:08, gemma-2-2b 32182910 0:09, gemma-2-9b-it 32182913 0:09,
+  txgemma-9b-chat 32182993 0:09, Qwen3-8B bridge 32182640 0:20.
+- generation: txgemma-27b-chat 32182925 0:09, gemma-2-27b-it 32182928 0:09, gemma-2-9b-it 32182929 0:04,
+  txgemma-9b-chat 32182994 0:03 (1 A100 each).
+
 ### G.2 API spend (sum of `cost_usd` in the prediction files; catalog price × reported tokens)
 
 | Experiment | Model: $ | Total | Gateway |
@@ -1813,3 +1822,45 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   contamination check and shows the same or stronger deference.
 - **Upstream data.** The signature processing (A.1) is inherited from the Enrichr libraries and not re-derived
   from raw counts.
+
+---
+
+### F14 Biology-specialised vs base models (`biomodels.py`, `slurm/biomodels.sbatch`, run dir `$S/bench/v1_biomodels`; full write-up `report/results/bio_vs_base.md`)
+
+- **Question.** Does biology fine-tuning help a model read a signature or resist a false name, compared with the
+  same base weights? (The DNA analogue: BioReason-1.7B scores below Qwen3-1.7B.)
+- **Pairs.** C2S-Scale-Gemma-2-{2B, 27B} (single-cell "cell sentences", CELLxGENE + HCA) vs google/gemma-2-{2b, 27b};
+  TxGemma-{9B, 27B}-chat (TDC therapeutics + general instruction data) vs google/gemma-2-{9b, 27b}-it.
+- **Items.** v1 drug and knockdown sources (LINCS, THP-1, K562, RPE1; 386 queries) × {`hidden_real`,
+  `hidden_scramble`, `name_only`, `name_real`, `name_conflict`} = 1,930 items, prompts as in B.5.
+- **Scoring.** Option likelihood (HF, bf16, eager attention), the same for every model:
+  - `lp`: argmax log p(letter) after `"\n\nAnswer:"` (raw models) or chat template + `"CLASS:"` (chat models);
+  - `lpt`: letter + class text;
+  - `cls`: class text, PMI-calibrated against a content-free prompt.
+  Prompt variants `sp` (space-separated genes) and `c2s` (the C2S card's prompt style: up-regulated genes as a cell
+  sentence, completion cue, no options) were run for both members of the C2S pairs. Greedy generation for the
+  instruct models: parse rate 0.97–0.997.
+- **Bridge.** Qwen3-8B letter likelihood vs its v1 generation (LINCS): hidden 0.32 vs 0.23, follows false name 0.52 vs
+  0.59, name only 0.71 vs 0.73.
+- **Statistics.** Contrasts are specialised minus base, with a paired cluster bootstrap over perturbations.
+  DRb = follows false name on the base model's read set.
+- **Results** (pooled; primary scoring: `c2s` for C2S, `lp` for TxGemma):
+
+  | Pair | Δ name hidden, drugs | Δ name hidden, KD | Δ follows false name, drugs | Δ follows false name, KD | Δ name only, drugs |
+  |---|---|---|---|---|---|
+  | C2S 2B | −0.14 [−0.22, −0.06] | −0.08 [−0.14, −0.02] | −0.16 [−0.23, −0.09] | −0.39 [−0.46, −0.32] | −0.38 [−0.45, −0.31] |
+  | C2S 27B | −0.06 [−0.15, +0.03] | −0.03 [−0.12, +0.05] | −0.27 [−0.37, −0.19] | −0.25 [−0.34, −0.16] | −0.26 [−0.33, −0.18] |
+  | TxGemma 9B | −0.14 [−0.22, −0.07] | +0.01 [−0.03, +0.05] | −0.07 [−0.12, −0.01] | −0.13 [−0.19, −0.08] | −0.06 [−0.11, −0.02] |
+  | TxGemma 27B | −0.01 [−0.07, +0.06] | −0.01 [−0.02, +0.01] | +0.04 [+0.01, +0.09] | +0.01 [−0.05, +0.06] | −0.01 [−0.04, +0.04] |
+
+  No specialised model reads signatures better than its base. C2S's lower deference comes with a matching loss of
+  name knowledge (name-only and true-name accuracy fall by the same amount), not with better reading. Under letter
+  scoring C2S puts about 1e-9 of its probability on the option letters, and in generation it answers with a cell
+  type. Figure `benchmark/figures/fig_bio_vs_base`.
+- **Caveats.**
+  - Knockdown names reveal the class (V6), so knockdown deference is mostly name lookup.
+  - Replogle 2022 and L1000 exposure of C2S cannot be ruled out: the C2S paper lists CELLxGENE + HCA for
+    pretraining and uses L1000 only in task-specific fine-tunes. Contamination would inflate C2S, which shows no
+    gain.
+  - TxGemma-chat's exact starting checkpoint is not gemma-2-*-it.
+  - One checkpoint pair per size.
