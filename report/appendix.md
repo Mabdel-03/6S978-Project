@@ -57,7 +57,12 @@ Assay type, which matters for how noisy each signature is:
 - **Ginkgo reFRAME DRUG-seq (bulk, well level).** DRUG-seq is multiplexed 3′ RNA-seq of whole wells, so there is
   no per-cell matrix behind these lists. Ginkgo publishes per-well count matrices for its other DRUG-seq screens
   (the GDPx series, gated on Hugging Face under `ginkgo-datapoints`). We did not confirm that the THP-1 reFRAME
-  counts are public, so we use only the Enrichr up/down lists.
+  counts are public, so we use only the Enrichr up/down lists. Provenance: Enrichr's catalog
+  (`/Enrichr/datasetStatistics`, checked 2026-12-07) lists `Ginkgo_reFRAME_DrugSeq_2026` with 21,660 terms and
+  14,848 genes, and links to https://thevirtualcell.com/. That appears to be the release from Ginkgo Datapoints'
+  Virtual Cell Pharmacology Initiative (standardised cell line, public data from early 2026), which is not part
+  of the GDPx series. **[TODO: confirm the release name and accession; the THP-1 cell line comes from the term
+  strings.]**
 - **Replogle 2022 Perturb-seq (single cell).** The full per-cell data is public, but we again use only Enrichr's
   pseudobulk up/down lists.
 - **sci-Plex (single cell).** This library is present in `$DATA` but not used in v1 (see above).
