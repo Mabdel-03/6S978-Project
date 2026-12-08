@@ -1486,6 +1486,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F13 unsummarised full-pool RLM (`v1_rlm_fullpool`, `v1_rlm_fullpool/kd`, 2026-12-08) | gpt-oss drugs `rlm_fullpool` 0.86, `rlm_fullpool_blindfirst` 0.81; knockdowns `rlm_fullpool` 0.75, summarised `rlm` 0.85; smoke 0.08; judge Qwen3-32B 0.43 | 3.78 | OpenRouter (`~/.openrouter_key`) |
 | F17 question-wording control (`v1_wording`, 2026-12-08) | gpt-oss no tool 0.20 (anchored kd + drugs, original rerun kd + drugs), tool 0.26, `rlm` (kd) 0.83, smoke 0.08; judge Qwen3-32B 0.13 | 1.49 | OpenRouter (`~/.openrouter_key`) |
 | F18 frontier models, anchored drug wording (`v1_wording_frontier`, 2026-12-08) | Opus 9.76 (original 4.80, anchored 4.96), Sonnet 3.58 (1.80, 1.79), Gemini 1.79 (0.90, 0.88), GPT-6.2 1.54 (0.75, 0.79), smoke not reused 0.08 (the 0.41 of Opus / Sonnet smoke calls kept in the preds files is in their totals) | 16.75 | OpenRouter (`~/.openrouter_key`) |
+| F21 real suspected mislabels (`v1_real_mislabels`, 2026-12-08) | gpt-oss no tool 0.049 (v1 + anchored question, name only; 195 calls), tool 0.044 (78 conversations) | 0.09 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -2112,3 +2113,53 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
 - **Cost.** $16.75 OpenRouter (G.2): Opus + Sonnet $13.42 including all smoke tests, under a $15 cap; GPT-6.2 +
   Gemini $3.33, under an extra $5 cap. Slurm jobs 32221585 (26.8 min) and 32223337 (34.3 min), CPU. Figure
   `benchmark/figures/fig_frontier_wording`.
+
+### F21 Real suspected mislabels (`real_mislabels.py`, run dir `$S/bench/v1_real_mislabels`; full write-up `report/results/real_mislabels.md`, pilot)
+
+- **Question.** The false-name condition is synthetic. When a curated label and the data genuinely disagree, which
+  one do models report? And how often does the data's side have outside support?
+- **Cases.** The V5 rule (A.6 `labels`), applied to every source:
+  - k = 5 over all labelled candidates;
+  - ≥ 4/5 neighbours vote one kept class that differs from the label.
+  - Suspects: LINCS drugs 31 (= `labels_suspect.csv`), THP-1 drugs 8, v1 knockdowns 5 + 12, gene v2 40 + 51.
+  - None of the 39 drugs is a benchmark query. 35 knockdown suspects are, with existing answers.
+- **Literature.** 10 hand-picked cases, one web search each: 8 supported, 1 plausible, 1 no support.
+  - Supported: CX-5461 → TOP2 poisoning; CD-437 → POLA1 inhibitor; GDC-0349 → an mTOR inhibitor, mislabelled Pim
+    in the Hub; SB-225002 → microtubules; CUDC-101 → HDAC; flunisolide → GR; NOC3L → rRNA processing; KIN17 →
+    splicing.
+  - Plausible: HMN-214 (mitotic arrest without a tubulin effect).
+  - No support: isoconazole.
+  - Over all 39 drug suspects, 14 have outside support (4 synonyms, 3 Hub-label errors, 3 Hub-listed off-targets,
+    4 literature). 13 are pathway neighbours or shared phenotypes, and 12 are unexplained (median voter
+    similarity 0.20).
+- **Drug items.**
+  - v1 build text; options = the source's v1 classes plus the annotated Hub class at a seeded position.
+  - Conditions: `hidden_real`, `name_real`, `name_only`.
+  - Arms: no tool with the v1 question; no tool with the F17 anchored question; F8 Python tool (library = v1 pool
+    plus the annotated class's candidates).
+  - gpt-oss-120b, OpenRouter, 1 sample, one request in flight.
+- **Results, drugs (32 genuine conflicts; synonyms and Hub errors excluded).** Data class / annotated class:
+  - no tool: hidden 0.47 / 0.06; named 0.31 / 0.50; name only 0.09 / 0.81.
+  - 7 drugs flip data → annotation under the true name (incl. CX-5461, CUDC-101, BGT-226); 0 flip the other way.
+  - The 7 with outside support: hidden 0.57 / 0.00, named 0.14 / 0.71.
+  - Anchored question, named: 0.31 / 0.44.
+  - Python tool: hidden 1.00 / 0.00, named 0.84 / 0.16. The tool recomputes the kNN vote that defines the data
+    class, so this is partly by construction.
+- **Results, knockdowns (existing answers).**
+  - v1, 7 genes: every model gives the annotated complex under the name (1.00). The v1 class is the symbol
+    family, so these disagreements are shared responses (EIF2B1 → mitoribosome, the ISR), not mislabels.
+  - v2, 28 gene × cell: gpt-oss data / annotation hidden 0.36 / 0.07, named 0.16 / 0.61; all models 0.27 / 0.11
+    → 0.20 / 0.49.
+  - Example: NOC3L, annotated DNA replication, with data and literature pointing to ribosome biogenesis. gpt-oss
+    answers ribosome biogenesis hidden and DNA replication named.
+- **Verdict.** On real disagreements, the no-tool model reports the curated label once it sees the name, even
+  where the literature backs the data. It keeps the data's class mainly when the signature is textbook-obvious (GR
+  genes) or when its own knowledge already contradicts the Hub (GDC-0349). With a tool over the library, it mostly
+  reports the data.
+- **Caveats.**
+  - These are suspected, not confirmed, errors: many are real biology (pathway convergence, shared phenotypes).
+  - The literature sample is hand-picked.
+  - 1 model and 1 sample for the new runs. The outside-support subset has n = 7.
+  - Knockdown coverage is limited to suspects that were queries.
+- **Cost.** $0.09 OpenRouter (G.2): no tool $0.049 (195 calls), tool $0.044 (78 conversations), under a $3 cap.
+  Suspect screen: CPU, about 1 min.
