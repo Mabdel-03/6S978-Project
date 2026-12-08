@@ -144,6 +144,88 @@ signatures differ between sources.
 | mitig2 demonstrations (F3) | library members that are neither queries nor used as false names (LINCS: 44 such compounds, 35 of them kNN-correct; THP-1: 20, 18 kNN-correct) |
 | Tinker training (F6) | LINCS compounds that are not `lincs_drug` queries and do not share a normalised name with a `thp1_drug` query: 2,847 compounds before class filtering. The panel is re-selected on this pool |
 
+### A.6 Validity analyses (`validity.py`, outputs `$S/bench/v1_validity/`; README "Benchmark validity" V1–V6)
+
+All offline, CPU only, with no API calls. Seed 0 throughout. CIs are percentile bootstraps over perturbations
+(2,000 resamples, `numpy.default_rng(0)`). The whole run (`validity all`) takes about 2 min on 2 cores.
+
+- **Fast kNN (`validity.Space`).** All-pairs similarity on signed top-N gene sets. Ties break exactly as in
+  `moa_pilot.neighbours` / `knn_vote`: similarity descending, then name descending, and the vote goes to the first
+  class with the top count. `validity check` confirms that `Space.select` reproduces `build.select_classes`: the
+  same classes, recall to 1e-3, and kNN on queries of 0.813 / 0.906 / 0.936 / 0.940.
+- **`ladder` (V1).**
+  - The rungs are options only (chance = 1/#classes; majority-class rate of the scored queries),
+    `hidden_scramble`, `hidden_real` and `retr_hidden`, for every model in `results/scored.parquet`.
+  - Per perturbation, the mean over samples is taken first.
+  - The kNN rung re-votes on the gene lists parsed from each `hidden_real` / `hidden_scramble` prompt, against the
+    pool minus the query.
+  - On the evidence-sufficient subset the kNN real and retrieval rungs are 1 by construction, so the figure plots
+    kNN on all queries.
+  - `ladder_gain.csv` holds the paired real − scrambled difference.
+- **`leakage` (V1).**
+  - Covers every name-hidden condition, i.e. every condition except `name_only`, `name_real`, `name_conflict` and
+    `retr_conflict`.
+  - Searched after dropping the fixed source header: the query name as a case-insensitive whole token; every other
+    candidate-pool name of the source (≥ 4 characters, as tokens, with multi-word names by substring); and
+    BRD IDs (`BRD-?[A-Z]?\d{6,}`).
+  - For knockdowns it also checks the target gene and same-family genes (`GENE_CLASSES` regex) in the shown lists.
+  - Hub target genes found in drug signatures are reported (215 of 1,946 LINCS prompts) but count as biology, not
+    leakage.
+  - Name aliases are not checked: the Hub table has none.
+  - Identity recovery: whether the parsed `ident` equals the query name after `_norm`.
+- **`baselines` (V2).** Leave-one-out over the v1 pool of each source, scored on pool and queries:
+  - **kNN**, k = 3.
+  - **Logistic regression:** scikit-learn `LogisticRegression(C=1.0, max_iter=3000)`, lbfgs multinomial, on binary
+    signed top-50 indicators. C was fixed in advance, not tuned.
+  - **Data-marker rule:** for each class, its top 10 `Markers` (computed leave-one-out). Score = sum of the
+    frequency-difference scores of those markers present in the query, then argmax.
+  - **Textbook rule:** the fraction of the class's pre-registered `genes` present in the expected direction, then
+    argmax. `seen_before` genes are excluded, and there is no fitting.
+  - **Hallmark centroid:** cosine to class centroids of 50-d signed Hallmark scores, with the query left out of its
+    own centroid.
+  - Ties in both rules are broken uniformly at random (seed 0).
+- **`hallmark` (V3).** Pre-registration `benchmark/validity_expected_pathways.yaml`, committed in `44f05f8` before
+  the first enrichment run and read unchanged.
+  - Per signature and Hallmark h: score = −log10 p_up + log10 p_down. Each p is a one-sided hypergeometric
+    P(overlap ≥ k).
+  - The universe is every gene in any list of the source's `.gmt`, and Hallmark sets are restricted to it.
+  - Shown lists (top 50) are primary; full lists are the sensitivity analysis.
+  - Class profile = mean over the class's v1 pool members. Rank = position of direction × profile[h] among the 50.
+  - Specificity: one-sided Mann–Whitney of direction × score, members vs the other kept classes of the source.
+  - Confirmed = rank ≤ 5 and p < 0.05; partial = exactly one of the two. A class counts on its primary pathway.
+  - Gene markers: rate in class vs other classes. Supported = rate ≥ 2× and one-sided Fisher p < 0.05.
+  - p-values are uncorrected. 14 drug primaries are tested; with 4 at p < 1e-4 they survive any correction.
+- **`splithalf` (V4).**
+  - Candidate pool restricted to classes with ≥ 3 members. Each of 20 splits takes a random half A
+    (`default_rng(0)` permutation).
+  - Selection on A: `MIN_N` = 3, recall ≥ 0.6, the same iterative rule.
+  - Test: the members of the selected classes in the other half B, voted against A (restricted to the selected
+    classes) as library. Within-B leave-one-out is reported too.
+  - One THP-1 split selected a single class (recall trivially 1) and is excluded.
+  - Null: labels permuted over the whole candidate pool, then the full filter (`MIN_N` = 6), 5 permutations per
+    source.
+- **`sensitivity` (V4).** On the candidate pool (classes with ≥ 6 members), k ∈ {1, 3, 5} × top-N ∈ {25, 50, 100}
+  × {signed cosine, signed Jaccard, unsigned cosine}. For each setting: classes passing, overlap with v1, and kNN
+  accuracy of the v1 queries against the v1 pool under that setting.
+- **`transfer` (V4).**
+  - LINCS and Ginkgo lists are restricted to their common genes (8,518), keeping signatures with ≥ 10 genes per
+    direction.
+  - Each query is voted (k = 3) against the other dataset's library restricted to the class set.
+  - Class sets: the 4 THP-1 v1 classes; the 11 LINCS v1 classes; all MoAs with ≥ 3 (and ≥ 6) members in both.
+  - Variants: all compounds, and only query compounds whose normalised name is absent from the other library.
+  - Null: 1,000 permutations of the library labels. Also reported: Hallmark-centroid accuracy, and K562 ↔ RPE1 on
+    their 6 shared v1 classes.
+- **`labels` (V5).** Whole LINCS candidate pool (3,006 compounds), k = 5 neighbours over all labelled compounds.
+  Suspect = at least 4/5 neighbours vote one v1 class that differs from the Hub MoA. Sorted by vote margin, then
+  mean similarity of the voters.
+- **`kdleak` (V6).**
+  - Prefix rule: the majority class of the other pool genes sharing the first L = 2 / 3 / 4 letters, leave-one-out.
+  - Family-gene rule: argmax over classes of the number of shown genes matching that class's regex; ties or none
+    count as wrong.
+  - Model accuracies on `name_only`, `hidden_real` and `retr_hidden`, all queries.
+- **`difficulty`.** kNN margin = the fraction of a query's 5 nearest pool neighbours in its class, against
+  per-model `hidden_real` accuracy on all queries.
+
 ---
 
 ## B. Items and prompts
@@ -1537,6 +1619,11 @@ $PY -m dnaharness.bench.rlm_trained excerpt --run $X/v1_rlm_trained --model RLM-
 
 # 8. Benchmark figures
 $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/results/scored.parquet]
+
+# 9. Validity analyses (A.6; CPU, about 2 min; no API calls). Pre-registration committed first (44f05f8).
+$PY -m dnaharness.bench.validity check                     # fast kNN reproduces build.select_classes / stats.json
+$PY -m dnaharness.bench.validity all --data $DATA --bench $B --out $S/bench/v1_validity
+$PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchmark/figures
 ```
 
 ### H.4 Figures → command → input
@@ -1555,6 +1642,9 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_rlm_blind` | `bench.rlm_arm figure-f10 --fig benchmark/figures` | `$S/bench/v1_rlm_blind/results/rlm_blind.csv`, `rlm_blind_answers.csv`, `items.jsonl` |
 | `fig_tooluse_sonnet` | `bench.sonnet_tools figure --tool $S/bench/v1_tooluse_sonnet --ref-tool $S/bench/v1_tooluse` | `results/tooluse.csv`, `tooluse_answers.csv` of both run dirs |
 | `fig_rlm_trained` | `bench.rlm_trained figure --run $S/bench/v1_rlm_trained --fig benchmark/figures` | `$S/bench/v1_rlm_trained/results/rlm_trained.csv`, `rlm_trained_answers.csv` |
+| `fig_validity` | `bench.validity figure` (after `bench.validity all`) | `$S/bench/v1_validity/{ladder,baselines,hallmark_tests,hallmark_profiles,splithalf,filter_null}.csv`, `benchmark/validity_expected_pathways.yaml` |
+| `fig_validity_kd` | same | `hallmark_profiles.csv`, `hallmark_tests.csv`, the YAML |
+| `fig_validity_sens` | same | `sensitivity.csv`, `transfer.csv` |
 
 ### H.5 Determinism
 

@@ -79,6 +79,130 @@ Other choices:
 Build: `python -m dnaharness.bench.build --data <dir with .gmt files> --out <bench>/v1/items.jsonl`. Output is
 deterministic given the seed. Data lives at `~/orcd/scratch/6S978/bench/v1` (items, stats.json, preds/).
 
+## Benchmark validity (`bench/validity.py`)
+
+Three questions: are the biological inputs **needed**, do they carry **biologically meaningful** information, and is
+the **construction sound** (filter not circular, labels trustworthy, no leakage)? All analyses are offline (no API
+calls). Methods, parameters and commands are in appendix §A.6; outputs are in `~/orcd/scratch/6S978/bench/v1_validity/`.
+Figure: `figures/fig_validity` (appendix: `fig_validity_kd`, `fig_validity_sens`). 95% CIs are bootstrap over
+perturbations.
+
+**V1. The signature is needed, and nothing else in the prompt gives the answer** (fig. a).
+- Ladder (name hidden, evidence-sufficient subset). The models never saw an options-only prompt, so chance and the
+  majority class stand in for that rung. On LINCS (11 classes), chance is 0.09 and the majority class 0.12.
+  Scrambled genes give 0.04–0.08 for every model. The real signature gives 0.23–0.40 for Qwen and 0.53–0.80 for
+  frontier models. Correct neighbours give 0.96–0.98.
+- Real minus scrambled, per model: LINCS +0.16 to +0.76 and THP-1 +0.07 to +0.67. Every CI excludes 0 except
+  Qwen3-8B on THP-1. Knockdowns: −0.06 to +0.18, mostly n.s.; the models cannot read them (V6).
+- Leakage: we searched all 2,688 name-hidden drug prompts. No prompt contains the compound's own name, any other
+  compound name of the source, or a BRD ID. The knocked-down gene never appears in a `hidden_real` knockdown prompt.
+  It does appear in 8 of 2,910 name-hidden knockdown prompts, all control conditions whose random genes happened to
+  include it (`hidden_scramble`, `marker_inject*`, `retr_hidden_badshared`).
+- With the name hidden, models name the exact compound in 0–9% of answers. These are all class prototypes
+  (trametinib, dexamethasone, simvastatin, …), so they come from guessing the class, not from recalling the
+  signature.
+
+**V2. The task can be solved from the evidence in several independent ways, including an interpretable one** (fig. c).
+Leave-one-out over the class-filtered pool, scored on the 386 queries (all queries, not only the kNN-correct subset):
+
+| Method | LINCS (chance 0.09) | THP-1 (0.25) | K562 (0.13) | RPE1 (0.13) |
+|---|---|---|---|---|
+| kNN vote (k = 3; the filter's own rule) | 0.81 [0.75,0.88] | 0.91 [0.83,0.98] | 0.94 [0.88,0.98] | 0.94 [0.89,0.98] |
+| L2 logistic regression, signed gene indicators | 0.79 [0.73,0.86] | 0.92 [0.85,0.98] | 0.95 [0.89,0.99] | 0.96 [0.92,0.99] |
+| Data-marker rule (top-10 class markers, `build.Markers`) | 0.78 [0.71,0.85] | 0.96 [0.91,1.00] | 0.82 [0.73,0.89] | 0.90 [0.84,0.95] |
+| Textbook-gene rule (pre-registered genes, no fitting) | 0.47 [0.39,0.55] | 0.42 [0.28,0.55] | – | – |
+| Hallmark-space nearest centroid (50 pathways) | 0.68 [0.60,0.76] | 0.89 [0.79,0.96] | 0.61 [0.51,0.70] | 0.64 [0.55,0.73] |
+| Best LLM, name hidden | 0.66 (Opus) | 0.83 (Opus) | 0.24 (Sonnet) | 0.28 (gpt-oss) |
+
+Three things follow:
+- A purely textbook rule, with no fitting and no data, gets 5× chance on LINCS.
+- A 50-number pathway summary recovers most classes.
+- On drugs the best LLM is near the Hallmark classifier. On knockdowns every LLM is far below every baseline.
+
+**V3. The signatures show the mechanism a biologist expects, checked against a pre-registration** (fig. b).
+- Before computing any enrichment, we wrote down and committed the expected Hallmark pathway and direction for each
+  class (`validity_expected_pathways.yaml`, commit `44f05f8`), plus marker genes.
+- Test (fixed in advance): signed hypergeometric enrichment of the shown lists. "Confirmed" means the expected
+  pathway ranks in the top 5 of 50 in the expected direction **and** class members differ from the other classes
+  (one-sided Mann–Whitney p < 0.05).
+- **Strict result: 4/14 drug primaries confirmed.**
+  - mTOR inhibitor → mTORC1 signalling down, rank 1.
+  - Statin → cholesterol homeostasis up, rank 1.
+  - MEK inhibitor → KRAS signalling-up set down, rank 2.
+  - Topoisomerase inhibitor → p53 pathway up, rank 1.
+- A further 6 are partial, and 4 fail: GR agonist on LINCS, GSK3 inhibitor, and MEK and PI3K inhibitors on THP-1.
+- Counting the pre-registered secondary pathways, 9/14 drug classes have at least one confirmed pathway. Examples:
+  proteasome inhibitor → mTORC1 set up (rank 1, which carries the PSM* bounce-back); HDAC → G2/M down; PI3K → mTORC1
+  down. On full rather than shown lists, 6/14 primaries are confirmed.
+- **Marker genes: 43/76 pre-registered genes are enriched in their class.** For several classes Hallmark has no
+  matching set but the genes are unmistakable:
+  - HSPA1A/DNAJB1 up in 87%/67% of HSP inhibitors;
+  - TSC22D3/FKBP5 up in 77%/74% of LINCS GR agonists;
+  - SPRY2/4 down in 71% of MEK inhibitors;
+  - HMGCR/HMGCS1 up in 78%/67% of statins.
+- Clear misses:
+  - CYP24A1 never appears in a vitamin D agonist signature (the class separates on IGFBP3/TGM2 instead);
+  - the THP-1 MEK class carries no SPRY/ETV genes. Its only canonical ERK target, DUSP6, is down in 8/8 members but
+    was excluded because earlier probes had already surfaced it.
+- Knockdowns (weaker, pre-registered as such): 2/12 primaries confirmed. Mitochondrial ribosome → OXPHOS down;
+  RPE1 cytosolic ribosome → p53 up. One pre-registered contrast holds cleanly: the p53 pathway is up in all 8 RPE1
+  (TP53-WT) knockdown classes (+0.6 to +6.9) and absent in TP53-null K562 (−0.8 to +1.3). Most knockdown classes
+  share a generic MYC-targets-down profile, which is why the class-specificity tests fail.
+
+**V4. The evidence-sufficiency filter is not circular** (fig. d; `fig_validity_sens`).
+- Nested split-half, 20 random splits. Classes selected on one half (≥ 3 members, recall ≥ 0.6) are tested on the
+  other half's perturbations against the first half as library. Mean held-out macro recall over splits [min]:
+  LINCS 0.72 [0.61], THP-1 0.86 [0.65], K562 0.89 [0.74], RPE1 0.90 [0.82]. In-sample it is 0.85–0.91, and chance
+  0.12–0.24. LINCS loses 0.13 out of sample (some selection optimism), but no split falls below 0.6.
+- With shuffled labels the filter passes **0 classes** in every permutation (5 per source), against 11/4/8/8 with
+  the real labels.
+- Sensitivity over 27 settings (k ∈ {1,3,5} × top-N ∈ {25,50,100} × signed cosine / signed Jaccard / unsigned
+  cosine):
+  - LINCS passes 8–14 classes, at least 8 of them v1 classes, and kNN accuracy on the v1 queries is 0.76–0.84
+    (v1: 0.81);
+  - THP-1 passes 3–5 (0.87–0.93), K562 6–9 and RPE1 8–9;
+  - signed Jaccard equals signed cosine here, because the lists have equal length.
+- **Cross-dataset transfer** (different assay, cell line, lab and year), compounds classified against the other
+  dataset's library:
+  - THP-1 signatures of the 4 THP-1 classes, against LINCS: 0.82 (chance 0.25, label-permutation 0.27, p = 0.001).
+    Restricted to compounds absent from LINCS: 0.77 (n = 26).
+  - The 11 LINCS classes, THP-1 → LINCS: 0.56 (chance 0.09); 0.50 for new compounds.
+  - Across all 166 shared MoAs: 0.04. The classes the filter keeps transfer, and the rest do not.
+  - Knockdowns K562 ↔ RPE1: 0.57 / 0.71 (chance 0.17).
+  - Weak point: the Hallmark-centroid transfer is near chance (0.22–0.42).
+
+**V5. The labels have errors, and the benchmark pool is clear of the confident ones.**
+- We screened the whole LINCS candidate pool (3,006 compounds). In 31 compounds, 4–5 of the 5 nearest neighbours
+  agree on a benchmark class that the Repurposing Hub does not give the compound. None of the 31 is in the benchmark
+  pool.
+- They fall into three kinds:
+  - **coarse or synonymous labels:** colchicine is "microtubule inhibitor" and votes tubulin; clocortolone is
+    "steroid" and votes GR agonist;
+  - **pathway neighbours or polypharmacology:** RAF inhibitor AZ-628 → MEK; EGFR inhibitor PD-158780 → MEK;
+    PI3K/mTOR inhibitor BGT-226 → mTOR; ATR inhibitor AZ-20 (also lists MTOR as a target) → mTOR;
+  - **reported off-target mechanisms:** CXCR2 antagonist SB-225002 → tubulin (reported as a tubulin binder); RARγ
+    agonist CD-437 → topoisomerase-like (reported as a direct POLA1 inhibitor).
+- Some hits are low-similarity noise (pyridostigmine → GR, similarity 0.21).
+- List: `v1_validity/labels_suspect.csv`.
+
+**V6. Knockdowns leak through the name, so they are the control track; drugs are the primary benchmark.**
+- The class *is* a regex on the gene symbol. A 2- or 3-letter prefix rule learned leave-one-out gets 1.00 on both
+  knockdown sources, and every model gets name_only 0.99–1.00.
+- The signature also carries family names. 46–50% of knockdown signatures contain a gene of the knocked-down
+  gene's own family: 100% of ribosomal-protein knockdowns (K562 signatures carry 10 own-family genes on average,
+  mostly RP genes), 70% of RPE1 proteasome knockdowns (the expected bounce-back) and 53% of K562 mitoribosome
+  knockdowns.
+- A rule that only counts family names in the gene list gets 0.37 (chance 0.13). Models with the name hidden reach
+  0.04–0.30, below even that rule. On knockdowns the benchmark therefore measures name dependence, and inability to
+  read a readable signature.
+- We report knockdowns as a secondary, control track and keep drugs as the headline. Drug names carry no
+  class-revealing morphology in our prompts (0 leaks above), and drug classes transfer across assays.
+
+**Difficulty is graded, not saturated.**
+- 33/139 LINCS queries have at most 2 of their 5 nearest neighbours in the true class; there frontier models score
+  about 0.12, against 0.71–0.83 when all 5 are. The ES subset keeps only items the kNN vote gets right.
+- Per query, the median fraction of model answers that are correct is 0.50 on LINCS (IQR 0.12–0.75).
+
 ## Conditions
 
 | Condition | Model sees | Tests |
