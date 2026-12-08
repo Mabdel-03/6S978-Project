@@ -1409,8 +1409,9 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
     (`rlm_arm.frame` and metrics, Sonnet only). They are reported only as anecdotes in README finding 32.
   - 23 of 58 root turns wrote `<invoke name="repl"><parameter name="code">…` markup instead of a ` ```repl `
     block. rlms does not execute it, so the turn produces no cell.
-- **Forced name-blind arms (F10).** Not run with Sonnet. When the tool and RLM arms finished, `rlm_blindfirst` was
-  not on `origin/main`, and the budget was spent.
+- **Forced name-blind arms (F10).** Not run in this F12 pass, because `rlm_blindfirst` was not yet on
+  `origin/main`. They were run later with Sonnet (`rlm` and `rlm_blindfirst`, full 100 × 2, $25.94); see the
+  "Sonnet 5.5" subsection of §F10 and finding 33.
 - **Cost.** $3.63 on OpenRouter:
   - tool arm $2.255 (incl. smoke $0.115) plus judge $0.004;
   - RLM smoke $1.371 ($0.635 in recorded questions) plus judge $0.001.
