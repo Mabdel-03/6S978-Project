@@ -5,6 +5,8 @@ blinded judges. Total cost $2.29 on OpenRouter, against an $8 cap. Code: `src/dn
 `~/orcd/scratch/6S978/bench/v1_kd_tools/`. Figure: `benchmark/figures/fig_kd_tools.{png,pdf}`. Appendix §F15. This
 is a pilot: 1 model, 1 sample.
 
+> **Update (2026-12-08, F17).** The deference half of this takeaway is mostly a question-wording artefact. Under a data-anchored question, following of the false name drops 0.93 → 0.43 (tool) and 0.90 → 0.18 (RLM); see `report/results/wording_control.md`. The reading result (0.22 → 0.92–0.94) stands.
+
 **Takeaway.** Tools make gpt-oss-120b read knockdown signatures: name-hidden accuracy goes from 0.22 to 0.92–0.94,
 mostly through kNN over the library, not through the family-gene leak. The same tools barely touch deference to a
 false gene name: it follows the name 0.90–0.93 of the time, against 0.26–0.29 on drugs. With a Python tool it

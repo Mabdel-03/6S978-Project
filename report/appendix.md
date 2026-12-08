@@ -1870,6 +1870,8 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
 
 ### F15 Knockdown track with tools and RLMs (`kd_tools.py`, run dir `$S/bench/v1_kd_tools`; full write-up `report/results/kd_tools.md`, preliminary)
 
+- **Update (F17).** The deference numbers below use the v1 lookup wording; most of that deference goes away under a data-anchored question (tool 0.93 → 0.43, RLM 0.90 → 0.18). The reading numbers stand.
+
 - **Question.** On knockdowns the models are at chance with the name hidden (V6, finding 11), so there was no "can
   read, won't use" contrast for genes. With F8's tool or F9/F10's RLM over the same leave-one-out library, does
   gpt-oss-120b read knockdown signatures? Given a false gene name, whose class every model knows (V6), does it act on
