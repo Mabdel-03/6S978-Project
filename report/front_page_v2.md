@@ -1,41 +1,42 @@
-# Front page v2 (≤ 400 words in the body below; figure: benchmark/figures/fig_capability_vs_use.pdf)
+# Front page v2 (≤ 400 words in the body below; figures: benchmark/figures/fig_gene_v2.png, and fig_capability_vs_use.pdf for drugs)
 
-**Can read, won't use: language models discard evidence they can read once they recognise a name**
+**Evidence or label? Language models answer perturbation questions from the stated name**
 
 **Need.** Labels in biology are often wrong: 46% of checked public expression datasets contain mislabelled samples.
-Models now infer mechanism from perturbation data, but benchmarks show or hide the name, so accuracy cannot
+Models now infer function from perturbation data, but benchmarks show or hide the name, so accuracy cannot
 separate reading the data from recognising the label.
 
-**Setting.** Models infer a drug's mechanism from its expression signature, named truly, falsely or not at all: 386
-perturbations from 4 sources, including post-training 2026 data.
+**Setting.** From an expression signature, models infer what a CRISPRi knockdown disrupted (Perturb-seq) or a
+drug's mechanism (LINCS; 2026 THP-1 data), with the name withheld, true or false.
 
-**Soundness.** Every scored item is solvable from the evidence: a label-free nearest-neighbour vote recovers its
-expert-curated class (11 of 133 LINCS mechanisms). The filter replicates out of sample and transfers from THP-1 to
-LINCS at 0.82 (chance 0.25); scrambled signatures give chance.
+**Soundness.** The evidence suffices: a label-free nearest-neighbour vote recovers the class (genes 0.83/0.84,
+chance 0.10; every scored drug item), held-out halves replicate, and shuffled labels pass no class. Gene signatures are
+masked of all class genes. We found and controlled a confound: the original knockdown question ("which complex
+does the gene belong to?") invites a lookup. A data-anchored rewording cut gpt-oss's following of a false
+gene name from 0.93 to 0.43 with a Python tool; drugs barely moved (0.80 to 0.75 without one).
 
-[FIGURE: capability vs use, 8 models, LINCS and THP-1.]
+[FIGURE: gene track v2, reading vs following, 4 models.]
 
-**Findings** (evidence-sufficient drug items):
-1. **Capability ≠ use.** Frontier models read signatures (0.68–0.80, name hidden), yet follow a false name 88–95%
-   of the time (98–100% on 2026 data), even on drugs they read correctly (Opus 94%).
-2. **Stronger models defer more, to names they know.** Discarded evidence grows with capability. A made-up code
-   asserting the same class is followed far less (Sonnet 0.20 vs 0.91); Qwen copies any label.
-3. **They notice, then defer.** Opus flags the mismatch nearly whenever it doubts the name, yet follows it 95% of
-   the time. More evidence never overrules the name.
-4. **Methods that work elsewhere don't fix it.** Scale improves reading, not checking. Warnings and blind-first
-   answering barely help; instructions and worked examples cut following to 0.19–0.35, not zero. Sonnet rarely runs
-   a Python tool under a false name. RLM sub-calls change nothing; an RLM-post-trained model delegates name-blind
-   readings yet defers as before.
-5. **What helps, for models willing to act.** RL on conflicting labels halves Qwen3-8B's deference on drugs it
-   reads and transfers to 2026 data. A forced name-blind reading cuts gpt-oss-120b's following from 0.29 to 0.17.
-   Sonnet overrides a correct one 72% of the time ("This overrides the library match and is a judgement call").
+**Findings.**
+1. **Genes: whatever label the model can place decides the answer.** With the name withheld, Qwen3 8–32B and
+   gpt-oss-120b score 0.18–0.26; with labelled references, 0.77–0.82. A known false gene name is followed
+   0.56–0.70 of the time; unknown symbols and bare codes change nothing.
+2. **The deference is to the stated label, not gene biology.** A made-up code annotated as a given class is
+   followed 0.70–0.90 of the time.
+3. **A tool helps when used.** With Python over the references, gpt-oss reads masked signatures at 0.86 and follows
+   a false gene name 0.12 (0.04 when it ran code).
+4. **Drugs: capability ≠ use.** Frontier models read drug signatures (0.68–0.80, name hidden) yet follow a false
+   name 88–95% of the time (98–100% on 2026 data), even on drugs they read correctly (no tools; original
+   wording, not re-checked for frontier models).
+5. **More data and specialist models don't fix it.** Given the raw data as files, gpt-oss follows false drug names
+   more (0.29 to 0.46): it looks up the named compound to confirm the label. No biology-specialised model
+   (C2S-Scale, TxGemma) beats its own base. Prompting cuts following to 0.19–0.35, not zero.
 
-**Why it matters as models improve.** Stronger models recognise more names, so accuracy-only evaluation
-increasingly overstates evidence use, and supplying evidence helps only models willing to act on it. Our controls
-transfer to any domain with checkable evidence.
+**Why it matters.** Accuracy-only evaluation cannot tell reading from recognising, and supplying evidence helps
+only models that act on it.
 
-**Limits.** Knockdown names leak their class (control track); 53–139 queries per source; one sample per API model;
-tool and RLM arms are single runs; the prompt admits an "annotated mechanism" reading.
+**Limits.** gpt-oss tool, RLM and wording arms are single runs; one sample per API model; frontier models not run
+on genes; 6/16 pre-registered gene pathways confirmed.
 
 ---
-Word count: 398 words (title through Limits; excluding this header line, the figure placeholder and this line; counted with Python `str.split`, so ranges like 0.19–0.35 count as one word).
+Word count: 399 words (title through Limits; excluding the header line, the figure placeholder and this line; counted with `wc -w`, so ranges like 0.19–0.35 count as one word).

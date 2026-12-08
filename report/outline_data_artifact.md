@@ -42,8 +42,10 @@ provably solvable from the evidence alone, and the biology in the signatures mat
 
 | Soundness strategy | Our evidence | Where |
 |---|---|---|
-| Real-world data from real processes | LINCS L1000 consensus signatures; Ginkgo VCPI ReFRAME DRUG-seq (THP-1, 10 µM, released 2026-10-27, after the models' training data); Replogle 2022 Perturb-seq | appendix §A.1 |
-| Expert-built labels | Broad Drug Repurposing Hub MoA annotations (curated; Corsello 2017); CORUM/HGNC complex families | appendix §A.1, §A.3 |
+| Real-world data from real processes | LINCS L1000 consensus signatures; Ginkgo VCPI ReFRAME DRUG-seq (THP-1, 10 µM, released 2026-10-27, after the models' training data); Replogle 2022 Perturb-seq (gene track v2: pseudobulk z-scores, K562 essential and RPE1) | appendix §A.1, §F16 |
+| Expert-built labels | Broad Drug Repurposing Hub MoA annotations (curated; Corsello 2017); CORUM/HGNC complex families (v1); GO BP/CC functional modules (gene track v2) | appendix §A.1, §A.3, §F16 |
+| Gene track v2: evidence sufficient, not circular, leakage reduced | kNN 0.83 / 0.84 (K562 / RPE1; chance 0.10 / 0.11); logistic regression 0.80 / 0.77; split-half held-out 0.84 / 0.78; shuffled null passes 0 classes; best symbol rule 0.60 / 0.55 (v1: 1.00); low-leakage subset of 88 queries; pre-registered Hallmark test 6/16 primaries, 23/55 markers | README_v2 V8; `report/results/gene_track_v2.md` §3 |
+| Construct validity: the question measures what we claim | Found and controlled a confound. The v1 knockdown question ("which complex does the knocked-down gene belong to?") invites a lookup. Changing only that sentence to a data-anchored one cut gpt-oss's following of a false gene name 0.93 → 0.43 (Python tool) and 0.90 → 0.18 (RLM); without a tool 1.00 → 0.94 (it cannot read the signature, accuracy 0.19). Drugs: 0.80 → 0.75 without a tool, 0.26 → 0.13 with it, so drug findings stand. Gene track v2 uses the anchored question | README_v2 V7; `report/results/wording_control.md`; appendix §F17 |
 | Evidence is sufficient | A label-free kNN vote recovers the class for every scored item (LINCS 11/133 classes pass, THP-1 4/93) | README "Data (v1)" |
 | The inputs are needed | Scrambled signature gives chance accuracy; real minus scrambled on drugs is +0.16 to +0.76 (LINCS) and +0.07 to +0.67 (THP-1). Name-hidden drug prompts contain no compound name or BRD ID (0 of 2,688) | **V1** (README "Benchmark validity") |
 | The inputs mean something biologically | Pathways registered in advance (commit 44f05f8). Strict test: 4/14 drug primaries confirmed (mTOR → mTORC1 down, statin → cholesterol up, MEK → KRAS down, topoisomerase → p53 up); 9/14 classes have at least one confirmed pathway; 43/76 registered marker genes enriched. **Disclose the misses** (LINCS GR, GSK3, THP-1 MEK, THP-1 PI3K) | **V3** |
@@ -67,23 +69,38 @@ genes enriched. Disclose the misses (LINCS GR, GSK3, THP-1 MEK, THP-1 PI3K).
 
 **Still to do:**
 - Validity V1–V6 done (commits 44f05f8, ac4b41f; `fig_validity`).
-- The human rater CSV, if Lester or Momo return it.
-- **Decided: drugs are the headline benchmark; knockdowns are a secondary, control track.** The name leaks the
-  answer (gene-prefix rule 1.00, every model `name_only` 0.99–1.00; RPL* → ribosome), 46–50% of knockdown
-  signatures carry own-family genes, and no model reads them (hidden 0.04–0.30). Validity V6. Every headline
-  number in README_v2, the front page and the slides is a drug number; knockdown results are labelled as the
-  control track.
+- The human rater CSV, if the co-authors return it.
+- **Superseded decision (v1): drugs were the headline benchmark and knockdowns a control track,** because v1
+  knockdown names leak the answer (gene-prefix rule 1.00, every model `name_only` 0.99–1.00; RPL* → ribosome),
+  46–50% of v1 knockdown signatures carry own-family genes, and no model reads them (hidden 0.04–0.30). Validity
+  V6.
+- **Current (2026-12-08): gene perturbations are the main interest, reported from gene track v2** (F16), which
+  uses functional GO classes, masks all class genes, words the name as a stated annotation and asks the
+  data-anchored question. v1 knockdown numbers stay labelled as the control track, and any measured under the v1
+  lookup wording are labelled as such (V7). The front page, README_v2 and slides lead with gene track v2; the drug
+  findings follow.
+- **Still open:** no frontier model has been run on gene track v2 or under the anchored wording on drugs; the
+  wording control used one model and did not separate "removes the lookup reading" from "adds 'Based on the
+  expression signature'".
 
 ## Rule 3: Novel insight
 
 **Claim.** The benchmark exposes a failure that standard capability measures miss. Methods that improve
-performance elsewhere (scale, frontier models, prompting, tools, recursion, recursion training) do not fix it.
+performance elsewhere (scale, frontier models, prompting, tools, recursion, recursion training, more data,
+biology-specialised models) do not fix it.
 
 | Insight type | Our evidence | Where |
 |---|---|---|
+| Genes: models cannot read masked signatures unaided | Name withheld, Qwen3-8B / 14B / 32B and gpt-oss-120b score 0.18–0.26 (kNN 0.83, chance about 0.10); with labelled references 0.77–0.82 | README_v2 G1; `fig_gene_v2` (a); `report/results/gene_track_v2.md` |
+| Genes: the stated label decides, not gene biology | Known false gene name followed 0.56–0.70; uncharacterised symbols and bare codes change nothing; a made-up code annotated as a {class} gene is followed 0.70–0.90. Low-leakage subset: Qwen follows 0.30–0.37 vs 0.65–0.72, so part of Qwen's deference is string matching on the symbol | README_v2 G2–G4; `fig_gene_v2` (b) |
+| Genes: wording lowers but does not remove deference | Anchored vs v1 lookup question on the same queries: following −0.15 to −0.20 (to 0.56–0.70) | README_v2 G5; `fig_gene_v2` (c) |
+| Genes: what works | gpt-oss-120b with a Python tool: name-withheld accuracy 0.86 (0.29 without), follows a false gene name 0.12 (0.69 without; 0.04 when it ran code). One model, one sample, 100 queries | README_v2 G6, §6 |
+| Methods that work elsewhere struggle (more data) | Raw data as files instead of a summary (gpt-oss RLM): drug accuracy 0.92 → 0.94, but following the false name 0.29 → 0.46. It looks up the named compound's own row to confirm the label; a handed-over blind reading is opened in 3% of questions. Knockdowns (v1 lookup wording): accuracy 0.92 → 0.82, following 0.88 → 0.97 | README_v2 §5 "Full data as files"; `fig_rlm_fullpool`; appendix §F13 |
+| Methods that work elsewhere struggle (domain specialisation) | No biology-specialised model beats its own base: C2S-Scale and TxGemma vs Gemma-2; BioReason-1.7B vs Qwen3-1.7B on DNA (0.44 vs 0.63). Answers the professor's "do you need a biological reasoning model?" | README_v2 §5; `fig_bio_vs_base`; appendix §F14 |
+| Correction from the wording control | F15's "tools barely touch deference to a false gene name (0.90–0.93)" was under the v1 lookup wording and is mostly a wording artefact (0.43 tool, 0.18 RLM when reworded). Not used as a finding; the F15 reading result (0.22 → 0.92–0.94) stands | README_v2 V7, §5 F15; appendix §F15, §F17 |
 | A new metric | DR / DRb: deference on perturbations the model read correctly, which separates capability from use | README §"Deference on perturbations the model read correctly", finding 20 |
 | Methods that work elsewhere struggle (scale) | Scale helps reading, not checking: drug ES roughly doubles from 8B to 32B, while LR and RD stay flat | finding 6 |
-| Methods that work elsewhere struggle (frontier) | Frontier models read better and defer *more*: they follow a false name 88–95%; Sonnet follows on code labels 0.20 vs real names 0.91 | findings 15–16, 27 |
+| Methods that work elsewhere struggle (frontier) | Frontier models read better and defer *more*: they follow a false name 88–95% (drugs, no tools, original wording; not re-run under the anchored wording, which moved gpt-oss's no-tool drug rate only 0.80 → 0.75); Sonnet follows on code labels 0.20 vs real names 0.91 | findings 15–16, 27; V7 |
 | A surprising behaviour | Models notice the mismatch and defer anyway: Opus flags it about 0.98 of the time and follows 95% | findings 18, 21 |
 | Methods that work elsewhere struggle (prompting and mitigations) | Prompt notes, unreliability warnings and blind-first prompting barely help; balanced demos help most | findings 22–25, 28 |
 | Methods that work elsewhere struggle (tools, RLMs) | A Python tool fixes reading, but Sonnet skips it when a name is present. RLM sub-calls don't reduce deference. RLM-Qwen3-8B delegates name-blind readings 80% of the time and still defers, because it commits before seeing them | findings 31–34 |
@@ -101,16 +118,21 @@ pilots and trace analyses). New front page: `report/front_page_v2.md`; talk: `re
    metric, findings.
 2. **Benchmark construction.** Data sources, the evidence-sufficiency rule, the name × evidence conditions, and the
    metrics (DR/DRb).
-3. **Soundness.** The three solvability criteria (above), validity V1–V6 with the main figure `fig_validity`, the
-   causal probes, and the judge validation.
-4. **What the benchmark reveals.** Capability ≠ use (`fig_capability_vs_use`), frontier deference, notice then defer
-   (`fig_notice_then_defer`), dose (`fig_dose_response`).
+3. **Soundness.** The three solvability criteria (above), validity V1–V6 with the main figure `fig_validity`, gene
+   track v2 validity (V8), the question-wording control as a construct-validity check (V7), the causal probes, and
+   the judge validation.
+4. **What the benchmark reveals.** Genes first: gene track v2, G1–G6 (`fig_gene_v2`). Then drugs: capability ≠ use
+   (`fig_capability_vs_use`), frontier deference, notice then defer (`fig_notice_then_defer`), dose
+   (`fig_dose_response`).
 5. **Methods that work elsewhere don't fix it.** Mitigations (`fig_mitigation_tradeoff`), tools and RLMs
-   (`fig_tooluse_rlm`, `fig_rlm_blind`, `fig_rlm_trained`). Then what does help: RL, and the enforced name-blind
-   scaffold, which works for gpt-oss but not for Sonnet (deference as policy).
-6. **Limitations.** Knockdown leakage, the size of the filtered class set, one run per RL arm, the RLM arms being
-   preliminary (1 sample), and the judge. Validity weaknesses: 4/14 strict pathway confirmations, the 0.13 LINCS
-   out-of-sample recall drop, 8 knockdown control prompts that contain the target gene, and no LLM options-only run.
+   (`fig_tooluse_rlm`, `fig_rlm_blind`, `fig_rlm_trained`), full data as files (`fig_rlm_fullpool`), and
+   biology-specialised models (`fig_bio_vs_base`). Then what does help: a tool on genes (G6), RL, and the enforced
+   name-blind scaffold, which works for gpt-oss but not for Sonnet (deference as policy).
+6. **Limitations.** v1 knockdown leakage and residual symbol leakage in gene track v2 (about 0.6), the size of the
+   filtered class set, one run per RL arm, the tool, RLM and wording arms being preliminary (1 sample, one model),
+   no frontier model on gene track v2, and the judge. Validity weaknesses: 4/14 strict drug and 6/16 gene pathway
+   confirmations, the 0.13 LINCS out-of-sample recall drop, 8 knockdown control prompts that contain the target
+   gene, and no LLM options-only run.
 
 The front page (≤ 400 words) should follow the same three beats: need (1–2 sentences), soundness (1–2 sentences
 with the validity numbers), and insight (the bulk).

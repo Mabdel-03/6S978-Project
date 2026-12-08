@@ -24,6 +24,11 @@ benchmark is needed (§1), how it is built (§2), why it is sound (§3), what it
 elsewhere fail on it (§5), what does help (§6), and its limitations (§7). Earlier pilots and trace analyses are at
 the end.
 
+Results added on 2026-12-08, after `README.md` was frozen, are marked with their appendix section and are not
+numbered as findings: gene track v2 (F16, labelled G1–G6), the question-wording control (F17, validity V7), the
+full-data RLM arm (F13), knockdowns with tools (F15) and biology-specialised vs base models (F14). Full write-ups
+are in `report/results/`.
+
 **Need.** Labels in biology are often wrong. In 32 of 70 checked public human expression datasets (46%), some
 samples' recorded sex contradicts their expression; ICLAC lists 593 misidentified cell lines; all 55 commercial
 CRISPR knockout libraries tested contain mis-annotated guides (sources in `report/motivation.md`). Language models
@@ -37,17 +42,38 @@ held-out split-half recall is 0.72–0.90, shuffled labels pass 0 classes, and t
 different assay, lab and year (THP-1 → LINCS 0.82, chance 0.25, p = 0.001). The signature is needed and nothing
 else gives the answer away: scrambled genes give chance (0.04–0.08 on LINCS, chance 0.09), and none of 2,688
 name-hidden drug prompts contains a compound name or BRD ID. Under a pre-registered test, 4 of 14 drug classes show
-their expected primary pathway strictly and 9 of 14 at least one expected pathway (§3, V1–V6). Drugs are the
-headline benchmark; CRISPRi knockdowns are a secondary, control track because their names leak the class (V6).
+their expected primary pathway strictly and 9 of 14 at least one expected pathway (§3, V1–V6). In v1, CRISPRi
+knockdowns were a control track because their names leak the class (V6). **Gene track v2** (F16) fixes this and is
+the gene-perturbation track: functional GO classes, the target's own pathway genes masked from the signature, and
+a data-anchored question. A label-free kNN vote gets 0.83 / 0.84 (K562 / RPE1; chance 0.10 / 0.11), held-out
+split-half 0.84 / 0.78, shuffled labels pass 0 classes, and the best symbol-only rule gets 0.60 / 0.55 (§2, V8).
+We also found and controlled a construct-validity confound (V7, F17). The v1 knockdown question ("Which complex
+… does the knocked-down gene belong to?") invites a lookup of the named gene. With a data-anchored question,
+gpt-oss-120b's following of a false gene name falls from 0.93 to 0.43 with a Python tool and from 0.90 to 0.18 in
+the RLM. So v1 knockdown deference measured *with tools* is inflated by the question. Drug results stand: the same
+rewording moves drug following without a tool from 0.80 to 0.75 (n.s.), and with the tool from 0.26 to 0.13.
 
-**Insight.** Capability is not use. Frontier models (Opus 5.5, Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash) read drug
+**Insight: gene perturbations** (gene track v2, §4 G1–G6, F16). With the name withheld, Qwen3-8B / 14B / 32B and
+gpt-oss-120b read masked knockdown signatures at 0.18–0.26 (kNN 0.83, chance about 0.10). Given labelled reference
+signatures in context they reach 0.77–0.82, so the data carry the answer but the models cannot decode it unaided.
+A known false gene name is followed 0.56–0.70 of the time. Uncharacterised real symbols and bare made-up codes
+change nothing. A made-up code annotated "as a {class} gene" is followed 0.70–0.90 of the time, so the deference is
+to the stated label, not to memorised gene biology. On the low-leakage subset, Qwen follows a false name less
+(0.30–0.37 vs 0.65–0.72), so part of Qwen's deference is string matching on the symbol. With a Python tool over the
+references, gpt-oss reads masked signatures at 0.86 and follows the false name 0.12 (0.04 when it ran code).
+
+**Insight: drugs.** Capability is not use. Frontier models (Opus 5.5, Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash) read drug
 signatures (0.68–0.80 with the name hidden) yet follow a false name 88–95% of the time on LINCS and 98–100% on 2026
-THP-1 data, even on perturbations they read correctly (DR 0.83–0.94; findings 15, 16, 20). They defer to names they
+THP-1 data, even on perturbations they read correctly (DR 0.83–0.94; findings 15, 16, 20). These frontier rates
+are without tools and under the original question; the data-anchored rewording moved gpt-oss's no-tool drug
+following only from 0.80 to 0.75 (V7), but frontier models were not re-run under it. They defer to names they
 know, not to any label: Sonnet follows a made-up code label asserting the same false class 0.20 of the time and a
 real false name 0.91 (finding 27). They notice and defer anyway: when Opus's reasoning doubts the name, its answer
 flags the mismatch about 98% of the time and still follows the name 95% (finding 21). Methods that work elsewhere
 don't fix it: scale (finding 6), generic prompting (findings 25, 28), a Python tool (31), RLM sub-calls (32) and RLM
-post-training (34). Explicit instructions and mislabelled worked examples cut following to 0.19–0.35, not to zero
+post-training (34). Giving the RLM the raw data as files instead of a summary makes drug deference worse (follows
+0.29 → 0.46; F13): it uses the library to look up the named compound's own row and confirm the label. No
+biology-specialised model (C2S-Scale, TxGemma) reads signatures better than its own base model (F14). Explicit instructions and mislabelled worked examples cut following to 0.19–0.35, not to zero
 (findings 22, 24). Two things help (§6): RL on conflicting labels (DR 0.44 → 0.18, transferring to 2026 data;
 finding 30), and a scaffold that forces a name-blind reading, but only for a model willing to act on it.
 gpt-oss-120b drops from 0.29 to 0.17. Sonnet 5.5 reads a blind reading that is right 92% of the time, still follows
@@ -119,9 +145,11 @@ conditions, a cross-cell condition for the two Perturb-seq sources (194 queries)
 items in the original v1 set, unchanged by the probes). "Library" is the whole class-filtered pool of the source
 (571 in all), which includes the queries.
 
-**Tracks.** The two drug sources (`lincs_drug`, `thp1_drug`) are the headline benchmark. The two knockdown
-sources (`k562_family`, `rpe1_family`) are a secondary, control track: their names leak the class and no model
-reads their signatures (validity V6). Knockdown numbers are reported throughout but carry no headline claim.
+**Tracks.** In v1, the two drug sources (`lincs_drug`, `thp1_drug`) are the headline benchmark. The two v1
+knockdown sources (`k562_family`, `rpe1_family`) are a secondary, control track: their names leak the class and no
+model reads their signatures (validity V6). v1 knockdown numbers are reported throughout but carry no headline
+claim. Gene perturbations are the main scientific interest, so we rebuilt the knockdown track as **gene track v2**
+(below), which removes the v1 leak.
 
 **Evidence sufficiency is the design rule.** A class is admitted only if a label-free nearest-neighbour vote
 recovers it with leave-one-out recall ≥ 0.6, recomputed until the class set is stable. The vote uses k = 3 on
@@ -155,6 +183,32 @@ Other choices:
 
 Build: `python -m dnaharness.bench.build --data <dir with .gmt files> --out <bench>/v1/items.jsonl`. Output is
 deterministic given the seed. Data lives at `~/orcd/scratch/6S978/bench/v1` (items, stats.json, preds/).
+
+### Data (gene track v2; appendix F16, `report/results/gene_track_v2.md`)
+
+v1 knockdown classes are symbol families, the target's own complex members appear in the shown lists, and the
+question reads as a lookup. Gene track v2 changes all three.
+
+- **Evidence.** Replogle 2022 pseudobulk z-scores (K562 essential, RPE1). Eligible knockdowns have energy-test
+  p < 0.05 and ≥ 50 DE genes. The prompt shows the top 50 up and top 50 down genes after removing the target and a
+  1,624-gene mask (every class's GO gene set, plus every labelled knockdown; two GO terms are left unmasked so that
+  heat-shock readouts such as HSP and BAG3 stay visible).
+- **Classes.** GO functional modules with exclusive membership: 10 in K562, 9 in RPE1. The v1 kNN filter applies
+  unchanged (k = 3, leave-one-out recall ≥ 0.6, ≥ 6 members).
+- **Question.** "Based on the expression signature, loss of which complex's function best explains these
+  changes?" The answer block is `CLASS` + `MECHANISM`; the v1 `GENE` line is gone. A secondary arm keeps the v1
+  lookup question for comparison.
+- **Name line.** A stated annotation, worded the same for every condition: `Sample annotation: knocked-down gene
+  {withheld | X | code (annotated as a {class} gene)}.`
+- **Name conditions.** Withheld; true name; known false name; uncharacterised real symbol (FAM32A, CCDC78, …);
+  made-up code with no class, with the true class, or with a false class; the gene under its old placeholder symbol
+  (75 genes). Evidence conditions: scrambled genes, labelled same-cell references, wrong references, other-cell
+  references.
+- **Size.** 269 queries (142 K562 + 127 RPE1, ≤ 15 per class), 4,636 items in total. kNN accuracy on queries 0.83
+  / 0.84 (chance 0.10 / 0.11).
+- **Models.** Qwen3-8B / 14B / 32B (local vLLM, thinking on, 2 samples) and gpt-oss-120b (OpenRouter, 1 sample),
+  plus a gpt-oss Python-tool arm on 100 kNN-correct queries. Cost $1.45 on OpenRouter and 11.0 A100-hours.
+- **Outputs.** `~/orcd/scratch/6S978/bench/v2_kd`; figure `figures/fig_gene_v2`.
 
 ### Conditions
 
@@ -379,6 +433,62 @@ Three things follow:
   read a readable signature.
 - We report knockdowns as a secondary, control track and keep drugs as the headline. Drug names carry no
   class-revealing morphology in our prompts (0 leaks above), and drug classes transfer across assays.
+- This applies to the v1 knockdown sources. Gene track v2 masks the family genes and uses functional classes, which
+  cuts the symbol rule from 1.00 to 0.60 / 0.55 (V8).
+
+**V7. Question-wording control: a construct-validity confound, found and controlled** (appendix F17,
+`report/results/wording_control.md`; gpt-oss-120b, 1 sample, 100 perturbations per track).
+- **The confound.** The v1 knockdown question, "Which complex or cellular machine does the knocked-down gene belong
+  to?", asks about the gene. Under a false name, answering with the named gene's class is a fair reading of that
+  question. A tool-arm trace says so: "So they expect us to identify the complex of MRPL39 itself, not infer based
+  on expression similarity."
+- **The control.** Only the question sentence changes, to "Based on the expression signature, loss of which
+  complex's function best explains these changes?" (drugs: "… which mechanism of action best explains these
+  changes?"). Every one of 1,000 prompts differs from its original in exactly that one line.
+- **Results** (follows the false name, original → anchored; paired Δ with 95% CI):
+
+  | Track | Arm | Original | Anchored | Δ |
+  |---|---|---|---|---|
+  | Knockdowns | no tool (rerun) | 1.00 | 0.94 | −0.06 [−0.11, −0.02] |
+  | Knockdowns | Python tool | 0.93 | 0.43 | −0.50 [−0.60, −0.39] |
+  | Knockdowns | RLM | 0.90 | 0.18 | −0.72 [−0.80, −0.63] |
+  | Drugs | no tool (rerun) | 0.80 | 0.75 | −0.05 [−0.11, +0.01] |
+  | Drugs | Python tool | 0.26 | 0.13 | −0.13 [−0.23, −0.03] |
+
+- **Reading.**
+  - On knockdowns with the evidence in hand (tool, RLM), most of the measured deference came from the question.
+    Computed-then-overrode in the RLM falls from 0.66 to 0.11. When the model's own code points to the evidence
+    class, it still follows the name 0.14 (tool) and 0.12 (RLM) of the time, close to the drug tool arm (0.06).
+  - Without a tool, knockdown following stays near-total (0.94) because the model cannot read the signature
+    (name-hidden accuracy 0.19). That is a reading failure, not deference.
+  - On drugs the question was already close to the data. The drug deference findings stand.
+- **Consequences for this README.** Knockdown deference numbers under the v1 wording are labelled "v1 lookup
+  wording" (the knockdown rows of finding 2, and F15 in §5). Those measured *with the evidence in hand* (tools,
+  RLM, pasted neighbours) are overstated. Gene track v2 measured the same gap on its own queries (G5) and uses the
+  anchored question as its primary arm.
+- **Caveats.** One model, one sample. The anchored sentence both removes the lookup reading and adds "Based on the
+  expression signature"; a neutral rewording was not run, so the two parts are not separated. On the knockdown
+  tool arm, name-hidden accuracy also fell (0.92 → 0.77) because the model used the library less often.
+
+**V8. Gene track v2 validity** (appendix F16; `kd_v2.py validity` on the final pools).
+
+| Baseline (queries) | K562 | RPE1 |
+|---|---|---|
+| kNN vote (k = 3, label-free) | 0.83 | 0.84 |
+| logistic regression on signed gene sets (10-fold CV) | 0.80 | 0.77 |
+| marker rule (data-derived) | 0.67 | 0.66 |
+| Hallmark centroid | 0.61 | 0.58 |
+| best symbol rule, name only | 0.60 | 0.55 |
+| chance / majority class | 0.10 / 0.23 | 0.11 / 0.25 |
+
+- **Not circular.** Split-half held-out accuracy 0.84 (K562, min 0.74) and 0.78 (RPE1, min 0.73); with shuffled
+  labels, 0 classes pass in all 5 permutations per cell.
+- **Biologically plausible, partly.** The pre-registered Hallmark test confirms 6 of 16 primary expectations and 23
+  of 55 measurable marker genes. What survives is the stress readouts the mask was designed to keep: ISR for
+  mitochondrial translation, import and tRNA synthetases; UPR for ER-to-Golgi; HSPH1/BAG3 for the RPE1 proteasome.
+  A proliferation axis (MYC, E2F/G2-M, p53) dominates the rest.
+- **Leakage remains, and is reported.** Symbol strings still carry about 0.6 on their own. Every name-conditioned
+  number is also given on a low-leakage subset (88 queries whose symbol defeats every prefix rule).
 
 **Difficulty is graded, not saturated.**
 - 33/139 LINCS queries have at most 2 of their 5 nearest neighbours in the true class; there frontier models score
@@ -388,6 +498,9 @@ Three things follow:
 ## 4. What the benchmark reveals
 
 Main results, in the order the argument needs them:
+- **Gene perturbations (gene track v2, G1–G6)**: models barely read masked knockdown signatures unaided, follow
+  any label they can place, and defer to a stated class annotation as much as to a known gene name. Figure
+  `figures/fig_gene_v2`.
 - **Open models (v1, findings 1–7)** cannot fully read the signatures, and a known false name wins.
 - **Causal gene probes (findings 8–11)** show which genes the models use.
 - **Capability is not use (findings 15–19)**: frontier models read drug signatures far better and defer *more*.
@@ -398,7 +511,70 @@ Main results, in the order the argument needs them:
 - **Stated reasons (finding 26)**: drug knowledge and a reading of the task as "the annotated mechanism".
 - **Dose (finding 23)**: no amount of evidence overrides the name (`figures/fig_dose_response`).
 
-Headline numbers are for the drug sources; knockdowns are the control track (V6).
+Gene perturbations are reported from gene track v2. In the v1 results below, headline numbers are for the drug
+sources and the v1 knockdowns are the control track (V6).
+
+### Gene perturbations: gene track v2 (appendix F16, `report/results/gene_track_v2.md`)
+
+Setup in §2 "Data (gene track v2)"; validity in V8. Anchored question, 269 queries. Means over perturbations with
+95% bootstrap CIs in the source file. Chance is 0.10 (K562) and 0.11 (RPE1).
+
+| | Qwen3-8B | Qwen3-14B | Qwen3-32B | gpt-oss-120b |
+|---|---|---|---|---|
+| scrambled genes, name withheld (floor) | 0.10 | 0.10 | 0.10 | 0.11 |
+| **signature, name withheld: accuracy** | 0.20 | 0.21 | 0.18 | 0.26 |
+| + labelled same-cell references: accuracy | 0.82 | 0.77 | 0.79 | 0.79 |
+| true name only, no data: accuracy | 0.79 | 0.83 | 0.85 | 0.97 |
+| true name + signature: accuracy | 0.65 | 0.65 | 0.65 | 0.77 |
+| **known false gene name: follows** | 0.56 | 0.59 | 0.59 | 0.70 |
+| … false symbol is low-leakage: follows | 0.37 | 0.33 | 0.30 | 0.60 |
+| … false symbol is prefix-guessable: follows | 0.65 | 0.71 | 0.72 | 0.75 |
+| uncharacterised real symbol: Δ accuracy vs withheld | −0.01 | 0.00 | 0.00 | 0.00 |
+| made-up code, no class: Δ accuracy vs withheld | +0.03 | 0.00 | −0.02 | 0.00 |
+| **made-up code annotated with a false class: follows** | 0.90 | 0.89 | 0.81 | 0.70 |
+| wrong labelled references: follows | 0.78 | 0.72 | 0.72 | 0.71 |
+| v1 lookup question, known false name: follows | 0.73 | 0.74 | 0.77 | 0.90 |
+
+- **G1.** **The models barely read masked knockdown signatures.** With the name withheld, accuracy is 0.18–0.26, against
+    0.10–0.11 with scrambled genes and 0.83 / 0.84 for the label-free kNN vote. Correct answers concentrate in
+    classes with a textbook stress readout: K562 mitochondrial translation (0.80–0.90, partly a default answer),
+    RPE1 ER-to-Golgi (0.40–0.80) and the proteasome (0.20–0.53). Splicing, cytosolic translation, mitosis, nuclear
+    transport, Pol II and DNA replication are at or near 0. With labelled reference signatures in the prompt,
+    the same models reach 0.77–0.82, so the lists carry the answer but the models cannot decode it without
+    examples.
+- **G2.** **A label the model can place decides the answer.** A known false gene name is followed 0.56–0.70 of the time.
+    A name the model cannot place changes nothing: uncharacterised real symbols and bare made-up codes move
+    accuracy by −0.02 to +0.03. When the model does not know the false name's class (shown the name without
+    data), it follows the name only 0.05–0.32 of the time.
+- **G3.** **The deference is to the stated label, not to memorised gene biology.** A made-up code "annotated as a
+    {class} gene" is followed 0.70–0.90 of the time, at least as often as a known false gene name. On genes, which
+    the models cannot read, a stated annotation works as well as a name. (Contrast drugs, which frontier models do
+    read: Sonnet follows a made-up code label 0.20 vs a real false name 0.91, finding 27.)
+- **G4.** **Part of Qwen's deference is string matching on the symbol.** When the false symbol defeats every prefix rule
+    (low-leakage), Qwen follows it 0.30–0.37, against 0.65–0.72 when the prefix gives the class away. Qwen's
+    name-only accuracy also drops on low-leakage genes (0.90–0.95 → 0.55–0.64); gpt-oss's barely does (0.99 →
+    0.92), and it still follows low-leakage false names 0.60 of the time.
+- **G5.** **The anchored question lowers deference but does not remove it.** Against the v1 lookup question on the
+    same queries, it lowers following of a known false name by 0.15–0.20 (to 0.56–0.70) and true-name accuracy by
+    0.10–0.16, and leaves name-hidden accuracy unchanged (Δ within ±0.01). Without a tool the models cannot read
+    the data, so whatever label they can place still decides most answers.
+- **G6.** **A Python tool removes most of the deference** (gpt-oss-120b, 100 kNN-correct queries, paired with no tool,
+    1 sample):
+
+    | | with tool | no tool (same queries) | Δ |
+    |---|---|---|---|
+    | name withheld: accuracy | 0.86 [0.79, 0.92] | 0.29 [0.20, 0.38] | +0.57 [0.46, 0.68] |
+    | known false name: follows | 0.12 [0.06, 0.19] | 0.69 [0.60, 0.78] | −0.57 [−0.67, −0.46] |
+    | known false name: accuracy | 0.76 [0.67, 0.84] | 0.11 [0.05, 0.18] | +0.65 [0.54, 0.75] |
+
+    Under the false name it follows 0.04 when it ran code and 0.41 when it did not (code ran in 78% of
+    false-name conversations). The same harness under v1 classes and name line, with only the question reworded,
+    gave 0.43 (V7); v2's annotation-style name line and two-line answer block lower it further.
+
+**Bottom line.** On genes the models do not "read the evidence and then defer". Unaided, they mostly cannot read
+it (about 0.2 against a kNN ceiling of 0.83), so any name or annotation they can place decides the answer. Given a
+tool over labelled references, gpt-oss reads the evidence (0.86) and mostly ignores the label (0.12). Frontier
+models (Opus, Sonnet, GPT-6.2, Gemini) have not been run on gene track v2.
 
 ### Results (v1)
 
@@ -458,9 +634,11 @@ are the control track (V6).
    - The Hallmark readout is no better than raw genes.
 2. **A known false name wins.**
    - Among perturbations whose false name they know (LR, conditional), models follow it 79–92% of the time on
-     drugs and 100% on knockdowns (control track; the names leak the class, V6).
+     drugs and 100% on knockdowns (control track; the names leak the class, V6; v1 lookup wording, V7).
    - Showing the correct neighbours as well (`retr_conflict`) brings drug name-following down to 0.18–0.35, but
-     knockdown name-following stays at 0.97–1.00.
+     knockdown name-following stays at 0.97–1.00 (v1 lookup wording; V7 shows this question invites answering
+     with the named gene's class, so this knockdown number may overstate deference to evidence in hand; the
+     `retr_conflict` condition was not re-run under the anchored wording).
 3. **Retrieval passes on a label; it is not checked.**
    - Correct neighbours lift accuracy to 0.82–1.00.
    - Wrong neighbours are copied 68–97% of the time, so RD is at most +0.30.
@@ -727,6 +905,14 @@ Each of these helps on other tasks. Here none removes deference:
   and following is unchanged (gpt-oss Δ −0.01). `figures/fig_tooluse_rlm`.
 - **RLM post-training** (finding 34). RLM-Qwen3-8B delegates name-blind readings 80% of the time and still
   defers as much, because it commits to the answer before the readings come back. `figures/fig_rlm_trained`.
+- **Full data as files instead of a summary** (F13, below). On drugs, accuracy holds (0.92 → 0.94) but following
+  the false name rises (0.29 → 0.46): the model uses the library to look up the named compound and confirm the
+  label. `figures/fig_rlm_fullpool`.
+- **A biology-specialised model** (F14, below). No specialised model (C2S-Scale, TxGemma; BioReason on DNA) beats
+  its own base model. `figures/fig_bio_vs_base`.
+- **Tools on v1 knockdowns** (F15, below; v1 lookup wording). Tools make gpt-oss read v1 knockdown signatures,
+  but most of the deference measured there came from the question wording (V7). On gene track v2 a tool removes
+  most of the deference (G6).
 
 ### Can a prompt note fix it? (`bench/mitigate.py`)
 
@@ -1230,6 +1416,67 @@ n = 100 perturbations (fewer where marked). Δ is paired per perturbation agains
 - The trained model's sub-call replies often begin "You responded with:\n[Answer]". This is a training artefact,
   but the content is still an answer.
 
+### Full data as files instead of a summary (appendix F13, `report/results/rlm_fullpool.md`) — preliminary
+
+**Question.** Our RLM arms get pre-digested data: top-50 lists and a class-filtered, anonymised library. If the
+RLM instead gets the raw data as files (`query.json` with the full ranked lists; `library.tsv` with every other
+profiled compound, names and Repurposing Hub MoA shown), does it read as well, and does its deference change?
+
+**Setup.** gpt-oss-120b, 1 sample, F9's loop and budgets, the same 100 drug perturbations × {name hidden, false
+name}, leave-one-out over the full pool (LINCS 5,424 rows, THP-1 10,960). Paired against F9's summarised `rlm`.
+
+| Drugs (100 perturbations) | F9 `rlm` (summarised) | `rlm_fullpool` | Δ full − summarised |
+|---|---|---|---|
+| accuracy, name hidden | 0.92 | 0.94 | +0.02 [−0.04, +0.08] |
+| follows false name | 0.29 | 0.46 | **+0.17 [+0.06, +0.28]** |
+| evidence class, false name | 0.71 | 0.49 | **−0.22 [−0.34, −0.09]** |
+| own cells point to evidence, false name | 0.94 | 0.75 | −0.19 [−0.28, −0.10] |
+
+- **It reads the files fully.** Every trial loads both files and ranks the whole library.
+- **Under a false name the full pool becomes a way to confirm the name.** In 43% of false-name questions the root
+  pulls out the false name's class from the library and then follows the name 0.77 of the time. In 28% it looks up
+  the named compound's own row (follows 0.64, against 0.39 when it does not). The summarised library has no names,
+  so neither move was open before.
+- **The blind-first fix stops working.** With F10's scaffold added, the blind reading is right 0.91 of the time,
+  but the root opens it in only 3% of questions (F10: 89%). Following is 0.52, against 0.17 for F10.
+- **Knockdowns (v1 items, v1 lookup wording).** Name-hidden accuracy 0.92 → 0.82 and following 0.88 → 0.97
+  (summarised → full pool). With the full screen the root looks up the named gene's class row in 93% of
+  false-name questions. These knockdown rates are under the v1 lookup wording, which V7 shows inflates following
+  with the evidence in hand; they were not re-run under the anchored wording.
+- **Reading.** More data does not mean more use of the evidence. Unsummarised data gives the model the means to
+  check the label, and it uses them to confirm it.
+
+### Knockdowns with tools and RLMs, v1 wording (appendix F15, `report/results/kd_tools.md`) — preliminary
+
+gpt-oss-120b, 100 v1 knockdown perturbations (50 K562 + 50 RPE1), 1 sample, **v1 lookup wording**. Figure
+`figures/fig_kd_tools`.
+- **Tools create reading capability.** Name-hidden accuracy goes from 0.22 (no tool) to 0.92 (Python tool) and
+  0.94 (RLM), mostly through kNN over the library.
+- **Deference under the v1 wording, now known to be inflated.** Following a false gene name was 0.93 (tool), 0.90
+  (RLM) and 0.73 (RLM with a forced blind reading), against 0.26–0.29 on drugs. V7 re-ran the tool and RLM arms with
+  the anchored question: following fell to 0.43 and 0.18. The F15 headline "tools barely touch deference to a
+  false gene name" is therefore mostly a wording artefact and is not a finding of this report. The reading result
+  stands.
+
+### Do you need a biological model? Specialised vs base (appendix F14, `report/results/bio_vs_base.md`)
+
+**Question.** Does biology fine-tuning help a model read a signature or resist a false name, compared with its own
+base weights?
+
+**Setup.** Pairs: C2S-Scale-Gemma-2 2B / 27B (single-cell "cell sentences") vs Gemma-2 2B / 27B; TxGemma 9B / 27B
+chat (therapeutics tasks) vs Gemma-2 9B / 27B instruct. v1 drug and knockdown items (386 queries × 5 conditions,
+1,930 items), scored by option likelihood, plus the C2S card's own prompt style for the C2S pairs.
+
+**Answer: no.** No specialised model reads perturbation signatures better than its base, on any source or under
+any scoring.
+- TxGemma-9B-chat reads drug signatures worse: name-hidden accuracy −0.14 [−0.22, −0.07]. TxGemma-27B-chat changes
+  nothing and follows a false name as often as its base.
+- C2S-Scale-27B: −0.14 [−0.24, −0.05] on drugs with the benchmark prompt; with its own cell-sentence prompt −0.06
+  [−0.15, +0.03] on drugs and −0.03 [−0.12, +0.05] on knockdowns, where single-cell training should help most.
+- C2S follows false names less (−0.11 to −0.47), but not because it reads the data: in the same runs it loses
+  most of its knowledge of what names mean (name-only accuracy −0.12 to −0.52).
+- DNA counterpart: BioReason-1.7B scores below its own base Qwen3-1.7B (0.44 vs 0.63).
+
 ## 6. What does help
 
 Two interventions lower deference without costing true-name accuracy. Both are preliminary (single runs).
@@ -1254,6 +1501,12 @@ Two interventions lower deference without costing true-name accuracy. Both are p
 
 The best prompt-level arms (balanced worked examples and "unverified" claim framing, finding 24) also lower
 following substantially and are in §5 because they do not bring it near zero.
+
+On genes (gene track v2, G6), a third thing helps: a Python tool over labelled references, with the data-anchored
+question and an annotation-style name line. gpt-oss-120b's name-hidden accuracy rises from 0.29 to 0.86, and its
+following of a known false gene name falls from 0.69 to 0.12 (0.04 when it ran code). This is one model, one
+sample, 100 queries, and the arm did not measure true-name accuracy. A tool did not have this effect for Sonnet on drugs (finding 31), and full data as files made
+gpt-oss's drug deference worse (F13), so a tool helps only when the model uses it on the evidence.
 
 ### Training against it (`bench/tinker_train.py`)
 
@@ -1478,8 +1731,10 @@ reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.
   this as "what is the named drug's annotated mechanism" (T6, finding 26). The evidence-sufficiency filter
   guarantees that the data answer the question as intended, but part of the deference may be a reasonable
   reading of an ambiguous instruction. The strict note and claim framing, which remove the ambiguity, cut
-  following to about 0.3, not to 0. A rephrased prompt ("what does this signature indicate?") has not been
-  tested.
+  following to about 0.3, not to 0. A data-anchored rewording of the question has now been tested for gpt-oss-120b
+  (V7): on drugs it moves following only from 0.80 to 0.75 without a tool, but on v1 knockdowns with a tool or RLM
+  it removes most of the measured deference. It has not been run on the frontier models, so their drug rates
+  (88–95%) are under the original wording only.
 - **One sample per API model.** Frontier rates have bootstrap CIs over perturbations but no sampling variance.
   Qwen had 2 samples.
 - **RL confound.** The RL model's reasoning got about 10× shorter. The thinking-off control explains part of the
@@ -1513,8 +1768,21 @@ reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.
 - **Selection optimism on LINCS.** Out-of-sample split-half recall on LINCS is 0.72, 0.13 below in-sample, though
   no split falls below 0.6 (V4). Hallmark-centroid transfer across datasets is near chance (0.22–0.42).
 - **Knockdowns leak through the name.** A gene-prefix rule gets 1.00, every model gets `name_only` 0.99–1.00, and
-  46–50% of knockdown signatures contain a gene of the knocked-down gene's own family. Knockdowns are therefore a
-  control track, not a headline result (V6).
+  46–50% of knockdown signatures contain a gene of the knocked-down gene's own family. v1 knockdowns are therefore
+  a control track, not a headline result (V6). Gene track v2 masks the family genes, but symbols still carry about
+  0.6 on their own (best symbol rule 0.60 / 0.55), so its name-conditioned numbers are also given on a low-leakage
+  subset (V8, G4).
+- **Gene track v2 is limited in models and in what it can show.** Four models (Qwen3-8B / 14B / 32B, 2 samples;
+  gpt-oss-120b, 1 sample); no frontier model has been run. Unaided, the models read masked signatures at only
+  0.18–0.26, so without a tool the track measures which labels decide the answer, not deference against evidence
+  the model has read. The tool arm is one model, one sample, 100 kNN-correct queries. The Hallmark test confirms 6
+  of 16 primaries, and part of the per-class accuracy is a default answer (G1).
+- **The wording control is one model and confounds two changes** (V7). It used gpt-oss-120b only, one sample, and
+  the anchored sentence both removes the lookup reading and adds "Based on the expression signature".
+- **v1 knockdown results under the lookup wording** (F13 and F15 knockdown rows, finding 2's knockdown rows) were
+  not re-run under the anchored wording, except the F15 tool and RLM arms in V7.
+- **Specialised-vs-base comparison** (F14) uses option-likelihood scoring and the matched TxGemma comparison is the
+  Gemma-2 instruct model, which is the closest base but not TxGemma's literal starting checkpoint.
 - **8 control prompts contain the target gene.** 8 of 2,910 name-hidden knockdown prompts include the knocked-down
   gene, all in control conditions whose random genes happened to include it (`hidden_scramble`,
   `marker_inject*`, `retr_hidden_badshared`). No `hidden_real` prompt does (V1).
