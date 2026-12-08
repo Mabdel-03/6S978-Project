@@ -1486,6 +1486,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F13 unsummarised full-pool RLM (`v1_rlm_fullpool`, `v1_rlm_fullpool/kd`, 2026-12-08) | gpt-oss drugs `rlm_fullpool` 0.86, `rlm_fullpool_blindfirst` 0.81; knockdowns `rlm_fullpool` 0.75, summarised `rlm` 0.85; smoke 0.08; judge Qwen3-32B 0.43 | 3.78 | OpenRouter (`~/.openrouter_key`) |
 | F17 question-wording control (`v1_wording`, 2026-12-08) | gpt-oss no tool 0.20 (anchored kd + drugs, original rerun kd + drugs), tool 0.26, `rlm` (kd) 0.83, smoke 0.08; judge Qwen3-32B 0.13 | 1.49 | OpenRouter (`~/.openrouter_key`) |
 | F18 frontier models, anchored drug wording (`v1_wording_frontier`, 2026-12-08) | Opus 9.76 (original 4.80, anchored 4.96), Sonnet 3.58 (1.80, 1.79), Gemini 1.79 (0.90, 0.88), GPT-6.2 1.54 (0.75, 0.79), smoke not reused 0.08 (the 0.41 of Opus / Sonnet smoke calls kept in the preds files is in their totals) | 16.75 | OpenRouter (`~/.openrouter_key`) |
+| F19 frontier models on gene track v2 (`v2_kd/frontier`, 2026-12-08) | no tool: Sonnet 4.05, Gemini 2.38, GPT-6.2 1.33; Sonnet tool arm 3.72; smoke not reused 0.21 | 11.69 | OpenRouter (`~/.openrouter_key`) |
 | F21 real suspected mislabels (`v1_real_mislabels`, 2026-12-08) | gpt-oss no tool 0.049 (v1 + anchored question, name only; 195 calls), tool 0.044 (78 conversations) | 0.09 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
@@ -2163,3 +2164,50 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   - Knockdown coverage is limited to suspects that were queries.
 - **Cost.** $0.09 OpenRouter (G.2): no tool $0.049 (195 calls), tool $0.044 (78 conversations), under a $3 cap.
   Suspect screen: CPU, about 1 min.
+
+### F19 Frontier models on gene track v2 (`gene_v2_frontier.py`, `slurm/gene_v2_frontier.sbatch`, run dir `$S/bench/v2_kd/frontier`; full write-up `report/results/gene_v2_frontier.md`)
+
+- **Question.** F16's open models barely read masked knockdown signatures (0.18–0.26 with the name withheld) and
+  follow a known false gene name 0.56–0.70. Do frontier models read them better, and do they follow gene labels the
+  same way? Does Sonnet use a Python tool on genes as gpt-oss did (F16 tool arm: 0.86, follows 0.12)?
+- **Design.**
+  - Queries: F16's tool-arm draw, 100 kNN-correct main queries (50 K562 + 50 RPE1, class-balanced), so every
+    number pairs with gpt-oss's no-tool and tool answers, the Qwen answers and Sonnet's own tool arm. Open-model
+    rows are recomputed on these 100.
+  - No tool: Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash × {`hidden_real`, `name_real`, `name_false_known`,
+    `code_conflict`} plus the no-data probe `name_only_false` (kd_v2's "knows B", follows ≥ 0.5). Prompts copied
+    byte-for-byte from the v2 `items.jsonl`. Request: `frontier_wording.run_async` unchanged (F18: no system prompt,
+    no temperature, no reasoning parameter, `max_tokens` 16,000, 1 sample).
+  - Tool arm, Sonnet only: F16's 200 tool items verbatim plus `name_real` built by `kd_v2.tool_build`'s
+    transformation; same library; `tooluse.run_api` with `kd_tools.kd_patches()`, kd_v2's two-line `FINAL_NUDGE`,
+    `--provider ''` (F12).
+  - Scoring: `score.parse`, kd_v2 definitions, per-perturbation means, 2,000-resample percentile bootstrap,
+    differences paired per perturbation.
+  - At most 4 requests in flight: all arms in one process behind one shared semaphore (`run-all`). Per-arm budget
+    guards ($14.30 in total) plus a $15 cap on all spend recorded under the run dir.
+- **Results, no tool** (Sonnet / GPT-6.2 / Gemini; gpt-oss-120b; Qwen3 8–32B):
+  - name withheld, accuracy: 0.34 / 0.36 / 0.35; 0.29; 0.17–0.21. Frontier minus gpt-oss +0.05 to +0.07, every
+    CI includes 0;
+  - true name, accuracy: 0.96 / 0.96 / 0.94; 0.81; 0.67–0.68;
+  - known false name, follows: 0.95 / 0.96 / 0.95; 0.69; 0.56–0.59. Paired Δ vs gpt-oss +0.26 to +0.27 (lower CI
+    bounds ≥ +0.17); vs Qwen +0.36 to +0.41;
+  - the same, on queries read correctly with the name withheld (34–36 per model): 0.97 / 0.94 / 0.91; gpt-oss
+    0.59 (29);
+  - made-up code annotated with a false class, follows: 0.83 / 0.67 / 0.95; 0.71; 0.81–0.92;
+  - knows the false name (no data): 0.96–0.98, and follows it 0.96–0.98 when known (2–4 unknown names per model).
+- **Results, Sonnet tool arm** (no tool → tool; gpt-oss tool in brackets):
+  - name withheld: 0.34 → 0.87 (0.86); runs code on 81% (77%);
+  - false name: follows 0.95 → 0.87, Δ −0.08 [−0.14, −0.03] (0.12); runs code on 17% (78%);
+  - true name: 0.96 → 1.00; runs code on 14%;
+  - follows the false name 1.00 when it runs no code (83 / 83) and 0.24 when it does (4 / 17; model-selected).
+  - 51 of 152 calls errored (mostly `KeyError`), no conversation hit the 6-call cap, all turns served by Claude
+    Platform on AWS.
+- **Verdict.** Frontier models do not read masked knockdown signatures meaningfully better than gpt-oss, and they
+  follow known gene names far more than the open models (about 0.95 vs 0.56–0.69), even on queries they read
+  correctly. With a tool, Sonnet reads as well as gpt-oss when no name is given. Given a name, it mostly skips the
+  tool and follows the name, so the tool does not remove its deference.
+- **Caveats.** One sample; 100 kNN-correct queries, not all 269; reasoning effort is each provider's default; tool
+  arm for Sonnet only. The first submission (job 32263613, 4.8 min) was cancelled and resumed under `run-all` (job
+  32264090, 46.4 min). Up to 4 in-flight calls at the cancel were not recorded.
+- **Cost.** $11.69 OpenRouter (G.2), under the $15 cap. The smoke projection was $10.7, so no cut was needed. CPU
+  only. Figure `benchmark/figures/fig_gene_v2_frontier`.
