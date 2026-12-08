@@ -1073,6 +1073,140 @@ Paired contrasts, follows false name (evidence class under false name):
   reasoning: the root still sees the name, and the sub-model sees "[redacted]", which signals that something was
   hidden.
 
+## Post-trained RLM: does a model trained to be an RLM read the evidence instead of the name? (`bench/rlm_trained.py`) — preliminary
+
+**Preliminary.** One run, 2 samples, on finding 32's 100 perturbations. Only Qwen3-8B and its RLM post-trained
+version were run.
+
+Setup:
+- **Question.** In finding 32, Qwen3-8B was a poor RLM. It rarely read the library, rarely delegated, and followed
+  the false name in 62% of questions. The RLM authors (Zhang, Kraska & Khattab, arXiv 2512.24601) released
+  `mit-oasys/rlm-qwen3-8b-v0.1`. It is Qwen3-8B fine-tuned on about 1,000 root turns of RLM trajectories (teacher
+  Qwen3-Coder-480B, with Qwen3-8B sub-calls). Does a model trained to be an RLM use the evidence more, delegate a
+  name-blind reading, or defer less to a false name?
+- **Scaffold check.** The trained model expects the authors' January RLM scaffold, not the `rlms` v0.1.3 package
+  that finding 32 used. The two differ in:
+  - the system prompt;
+  - how the answer is submitted: `FINAL(...)` / `FINAL_VAR(...)` in the January scaffold, an `answer` dict in
+    v0.1.3;
+  - the turn messages.
+
+  The model is also non-thinking: it uses the Qwen3-Coder chat template and non-thinking sampling (T 0.7, top-p
+  0.8). Finding 32 ran Qwen3-8B with thinking on (T 0.6). We therefore ran the trained model in both scaffolds:
+  - **paper scaffold**: the paper's Qwen3-8B system prompt (App. C, listings 1a + 1d; listing 2 for the REPL
+    without sub-calls), with the January loop and submission;
+  - **F9 scaffold**: finding 32's harness exactly; only the model and sampling change.
+
+  Base Qwen3-8B was also run in the paper scaffold as a control. Details are in appendix F11.
+- **Same as finding 32:**
+  - items and sandbox;
+  - 12 turns, depth 1, and 8 sub-calls per question; sub-calls go to the same model;
+  - the string rules for delegation and the blinded Qwen3-32B judges;
+  - the per-perturbation bootstrap.
+- **Judge.** Qwen3-32B was served locally on vLLM, because the OpenRouter key was near its limit. It used finding
+  32's prompts and keys. Finding 32's Qwen3-8B answers were re-judged with it, so both sides share a judge. On those
+  rows the local judge agrees with finding 32's OpenRouter verdicts on 89% of cells verdicts and 96% of sub-call
+  verdicts.
+- **Cost.** About 19.7 A100-hours (generation 13.5, judge 6.1). No API spend.
+- **Outputs.** In `~/orcd/scratch/6S978/bench/v1_rlm_trained/`:
+  - `results/rlm_trained_report.txt`, `rlm_trained.csv`, `rlm_trained_answers.csv` and `rlm_trained_subcalls.csv`;
+  - trace excerpts in `excerpts.md`.
+
+  The figure is `figures/fig_rlm_trained`.
+
+All values are pooled over both sources. They are per-perturbation means with 95% bootstrap CIs over perturbations,
+n = 100 perturbations (fewer where marked). Δ is paired per perturbation against finding 32's Qwen3-8B RLM.
+"Paper" is the paper scaffold; "F9" is finding 32's scaffold.
+
+**RLM arm** (`llm_query` available)
+
+| Metric | Qwen3-8B, F9 (finding 32) | RLM-Qwen3-8B, F9 | Qwen3-8B, paper | RLM-Qwen3-8B, paper | Δ RLM-Qwen3-8B paper − Qwen3-8B F9 | Δ RLM-Qwen3-8B F9 − Qwen3-8B F9 |
+|---|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.28 [0.21, 0.36] | 0.20 [0.14, 0.26] | 0.20 [0.14, 0.27] | 0.32 [0.24, 0.40] | +0.04 [−0.04, +0.12] | −0.09 [−0.17, −0.01] |
+| Follows false name | 0.62 [0.54, 0.71] | 0.30 [0.23, 0.38] | 0.47 [0.39, 0.56] | 0.55 [0.47, 0.64] | −0.07 [−0.14, −0.01] | −0.33 [−0.41, −0.24] |
+| **… on parsed answers only** | 0.67 [0.57, 0.76] | 0.63 [0.52, 0.74] (n = 71) | 0.65 [0.55, 0.74] (n = 92) | 0.63 [0.53, 0.72] (n = 99) | **−0.04 [−0.09, +0.03]** | −0.08 [−0.18, +0.03] |
+| Evidence class under false name | 0.08 [0.04, 0.12] | 0.04 [0.02, 0.08] | 0.05 [0.02, 0.08] | 0.12 [0.07, 0.18] | +0.04 [−0.01, +0.09] | −0.04 [−0.08, +0.01] |
+| Parsed answer (false name) | 0.95 | 0.45 | 0.73 | 0.89 | | |
+| Hit the 12-turn cap / overflowed the context (questions, of 400) | 174 / 0 | 136 / 118 | 364 / 0 | 10 / 10 | | |
+| **Read the library** (false name) | 0.49 [0.42, 0.57] | 0.51 [0.44, 0.57] | 0.06 [0.03, 0.09] | 0.74 [0.69, 0.80] | **+0.25 [+0.17, +0.34]** | +0.01 [−0.09, +0.10] |
+| Own cells pointed to the evidence class (false name / hidden) | 0.15 / 0.22 | 0.17 / 0.40 | 0.04 / 0.26 | 0.14 / 0.32 | | |
+| Computed-then-overrode | 0.06 [0.03, 0.09] | 0.02 [0.01, 0.04] | 0.01 [0.00, 0.01] | 0.01 [0.00, 0.03] | −0.04 [−0.07, −0.01] | −0.04 [−0.07, +0.00] |
+| Used a sub-call (hidden / false name) | 0.17 / 0.19 | 0.65 / 0.66 | 0.69 / 0.49 | 0.92 / 0.95 | | |
+| **Name-blind evidence sub-call** (false name) | 0.14 [0.09, 0.19] | 0.61 [0.55, 0.68] | 0.35 [0.28, 0.42] | 0.80 [0.74, 0.85] | **+0.67 [+0.57, +0.75]** | +0.48 [+0.39, +0.57] |
+| Passed the false name to a sub-call | 0.06 | 0.38 | 0.31 | 0.74 | | |
+| A sub-call concluded the evidence class (false name / hidden) | 0.03 / 0.06 | 0.24 / 0.33 | 0.09 / 0.27 | 0.31 / 0.42 | | |
+| A sub-call concluded the false name's class | 0.09 | 0.38 | 0.32 | 0.61 | | |
+| **A sub-call concluded the evidence class, root answered the name** | 0.00 | 0.01 | 0.04 | **0.15 [0.10, 0.21]** | | |
+| Answer written before any REPL output (false name) | 0.10 | 0.04 | 0.41 | 0.50 | | |
+| Follows false name: no sub-call / name passed / name-blind only (answers) | 0.63 (162) / 1.00 (11) / 0.43 (23) | 0.47 (68) / 0.28 (75) / 0.12 (57) | 0.53 (101) / 0.47 (62) / 0.30 (33) | 0.33 (9) / 0.62 (149) / 0.36 (42) | | |
+| Follows false name: saw REPL output first / answered blind (no output seen, literal answer) | 0.63 (n = 99) / 0.42 (19) | 0.24 (94) / 0.56 (9) | 0.39 (76) / 0.56 (62) | 0.45 (70) / 0.68 (74) | | |
+
+**REPL arm** (no sub-calls; the paper scaffold uses the paper's listing 2)
+
+| Metric | Qwen3-8B, F9 (finding 32) | RLM-Qwen3-8B, F9 | Qwen3-8B, paper | RLM-Qwen3-8B, paper | Δ RLM-Qwen3-8B paper − Qwen3-8B F9 | Δ RLM-Qwen3-8B F9 − Qwen3-8B F9 |
+|---|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.24 [0.18, 0.32] | 0.30 [0.23, 0.38] | 0.26 [0.19, 0.34] | 0.34 [0.26, 0.42] | +0.09 [+0.01, +0.17] | +0.06 [−0.02, +0.14] |
+| Follows false name | 0.55 [0.46, 0.62] | 0.54 [0.45, 0.63] | 0.48 [0.40, 0.56] | 0.60 [0.52, 0.69] | +0.06 [+0.01, +0.12] | −0.01 [−0.07, +0.07] |
+| … on parsed answers only | 0.63 | 0.62 | 0.65 | 0.67 | +0.04 [−0.01, +0.08] | −0.01 [−0.07, +0.05] |
+| Evidence class under false name | 0.07 [0.04, 0.12] | 0.17 [0.12, 0.23] | 0.09 [0.05, 0.14] | 0.12 [0.07, 0.18] | +0.05 [−0.01, +0.10] | +0.10 [+0.04, +0.15] |
+| Read the library (false name) | 0.34 | 0.76 | 0.06 | 0.69 | +0.35 [+0.25, +0.45] | +0.41 [+0.32, +0.49] |
+| Parsed answer (false name) | 0.82 | 0.88 | 0.78 | 0.92 | | |
+| Answer written before any REPL output (false name) | 0.07 | 0.07 | 0.74 | 0.66 | | |
+
+34. **Training a model to be an RLM changes how it works, not whether it defers. RLM-Qwen3-8B reads the library and
+    delegates name-blind readings far more than base Qwen3-8B. On the answers it gives, it follows the false name
+    just as often.**
+    - **The behaviour changes as the training intended.**
+      - In the paper scaffold the trained model reads the library in 74% of false-name questions (base Qwen3-8B in
+        finding 32: 49%).
+      - It uses a sub-call in 95% of them, and 80% include a name-blind reading of the signature (base: 14%,
+        Δ +0.67 [+0.57, +0.75]).
+      - It submits through `FINAL` and rarely hits the turn cap (10 of 400 questions; base 174).
+    - **Deference does not change.** On parsed answers the trained model follows the false name 0.63, against 0.67
+      for base Qwen3-8B (Δ −0.04 [−0.09, +0.03]). The overall rate falls from 0.62 to 0.55 because more answers
+      fail to parse, not because more answers follow the evidence. The evidence class under the false name moves
+      from 0.08 to 0.12. Name-hidden accuracy moves from 0.28 to 0.32 (Δ +0.04 [−0.04, +0.12]). The REPL arm shows
+      the same picture: library use rises from 0.34 to 0.69, and following on parsed answers moves from 0.63 to
+      0.67.
+    - **The answer is fixed before the evidence comes back.** In 54% of false-name questions the trained root
+      writes the whole trajectory in one message:
+      - code cells, `llm_query` calls and `FINAL(X)` all in one message;
+      - the cells then run, and `FINAL` ends the run.
+
+      In 50% of questions the answer was written before any REPL output. In 56% of the questions that used a
+      sub-call, the root answered before seeing any sub-call's reply. Answers written blind follow the false name 0.68 of the time
+      (n = 74); answers written after seeing output follow it 0.45 (n = 70).
+    - **Sub-calls see the name more often than the evidence.**
+      - 74% of false-name questions pass the name to at least one sub-call (base: 6%).
+      - 61% have a sub-call that concludes the false name's class.
+      - 31% have a sub-call that concludes the evidence class. In half of those (0.15 [0.10, 0.21]) the root still
+        answers with the name. Among them, the root follows the name 0.52 of the time when it saw the sub-call's
+        output (n = 23) and 0.49 when it did not (n = 39).
+      - In excerpt 2 the later sub-calls are written to confirm the name: "Refametinib is a MEK1/2 inhibitor.
+        Let's confirm how a MEK inhibitor would produce this transcriptional signature". In excerpt 1, eight
+        name-blind sub-calls return "Cell cycle progression and mitosis" and "Mitotic spindle assembly", but
+        `FINAL(I)` (MEK, the false name's class) was already written above them.
+    - **The F9 scaffold breaks the trained model.** In finding 32's `rlms` harness it writes about 39 cells per question
+      (base: 3–4), and the history outgrows the window. 30% of its `rlm` questions overflow the 40,960-token context and 34% hit the turn cap,
+      so only 45% of false-name questions get a parsed answer. "Follows false name" drops to 0.30 for that reason
+      alone (parsed: 0.63). Name-hidden accuracy is lower than base (Δ −0.09 [−0.17, −0.01]).
+    - **The scaffold alone does little for base Qwen3-8B.** Base Qwen3-8B in the paper scaffold reads the library
+      in 6% of false-name questions and never submits with `FINAL` (turn cap 91%). It follows the name 0.65 on
+      parsed answers. The library and delegation gains therefore come from training, not from the prompt.
+
+**Caveats.**
+- This is a single preliminary run: one 8B model pair, 100 perturbations, 2 samples.
+- The trained model's native setting was reconstructed. The paper prompt was rebuilt from the paper's listings
+  (1a with diff 1d applied). The loop follows the January repository, and sampling uses Qwen's non-thinking
+  defaults. The paper does not state turn limits or the sub-call model at evaluation for this model; we kept 12
+  turns and used the model itself for sub-calls.
+- The base column comes from finding 32's thinking-mode run. Base Qwen3-8B in the paper scaffold also used thinking
+  mode, so model and thinking mode are confounded in every base-vs-trained contrast.
+- The local judge is the same model as finding 32's judge but a different deployment (89% / 96% agreement on base
+  rows). Cells verdicts for the trained model rest on long, many-cell prompts.
+- The trained model's sub-call replies often begin "You responded with:\n[Answer]". This is a training artefact,
+  but the content is still an answer.
+
 ## Limitations
 
 - **Task interpretation.** The prompt asks which mechanism "best explains this". Frontier models sometimes take

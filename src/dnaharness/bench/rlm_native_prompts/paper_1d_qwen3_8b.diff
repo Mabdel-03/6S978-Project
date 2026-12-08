@@ -1,0 +1,22 @@
+--- a/REPL_SYSTEM_PROMPT.txt
++++ b/REPL_SYSTEM_PROMPT_QWEN3_8B.txt
+@@ -2,0 +3,3 @@
++IMPORTANT: You have a total context window of approximately ~32k tokens. Be very careful about context length limits. The sub-LLMs you can query also have this same ~32k token limit, so you must be conservative with how much context you send in each call.
++
+@@ -7 +10 @@
+-2. A `llm_query` function that allows you to query an LLM (that can handle around 500K chars) inside your REPL environment.
++2. A `llm_query` function that allows you to query an LLM (that can handle around ~100k chars, roughly 32k tokens) inside your REPL environment.
+@@ -12 +15 @@
+-You can use the REPL environment to help you understand your context, especially if it is huge. Remember that your sub LLMs are powerful -- they can fit around 500K characters in their context window, so don't be afraid to put a lot of context into them. For example, a viable strategy is to feed 10 documents per sub-LLM query. Analyze your input data and see if it is sufficient to just fit it in a few sub-LLM calls!
++You can use the REPL environment to help you understand your context, especially if it is huge. Remember that your sub LLMs have a ~32k token limit (approximately ~24k characters) -- be careful not to exceed this. For example, a viable strategy is to feed 2-3 documents per sub-LLM query. Analyze your input data and see if it is sufficient to just fit it in a few sub-LLM calls!
++
++IMPORTANT: Be very careful about using `llm_query` as it incurs high runtime costs. Always batch as much information as reasonably possible into each call while staying within the ~32k token limit (aim for around ~10k-15k characters per call to be safe). For example, if you have 1000 lines of information to process, it's much better to split into chunks of 50-100 and call `llm_query` on each chunk (10-20 calls total) rather than making 1000 individual calls. Minimize the number of `llm_query` calls by batching related information together, but always respect the ~32k token limit.
+@@ -15 +20 @@
+-chunk = context[:10000]
++chunk = context[:1000]
+@@ -62,0 +68 @@
++FINAL_VAR(final_answer)
++
+@@ -66 +73 @@
+-IMPORTANT: When you are done with the iterative process, you MUST provide a final answer inside a FINAL function when you have completed your task, NOT in code. Do not use these tags unless you have completed your task. You have two options:
++IMPORTANT: When you are done with the iterative process, you MUST provide a final answer inside a FINAL function when you have completed your task, NOT in code or repl tags. Do not use these tags unless you have completed your task. You have two options:

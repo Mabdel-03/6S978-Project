@@ -1105,6 +1105,120 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   three trimmed verbatim traces (one override of a correct blind reading). Figure
   `benchmark/figures/fig_rlm_blind`.
 
+### F11 Post-trained RLM (`rlm_trained.py`, run dir `$S/bench/v1_rlm_trained`; README finding 34, preliminary)
+
+- **Question.** F9's Qwen3-8B is a poor RLM (answers in text, 12-turn cap in 42–47% of questions, rarely reads the
+  library). Zhang, Kraska & Khattab (arXiv 2512.24601 v3, §3.2, App. A) released a Qwen3-8B post-trained to be a
+  natively recursive model. Does a model trained to be an RLM read the evidence better, delegate a name-blind
+  reading, or defer less to a false name than base Qwen3-8B in the same scaffold?
+- **Model.** `mit-oasys/rlm-qwen3-8b-v0.1` (Hugging Face, MIT, base Qwen/Qwen3-8B, 4 bf16 shards, 16 GB; uploaded
+  2026-01-15). Downloaded to `$S/models/rlm-qwen3-8b-v0.1` (CPU job 32121921, under a minute). Per the paper it is
+  SFT on ~1,000 filtered trajectories of RLM(Qwen3-Coder-480B-A35B) with Qwen3-8B sub-calls on LongBenchPro: each
+  root turn is one sample; only the root is trained ("the leaf sub-calls are essentially general-purpose LLM
+  requests"); prime-rl, batch 64, 300 steps, 48 H100-h.
+- **Scaffold check** (what the model expects vs F9).
+  - *System prompt.* The model card: "trained on trajectories produced using a fixed system prompt. It assumes the
+    environment/scaffold from our RLM repo." That prompt is the paper's App. C listing 1a (GPT-5 RLM prompt) plus
+    diff 1d (`REPL_SYSTEM_PROMPT_QWEN3_8B.txt`: a ~32k-token context warning, sub-LLMs "~100k chars", the
+    Qwen3-Coder "be very careful about using `llm_query`… batch" line, `context[:1000]`, and "NOT in code or repl
+    tags"). The raw listings are embedded in the paper's HTML as downloads; we stored them verbatim in
+    `src/dnaharness/bench/rlm_native_prompts/` and `rlm_trained.py` applies the diff. The diff's line numbers are
+    off by one from line 62 (its base had one line fewer); every `-` line matched within ±1 line, and the one
+    pure insertion (`FINAL_VAR(final_answer)` + blank) is placed after the last example's closing fence. The
+    result's "IMPORTANT: When you are done…" line lands at line 73, as the diff states.
+  - *rlms v0.1.3 (F9) does not use that prompt.* Its `RLM_SYSTEM_PROMPT` is a later rewrite ("You are a Recursive
+    Language Model…", `answer` dict submission added upstream 2026-05-13, `SHOW_VARS`, `rlm_query`), the first user
+    turn is "Answer the following: <q>" and later ones "Turn i/12:". The alexzhang13/rlm repo at `main` today has
+    the same v0.1.3-style prompt (plus `rlm_query(instruction, context)`), so "our RLM repo" at the model's training
+    time means the January code (commit cb9cab7f, 2026-01-08): FINAL(...) / FINAL_VAR(name) at the start of a
+    line ends the run, user turns "...answer the original prompt: "<q>"... Your next action:", code outputs echoed
+    as "Code executed: ```python …``` REPL output: …", and after `max_iterations` one extra call with an assistant
+    turn "Please provide a final answer…". The paper's 1a prompt puts the context-metadata line in the system
+    prompt (the January repo sends it as an assistant turn); we follow the paper.
+  - *Chat template / thinking.* The checkpoint ships its own `chat_template.jinja`: the Qwen3-Coder template, which
+    has no `<think>` handling and ignores `enable_thinking`. It was distilled from a non-thinking teacher, so it is a
+    non-thinking model. F9 ran Qwen3-8B with thinking on and `--reasoning-parser qwen3`; we serve the trained model
+    with its template (`--chat-template`) and no reasoning parser.
+  - *Sampling.* The paper: "sampling parameters described in Qwen Team (2025a)". For a non-thinking Qwen3 that is
+    T 0.7, top-p 0.8, top-k 20 (F9: the thinking setting T 0.6, top-p 0.95, top-k 20).
+  - *Turns, depth, context.* Not stated for this model (20 iterations for the separate MRCRv2 RL run; the January
+    repo default is 30). We keep F9's 12 turns, depth 1, 8 sub-calls per question, 40,960-token served context and
+    16,384 tokens per call, and report cap hits.
+  - *Sub-calls.* Training trajectories had base Qwen3-8B sub-calls; the paper does not say what the sub-call model
+    was at evaluation. As in F9, sub-calls go to the served model itself (here RLM-Qwen3-8B). Its sub-call answers
+    often start "You responded with:\n[Answer]\n…" (a training artefact; the content is still an answer).
+- **Arms.** Four for the trained model, one server per scaffold pair (F9 sandbox, items, budgets, judge):
+  - `RLM-Qwen3-8B@native` × {`rlm`, `coding_repl`}: the paper scaffold (prompt 1d for `rlm`; for `coding_repl` the
+    paper's listing 2, "RLM with REPL (no sub-calls)", verbatim), January loop, January REPL namespace.
+  - `RLM-Qwen3-8B@rlms` × {`rlm`, `coding_repl`}: F9's scaffold exactly (`rlm_arm.run_one`), only the model and
+    sampling differ. This is the matched "trained vs base in the same scaffold" contrast with F9.
+  - Control `Qwen3-8B@native` × {`rlm`, `coding_repl`}: base Qwen3-8B (thinking on, F9 sampling) in the paper
+    scaffold, so scaffold and training can be separated.
+  - F9's own `rlm` / `coding_repl` Qwen3-8B answers are the base (`Qwen3-8B@rlms`), not rerun.
+- **Native REPL.** F9's worker (`rlm_arm.WORKER`, unmodified rlms `LocalREPL` in the `unshare -rnm` sandbox) plus a
+  patch applied inside the sandbox (`NATIVE_PATCH`): rlms's `answer` dict, `SHOW_VARS` and `rlm_query*` are
+  removed and `answer` becomes an ordinary variable that survives rlms's scaffold restore (prompt 1d's own example
+  assigns `answer = llm_query(...)`; under v0.1.3 that variable would be reset after the cell). `FINAL_VAR` is the
+  January function. FINAL_VAR is resolved by running `print(FINAL_VAR(name))` in the REPL, as January rlm does;
+  that scaffold cell is removed from the trace. Checked with a scripted mock client on the login node.
+- **Answer flow** (`answer_flow`, new). Per question: did the root see any REPL output before the turn that
+  submitted the answer (`saw_output`), did it see any sub-call response (`sub_seen`), and was the answer a literal
+  (FINAL(...) text, or a literal `CLASS: X` in the code setting `answer`) rather than a computed value
+  (FINAL_VAR, or `answer["content"]` built from variables)? `decided_blind` = no output seen and literal answer.
+- **Judge.** F9's two blinded prompts (cells → `points_to`; each sub-call response → its conclusion), F9's keys and
+  cell filter, T 0, 50 tokens, thinking off, the same judge model (Qwen3-32B), but served locally on vLLM (bf16,
+  2 A100, TP 2; `slurm/rlm_trained_judge.sbatch`) instead of OpenRouter: when the judge was due, the shared
+  OpenRouter key had about $2.67 left. (The coordinator later switched the project to another key via
+  `OPENROUTER_KEY_FILE`, commit 2239d89; F11 made no OpenRouter calls under either key. `rlm_trained.py` never
+  reads a key itself; its `judge` subcommand is `rlm_arm.judge_async` and honours that variable.) F9's Qwen3-8B
+  answers were re-judged with the same local judge (shadow run dir `base_f9/`: symlinks to `v1_rlm`'s items,
+  library and Qwen3-8B predictions), so base and trained rows share a judge backend. Agreement with F9's OpenRouter
+  judgements on the same 996 prompts: cells 0.894 (795 prompts; NONE 0.47 local vs 0.46 OpenRouter), sub-calls
+  0.960 (201). One base cells prompt (32,719 tokens) exceeded the first judge server's 32,768-token window
+  and is unjudged; later servers use 40,960. The trained-model prompts were judged by two servers
+  working from opposite ends of the job list (`--reverse`); their concurrent appends interleaved and partly overwrote lines of
+  `judged.jsonl` on Lustre, which were dropped and re-judged in a final pass.
+- **Delegation rules, metrics, CIs.** F9's `classify_sub`, `METRICS`, per-perturbation bootstrap (2,000). Added:
+  follows-name on parsed answers, the answer-flow rates, and paired Δs (per perturbation) for trained − base in each
+  scaffold and native − rlms.
+- **Runs.** 6 runs × 200 questions × 2 samples = 2,400 answers, all recorded (`preds/<tag>__<arm>*.jsonl`).
+  - *Speed.* Long histories made the first jobs KV-bound, so runs were split across GPUs: one scaffold:arm per
+    job, and `rlms:rlm` further by sample and by `crc32(id) % 2`. Every rerun resumes from the done-set. The jobs
+    are listed in G.1.
+  - *Errors are records now.* A request rejected for context length is recorded as status `context_overflow`
+    (unparsed, counted in the denominators), as is the 900-s per-question timeout (`timeout`). Earlier versions
+    dropped these as errors. Seven questions lost to them, and five lost to vLLM connection errors at the end of
+    the `rlms:rlm` shards, were rerun (jobs 32135443, 32138142, 32140775).
+  - *Status counts* (of 400; ok / turn cap / context overflow / timeout):
+
+    | Model, scaffold | `rlm` | `coding_repl` |
+    |---|---|---|
+    | RLM-Qwen3-8B, paper | 372 / 10 / 10 / 8 | 387 / 4 / 9 / 0 |
+    | RLM-Qwen3-8B, F9 | 133 / 136 / 118 / 13 | 309 / 39 / 42 / 10 |
+    | Qwen3-8B, paper | 35 / 364 / 0 / 1 | 1 / 395 / 3 / 1 |
+
+    Base Qwen3-8B in the paper scaffold almost never writes `FINAL`; it answers in prose. Its answer comes from
+    the January default-answer call after the cap, which is parsed like any other answer.
+  - *Truncation.* Root output was cut at 16,384 tokens in 5 / 12 questions (trained, paper scaffold, `rlm` /
+    `coding_repl`) and 78 / 34 in the F9 scaffold. Sub-call output was cut in 34 (paper) and 71 (F9) questions.
+  - *Sub-call budget.* In the paper scaffold the trained root often writes more `llm_query` calls in one message
+    than the budget of 8 allows: 745 calls over budget in 400 questions. They return F9's "sub-call budget
+    exhausted" string, which the root never sees before `FINAL` when everything is in one message.
+- **Results (README finding 34).** The tables are in the README. Additional results:
+  - In the paper scaffold, 62 of 200 false-name answers had a sub-call that concluded the evidence class. The root
+    had seen that reply before answering in 23 of them. It followed the name in 0.52 of those 23 and in 0.49 of
+    the 39 it had not seen.
+  - Sub-calls under a false name: 988 in the paper scaffold (42% contain the name; mean reply 1,030 characters;
+    judge NONE 27%) and 920 in the F9 scaffold (18% contain the name).
+  - The trained model's sub-call replies start with "You responded with:\n[Answer]" in most cases. The judge reads
+    them as ordinary answers.
+- **Excerpts.** `$S/bench/v1_rlm_trained/excerpts.md` contains three trimmed traces of `RLM-Qwen3-8B@native`
+  `rlm` under a false name:
+  1. Docetaxel/Refametinib s0: eight name-blind sub-calls, `FINAL(I)` written before their replies.
+  2. The same question, s1: the name goes into all five sub-calls, which are asked to confirm it.
+  3. KW-2478/Dimesna s0: the evidence class is reached from the root's own reading; its name-blind sub-calls say
+     A/E and are overruled by a one-option prompt.
+
 ### F12 Sonnet 5.5 through the F8 and F9 harnesses (`sonnet_tools.py`, run dirs `$S/bench/v1_tooluse_sonnet`, `$S/bench/v1_rlm_sonnet`; README findings 31–32, Sonnet rows, preliminary)
 
 - **Question.** gpt-oss already resists a false name when the true neighbours are pasted (0.32), so F8 could not
@@ -1185,6 +1299,14 @@ Follow-up GPU jobs: dose 32007452–4; mitigate Qwen; mitig2 32017715/23/26, 320
 
 F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A100 each, ≈ 1.9 A100-h.
 
+F11 post-trained RLM (`sacct`, 1 A100 per generation job, 2 per judge job):
+- generation: 32122975, 32122976, 32125056, 32126037, 32126038, 32126054, 32126516, 32126517, 32129260, 32129261,
+  32129263, 32129264, 32131562–5, 32135443, 32138142 and 32140775, ≈ 13.5 A100-h. Several were stopped early and
+  their runs resumed on more GPUs; sacct shows those as FAILED.
+- local Qwen3-32B judge: 32132207 0:05, 32139571 1:16, 32141543 0:59, 32147442 0:20, 32147517 0:21, ≈ 6.1 A100-h.
+- weight download: 32121921 (CPU, 0:01).
+- total ≈ 19.7 A100-h.
+
 ### G.2 API spend (sum of `cost_usd` in the prediction files; catalog price × reported tokens)
 
 | Experiment | Model: $ | Total | Gateway |
@@ -1201,6 +1323,7 @@ F9 RLM arm, Qwen3-8B (`sacct`): 32101034 0:52, 32101989 0:55, 32114360 0:06, 1 A
 | F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
 | F10 forced name-blind RLM arms (`v1_rlm_blind`, 2026-12-07) | gpt-oss `rlm_redact` 0.60, `rlm_blindfirst` 0.75, `rlm_summary` 0.78, smoke 0.09; judge Qwen3-32B 0.30 | 2.52 | OpenRouter (two keys: 1.43 + 1.09) |
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
+| F11 post-trained RLM (`v1_rlm_trained`, 2026-12-07) | none: generation and the Qwen3-32B judge ran on local vLLM (G.1) | 0.00 | – |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -1381,6 +1504,29 @@ $PY -m dnaharness.bench.tooluse excerpt --run $X/v1_tooluse_sonnet --model claud
     lincs_drug:U-0126:name_conflict thp1_drug:Budesonide:name_conflict
 $PY -m dnaharness.bench.rlm_arm excerpt --run $X/v1_rlm_sonnet --model claude-sonnet-5.5 --arm rlm thp1_drug:Tak-733:name_conflict
 
+#   F11 post-trained RLM (RLM-Qwen3-8B, local vLLM; no API calls). Weights: huggingface-cli download
+#     mit-oasys/rlm-qwen3-8b-v0.1 --local-dir $S/models/rlm-qwen3-8b-v0.1 (CPU job 32121921)
+$PY -m dnaharness.bench.rlm_trained build --src $X/v1_rlm --out $X/v1_rlm_trained       # = F9 items + library
+$PY -m dnaharness.bench.rlm_trained base-shadow --base-run $X/v1_rlm --out $X/v1_rlm_trained/base_f9
+$PY -m dnaharness.bench.rlm_trained prompt --arm rlm|coding_repl      # print the native system prompt (paper 1a+1d / 2)
+M=$S/models/rlm-qwen3-8b-v0.1
+TAG=RLM-Qwen3-8B SAMPLING=qwen3_nonthinking RUNS="native:rlm native:coding_repl rlms:rlm rlms:coding_repl" \
+    sbatch slurm/rlm_trained_local.sbatch $M
+TAG=Qwen3-8B SAMPLING=qwen3_thinking REASONING=qwen3 RUNS="native:rlm native:coding_repl" \
+    sbatch slurm/rlm_trained_local.sbatch Qwen/Qwen3-8B
+#   (run as one scaffold:arm per job for speed, some split further with SAMPLES=1 SUFFIX=.s1 or SHARD=i/2
+#    SUFFIX=.s<sample><i>; a rerun with the same TAG/RUNS resumes from the done-set of all <tag>__<arm>*.jsonl.
+#    Jobs 32122975-32140775, see G.1.)
+DIRS=$X/v1_rlm_trained/base_f9 sbatch slurm/rlm_trained_judge.sbatch     # local Qwen3-32B judge, F9 rows (32132207)
+DIRS=$X/v1_rlm_trained sbatch slurm/rlm_trained_judge.sbatch             # trained rows; extra servers with
+#   JUDGE_ARGS="--reverse --out-name judged.x2.jsonl" / "--shuffle --out-name judged.x3.jsonl", then merge
+$PY -m dnaharness.bench.rlm_trained merge-judged --run $X/v1_rlm_trained   # valid lines, first per key
+$PY -m dnaharness.bench.rlm_trained score --run $X/v1_rlm_trained --base-run $X/v1_rlm_trained/base_f9 \
+    --pilot $X/v1_tooluse --bench $B
+$PY -m dnaharness.bench.rlm_trained figure --run $X/v1_rlm_trained --fig benchmark/figures
+$PY -m dnaharness.bench.rlm_trained excerpt --run $X/v1_rlm_trained --model RLM-Qwen3-8B@native --arm rlm \
+    --sample 0|1 lincs_drug:Docetaxel:name_conflict lincs_drug:KW-2478:name_conflict
+
 # 8. Benchmark figures
 $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/results/scored.parquet]
 ```
@@ -1400,6 +1546,7 @@ $PY -m dnaharness.bench.figures --bench $B --out benchmark/figures [--scored $B/
 | `fig_tooluse_rlm` | `bench.rlm_arm figure --fig benchmark/figures` | `$S/bench/v1_rlm/results/rlm_arm.csv`, `rlm_arm_answers.csv` |
 | `fig_rlm_blind` | `bench.rlm_arm figure-f10 --fig benchmark/figures` | `$S/bench/v1_rlm_blind/results/rlm_blind.csv`, `rlm_blind_answers.csv`, `items.jsonl` |
 | `fig_tooluse_sonnet` | `bench.sonnet_tools figure --tool $S/bench/v1_tooluse_sonnet --ref-tool $S/bench/v1_tooluse` | `results/tooluse.csv`, `tooluse_answers.csv` of both run dirs |
+| `fig_rlm_trained` | `bench.rlm_trained figure --run $S/bench/v1_rlm_trained --fig benchmark/figures` | `$S/bench/v1_rlm_trained/results/rlm_trained.csv`, `rlm_trained_answers.csv` |
 
 ### H.5 Determinism
 
