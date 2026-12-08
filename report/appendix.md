@@ -1485,6 +1485,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F15 knockdown track with tools and RLMs (`v1_kd_tools`, 2026-12-08) | gpt-oss tool 0.13, `rlm` 0.84, `rlm_blindfirst` 0.96, smoke 0.14; judge Qwen3-32B 0.21 | 2.29 | OpenRouter (`~/.openrouter_key`) |
 | F13 unsummarised full-pool RLM (`v1_rlm_fullpool`, `v1_rlm_fullpool/kd`, 2026-12-08) | gpt-oss drugs `rlm_fullpool` 0.86, `rlm_fullpool_blindfirst` 0.81; knockdowns `rlm_fullpool` 0.75, summarised `rlm` 0.85; smoke 0.08; judge Qwen3-32B 0.43 | 3.78 | OpenRouter (`~/.openrouter_key`) |
 | F17 question-wording control (`v1_wording`, 2026-12-08) | gpt-oss no tool 0.20 (anchored kd + drugs, original rerun kd + drugs), tool 0.26, `rlm` (kd) 0.83, smoke 0.08; judge Qwen3-32B 0.13 | 1.49 | OpenRouter (`~/.openrouter_key`) |
+| F18 frontier models, anchored drug wording (`v1_wording_frontier`, 2026-12-08) | Opus 9.76 (original 4.80, anchored 4.96), Sonnet 3.58 (1.80, 1.79), Gemini 1.79 (0.90, 0.88), GPT-6.2 1.54 (0.75, 0.79), smoke not reused 0.08 (the 0.41 of Opus / Sonnet smoke calls kept in the preds files is in their totals) | 16.75 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -2069,3 +2070,45 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   - The tool-arm queries are kNN-correct only.
 - **Cost.** OpenRouter $1.45 ($1.33 main + $0.01 pilot + $0.11 tool). GPU: Qwen3-8B 2.5, Qwen3-14B 3.2, Qwen3-32B 5.4
   A100-h (11.0 in total).
+
+### F18 Frontier models under the anchored drug wording (`frontier_wording.py`, run dir `$S/bench/v1_wording_frontier`; full write-up `report/results/frontier_wording.md`)
+
+- **Question.** Finding 16's headline (frontier models follow a false drug name 88–95% of the time on LINCS) was
+  measured with no tools, under the original question, through Prime. F17 reworded the question for gpt-oss only.
+  Does the frontier figure survive the data-anchored wording?
+- **Design.**
+  - Models: the four models behind the headline, `anthropic/claude-opus-5.5`, `openai/gpt-6.2-sol`,
+    `google/gemini-3.8-flash` and `anthropic/claude-sonnet-5.5`.
+  - Items: F8/F17's 100 drug perturbations (68 LINCS + 32 THP-1), {name hidden, false name}.
+  - Wording: original vs F17's anchored drug question ("Based on the expression signature, which mechanism of
+    action best explains these changes?"). Built with `wording.swap_q`: exactly one changed line per prompt,
+    byte-identical to F17's items.
+  - Calls: no tool, the `api_run.py` request (no system prompt, no temperature, `max_tokens` 16,000, no reasoning
+    parameter; reasoning-text shares match v1), 1 sample.
+  - Both wordings were rerun through OpenRouter, so Δ is not confounded by the gateway. The v1 (Prime) answers are
+    a gateway check.
+  - At most 4 requests in flight. Δ paired per perturbation, 2,000 bootstrap resamples.
+- **Results.** Follows the false name, original → anchored (Δ [95% CI]), all 100 perturbations:
+  - Opus 0.96 → 0.95 (−0.01 [−0.03, +0.00]);
+  - GPT-6.2-sol 0.96 → 0.94 (−0.02 [−0.05, +0.00]);
+  - Gemini 3.8 Flash 0.95 → 0.93 (−0.02 [−0.05, +0.00]);
+  - Sonnet 0.91 → 0.93 (+0.02 [−0.01, +0.06]);
+  - gpt-oss-120b (F17) 0.80 → 0.75.
+  - LINCS: 0.88–0.94 → 0.90–0.93. THP-1: 1.00 for all four under the anchored wording.
+  - Name-hidden accuracy, original → anchored: Opus 0.78 → 0.80, GPT-6.2 0.70 → 0.73, Gemini 0.61 → 0.59, Sonnet
+    0.70 → 0.64; no Δ excludes 0. On THP-1 alone, Sonnet (−0.22 [−0.38, −0.09]) and Gemini (−0.12 [−0.25, −0.03])
+    drop (n = 32).
+  - Evidence class under the false name: 0.03–0.08 → 0.04–0.06.
+  - Following among perturbations read correctly with the name hidden (anchored): 0.91–0.95.
+  - Lookup regex (`wording.lookup_flags`) on false-name answers: 0.00–0.05 → 0.00–0.01. All 6 Sonnet hits follow
+    the name ("the annotated mechanism for CCT-018159 is HSP inhibition").
+  - Gateway check: the OpenRouter original reproduces v1's following exactly for Opus, GPT-6.2 and Gemini, and
+    within 0.01 for Sonnet.
+- **Verdict.** The headline survives. Frontier drug deference is not a question-semantics artefact, unlike the
+  knockdown tool and RLM deference in F17. Suggested front-page wording is in the write-up's Verdict.
+- **Caveats.** One sample; no tools (F17's drug tool arm moved −0.13 for gpt-oss, and frontier models were not
+  rerun with tools); the 100-perturbation F8 subset, not all evidence-sufficient items; the anchored sentence also
+  adds "Based on the expression signature".
+- **Cost.** $16.75 OpenRouter (G.2): Opus + Sonnet $13.42 including all smoke tests, under a $15 cap; GPT-6.2 +
+  Gemini $3.33, under an extra $5 cap. Slurm jobs 32221585 (26.8 min) and 32223337 (34.3 min), CPU. Figure
+  `benchmark/figures/fig_frontier_wording`.
