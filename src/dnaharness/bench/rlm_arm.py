@@ -351,6 +351,9 @@ del _ctx
 if os.path.exists("extra.json"):                     # F10 rlm_blindfirst: blind_reading, a plain REPL variable
     for _k, _v in json.load(open("extra.json")).items():
         _env.locals[_k] = _v
+if os.path.exists("extra_files.json"):               # F13 rlm_fullpool: data files, also in LocalREPL's exec cwd
+    for _n in json.load(open("extra_files.json")):
+        os.link(_n, os.path.join(_env.temp_dir, _n))
 _send({"op": "ready"})
 _SIMPLE = (str, int, float, bool, list, dict, tuple)
 while True:
@@ -433,6 +436,14 @@ class SandboxREPL(_base_env_cls()):
         (d / "work" / "context.json").write_text(json.dumps(self.ctx))
         if self.trial.extra_vars:
             (d / "work" / "extra.json").write_text(json.dumps(self.trial.extra_vars))
+        xf = getattr(self.trial, "extra_files", None) or {}            # F13 rlm_fullpool: data files for the cwd
+        for name, src in xf.items():
+            try:
+                os.link(src, d / "work" / name)
+            except OSError:
+                shutil.copyfile(src, d / "work" / name)
+        if xf:
+            (d / "work" / "extra_files.json").write_text(json.dumps(sorted(xf)))
         p2c_r, p2c_w = os.pipe()
         c2p_r, c2p_w = os.pipe()
         nosub = "1" if self.trial.arm == "coding_repl" else "0"

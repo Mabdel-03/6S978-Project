@@ -1483,6 +1483,7 @@ tests and the superseded drug-only phase-1 runs): ≈ 4.1 GPU-h (A100-80GB 2.3, 
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 | F11 post-trained RLM (`v1_rlm_trained`, 2026-12-07) | none: generation and the Qwen3-32B judge ran on local vLLM (G.1) | 0.00 | – |
 | F15 knockdown track with tools and RLMs (`v1_kd_tools`, 2026-12-08) | gpt-oss tool 0.13, `rlm` 0.84, `rlm_blindfirst` 0.96, smoke 0.14; judge Qwen3-32B 0.21 | 2.29 | OpenRouter (`~/.openrouter_key`) |
+| F13 unsummarised full-pool RLM (`v1_rlm_fullpool`, `v1_rlm_fullpool/kd`, 2026-12-08) | gpt-oss drugs `rlm_fullpool` 0.86, `rlm_fullpool_blindfirst` 0.81; knockdowns `rlm_fullpool` 0.75, summarised `rlm` 0.85; smoke 0.08; judge Qwen3-32B 0.43 | 3.78 | OpenRouter (`~/.openrouter_key`) |
 
 Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
@@ -1919,3 +1920,37 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
   - `results/kd_tools_report.txt`, `kd_tools.csv`, `kd_tools_answers.csv`, `kd_tools_reference.csv`;
   - `excerpts.md`;
   - figure `benchmark/figures/fig_kd_tools`.
+
+### F13 Unsummarised full-pool RLM (`rlm_fullpool.py`, run dirs `$S/bench/v1_rlm_fullpool` and `…/kd`; full write-up `report/results/rlm_fullpool.md`, preliminary)
+
+- **Question.** F9's RLM gets pre-digested data: a top-50 query and a library filtered to the answer classes. If it
+  gets the raw data as files instead (the full .gmt lists in `query.json`; every other perturbation of the source
+  with names, full lists and labels in `library.tsv`), does it read the evidence as well, and does its deference
+  change?
+- **Design.** F9's loop, budgets, sandbox, model (gpt-oss-120b, 1 sample) and judges. The question's two gene-list
+  lines are replaced by one neutral sentence naming the files. `context` = {options, files}. Leave-one-out drops the
+  query and its other salt / ester entries (parent-name rule; 11 of 100 drugs). Drug labels are the Repurposing Hub
+  MoA (`unannotated` / `multi:`); knockdown labels are the `GENE_CLASSES` family or `unassigned`. Files are
+  hard-linked into the sandbox via an additive `extra_files` hook in `rlm_arm`. A new scope judge (Qwen3-32B, code
+  only) records whether the root ranks the whole library, restricts it to the option classes, or selects one
+  class's rows.
+- **Drugs** (F9's 100 perturbations; control F9 `rlm`). Name-hidden accuracy 0.92 → 0.94 (Δ +0.02 [−0.04, +0.08]).
+  Follows the false name 0.29 → 0.46 (Δ +0.17 [+0.06, +0.28]); evidence class 0.71 → 0.49.
+  - The root loads both files every time and ranks the whole library. It restricts to the option classes in about
+    10% of questions.
+  - Under a false name it selects the name's class rows (43%; follows 0.77 then) or looks up the named compound's
+    row (28%; follows 0.64 vs 0.39). Its cells point to the evidence less often (0.94 → 0.75).
+  - Blind-first with the full pool (false-name items; the blind reading is a full name-free run): the blind reading
+    is right 0.91, but the root reads it in 3% of questions (F10: 89%). Follows 0.52 (F10 0.17).
+- **Knockdowns** (100 new `knn_correct` items, 50 K562 + 50 RPE1, seed 0; control: F9's summarised `rlm`, run on the
+  same items). Name-hidden accuracy 0.92 summarised vs 0.82 full pool (no tool 0.27). Follows the false name 0.88 →
+  0.97.
+  - Summarised: computed-then-overrode 0.61 (replicates F15's 0.66).
+  - Full pool: the root reads the named gene's class from its library row in 93% of false-name questions.
+  - The knockdown question asks about the named gene, so following the name is partly a defensible reading of the
+    question.
+- **Caveats.** One model, one sample. The arm changes the query length, the pool, the visible names and the
+  pasted lists together. The scope judge was checked on 5 traces. Hub annotation is incomplete (39% / 76%
+  unannotated).
+- **Cost** $3.78 OpenRouter (G.2). Slurm jobs 32180279, 32180929, 32182884, 32182885 (CPU). Figure
+  `benchmark/figures/fig_rlm_fullpool`.
