@@ -45,16 +45,16 @@ provably solvable from the evidence alone, and the biology in the signatures mat
 | Real-world data from real processes | LINCS L1000 consensus signatures; Ginkgo VCPI ReFRAME DRUG-seq (THP-1, 10 µM, released 2026-10-27, after the models' training data); Replogle 2022 Perturb-seq | appendix §A.1 |
 | Expert-built labels | Broad Drug Repurposing Hub MoA annotations (curated; Corsello 2017); CORUM/HGNC complex families | appendix §A.1, §A.3 |
 | Evidence is sufficient | A label-free kNN vote recovers the class for every scored item (LINCS 11/133 classes pass, THP-1 4/93) | README "Data (v1)" |
-| The inputs are needed | Scrambled signature gives chance accuracy; real signature gives above-chance accuracy; nothing in the prompt leaks the answer when the name is hidden | **validity V1** (running) |
-| The inputs mean something biologically | Pathways registered in advance as the expected effect of each class (MEK → KRAS signalling down, statin → cholesterol up, …) checked on class-by-pathway enrichment | **validity V3** (running) |
-| Several independent solvers | kNN, logistic regression, a marker-gene rule ("biologist" baseline), a Hallmark-enrichment classifier | **validity V2** (running) |
-| The filter is not circular | Nested split-half held-out recall; sensitivity to k, top-N and similarity measure; transfer from LINCS to THP-1 (different assay, cell line, lab, year) | **validity V4** (running) |
+| The inputs are needed | Scrambled signature gives chance accuracy; real minus scrambled on drugs is +0.16 to +0.76 (LINCS) and +0.07 to +0.67 (THP-1). Name-hidden drug prompts contain no compound name or BRD ID (0 of 2,688) | **V1** (README "Benchmark validity") |
+| The inputs mean something biologically | Pathways registered in advance (commit 44f05f8). Strict test: 4/14 drug primaries confirmed (mTOR → mTORC1 down, statin → cholesterol up, MEK → KRAS down, topoisomerase → p53 up); 9/14 classes have at least one confirmed pathway; 43/76 registered marker genes enriched. **Disclose the misses** (LINCS GR, GSK3, THP-1 MEK, THP-1 PI3K) | **V3** |
+| Several independent solvers | Leave-one-out on LINCS / THP-1: kNN 0.81 / 0.91, logistic regression 0.79 / 0.92, data-marker rule 0.78 / 0.96, Hallmark centroid 0.68 / 0.89, textbook genes 0.47 / 0.42; best LLM with the name hidden 0.66 / 0.83 | **V2** |
+| The filter is not circular | Held-out split-half recall 0.72–0.90 (no split below 0.6); with shuffled labels 0 classes pass; 8–14 LINCS classes pass across 27 settings. THP-1 → LINCS transfer 0.82 (chance 0.25, p = 0.001), and 0.77 on compounds not in LINCS | **V4** |
 | The models rely on the evidence the way biology predicts | Causal gene probes: removing about 6 textbook markers halves 32B's accuracy and random genes do nothing; flipping direction breaks kNN | README findings 8–11 |
 | Scoring is reliable | LLM judge checked against two independent raters (Claude, Codex; Fleiss κ 0.65 / 0.82), with consensus-corrected rates | `report/judge_validation_frontier.md` |
 | Not memorisation | THP-1 (2026) shows the same pattern | README finding 7 |
 
 **Still to do:**
-- Validity results V1–V6 (agent running).
+- Validity V1–V6 done (commits 44f05f8, ac4b41f; `fig_validity`).
 - The human rater CSV, if Lester or Momo return it.
 - Decide how to present the knockdowns. The name leaks the answer (RPL* → ribosome) and models are at chance, so
   probably treat them as a secondary/control track and lead with drugs.
