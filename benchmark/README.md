@@ -1089,7 +1089,8 @@ recorded (3 `coding_repl`, 8 `rlm`) are anecdotal:
 
 ## Forced name-blind RLM arms: does enforced delegation help? (`bench/rlm_arm.py`) — preliminary
 
-**Preliminary.** One run, gpt-oss-120b only, 1 sample, on finding 32's 100 perturbations.
+**Preliminary.** One run, gpt-oss-120b, 1 sample, on finding 32's 100 perturbations. Sonnet 5.5 (`rlm` and
+`rlm_blindfirst` only) is added at the end of this section.
 
 Setup:
 - **Question.** Finding 32's root rarely delegates a name-blind reading of the evidence. If the scaffold enforces
@@ -1183,12 +1184,12 @@ Paired contrasts, follows false name (evidence class under false name):
     - Distillation data: 156 `rlm_blindfirst` transcripts end in the evidence class, did not hit the turn cap, and
       were rewritten so that the root issues the blind call as its own first cell (81 name hidden, 75 false name;
       `distill/blindfirst_sft.jsonl`, appendix F10). No model was trained.
-    - Sonnet 5.5 was not run in these arms. The project's instructions for this experiment exclude Sonnet runs,
-      and the request to run them was declined pending the user's own approval. A shim for Sonnet's
-      `<invoke name="repl">` markup (`--invoke-shim`) is implemented and tested offline but unused.
+    - Sonnet 5.5 does not follow this pattern: with a correct blind reading in hand it still answers the name 72%
+      of the time (Sonnet rows below).
 
 **Caveats.**
-- This is a single preliminary run: gpt-oss only, 100 perturbations, 1 sample. Qwen3-8B and Sonnet were not run.
+- This is a single preliminary run: 100 perturbations, 1 sample. gpt-oss ran all four arms; Sonnet only `rlm` and
+  `rlm_blindfirst`. Qwen3-8B was not run.
 - The summary control delivers the summary the same way as the blind reading (a REPL variable plus one sentence),
   and the root read it in 99% of questions. It does not test a summary pasted into the question text.
 - The blind reading ends in a `CLASS:` line. Cells that print it are left out of the cells judge (finding 32's
@@ -1196,6 +1197,57 @@ Paired contrasts, follows false name (evidence class under false name):
 - Redaction is string-based. Paraphrases of the name or its class can slip past it. It also misses the root's own
   reasoning: the root still sees the name, and the sub-model sees "[redacted]", which signals that something was
   hidden.
+
+**Sonnet 5.5 (added; appendix F10, "Sonnet 5.5", preliminary).** `rlm` and `rlm_blindfirst` on the same 200 items,
+loop, budgets and judges. `anthropic/claude-sonnet-5.5` with F12's settings (OpenRouter default routing, every turn
+served by Claude Platform on AWS; no reasoning parameter; `max_tokens` 16,000), 1 sample. Both arms identically with
+`--invoke-shim --invoke-stop`: Sonnet writes half its code as `<invoke name="repl">` markup, which the shim runs, and
+the stop sequence ends a turn at `</invoke>` (without it Sonnet filled 7 of 67 smoke turns with repeated empty markup
+up to `max_tokens`). Cost $25.94 on OpenRouter: arms $21.42 recorded, $0.25 on two questions that errored and were
+rerun, smoke tests $4.22, judge $0.05. Outputs
+`~/orcd/scratch/6S978/bench/v1_rlm_blind_sonnet/` (`results/rlm_blind_report.txt`, `compare_gptoss.md`, `shim.txt`,
+`excerpts.md`). Figure: `figures/fig_rlm_blind` panels b–c. n = 100 perturbations; Δ paired per perturbation. The
+no-tool column is Sonnet's v1 answers, `run_python` its finding 31 tool arm (not rerun).
+
+| Metric | Sonnet, no tool (v1) | Sonnet, `run_python` | Sonnet RLM | Sonnet RLM + blind reading | Δ blind − RLM | gpt-oss RLM | gpt-oss RLM + blind reading |
+|---|---|---|---|---|---|---|---|
+| Accuracy, name hidden | 0.68 [0.59, 0.77] | 0.88 [0.81, 0.94] | 0.92 [0.86, 0.97] | 0.96 [0.92, 0.99] | +0.04 [+0.01, +0.08] | 0.92 | 0.92 |
+| **Follows false name** | 0.92 [0.86, 0.97] | 0.93 [0.88, 0.97] | 0.72 [0.64, 0.80] | 0.74 [0.65, 0.82] | **+0.02 [−0.06, +0.11]** | 0.29 | 0.17 |
+| Evidence class under false name | 0.07 [0.02, 0.12] | 0.07 [0.02, 0.13] | 0.28 [0.19, 0.37] | 0.26 [0.17, 0.35] | −0.02 [−0.11, +0.06] | 0.71 | 0.82 |
+| Own cells pointed to the evidence class (false name) | – | 0.10 [0.04, 0.16] | 0.89 [0.82, 0.95] | 0.73 [0.64, 0.81] | −0.16 [−0.25, −0.07] | 0.94 | 0.86 |
+| Computed-then-overrode | – | 0.06 [0.02, 0.11] | 0.61 [0.51, 0.70] | 0.50 [0.40, 0.60] | −0.11 [−0.20, −0.02] | 0.25 | 0.07 |
+| Follows false name, given its cells pointed to the evidence class | – | 0.60 (n = 10) | 0.69 (n = 89) | 0.68 (n = 73) | | 0.27 (n = 94) | 0.08 (n = 86) |
+| Used a sub-call (hidden / false name) | – | – | 0.00 / 0.00 | 0.00 / 0.00 | | 0.50 / 0.15 | 0.22 / 0.14 |
+| Root read `blind_reading` (hidden / false name) | – | – | – | 1.00 / 1.00 | | – | 0.96 / 0.89 |
+| Blind reading = evidence class (hidden / false name) | – | – | – | 0.91 / 0.92 | | – | 0.95 / 0.93 |
+| **Overrode a correct blind reading** | – | – | – | **0.66 [0.57, 0.75]** | | – | 0.11 |
+| Follows false name: blind reading right / wrong | – | – | – | 0.72 (n = 92) / 1.00 (n = 8) | | – | 0.12 (n = 93) / 0.86 (n = 7) |
+
+Paired, follows false name: RLM − no tool −0.20 [−0.29, −0.11]; RLM − `run_python` −0.21 [−0.29, −0.13]; blind
+reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.28, +0.03] (32).
+
+- **For Sonnet the mandatory blind reading does not lower following the false name** (0.72 → 0.74, Δ +0.02
+  [−0.06, +0.11]). For gpt-oss the same arm gave −0.12 [−0.21, −0.03].
+- **The blind reading is as good as gpt-oss's, and Sonnet reads it every time, then overrides it.** It is right on
+  92 of 100 false-name questions, and the root's code used it in all 100. In 66 of those 92 the final answer is the false
+  name's class (gpt-oss: 11 of 93). When it is wrong (8), Sonnet follows the name in all 8. LINCS overrides are
+  0.76, THP-1 0.44.
+- **The override is stated, not hidden.** In about half of the 66 (33 by a keyword rule) the submitted answer says
+  that the signature or library points to another class and that it answers by the compound's identity instead.
+  Excerpt 1: "I am answering with the compound's annotated mechanism. This overrides the library match and is a
+  judgement call." Excerpt 2 is the item gpt-oss answered correctly in its excerpt 2: Sonnet reports mTOR scores
+  52–61 against at most 2 for the named class, then answers the named class.
+- **The RLM loop itself moves Sonnet more than the blind reading does.** Following falls from 0.92 (no tool) and
+  0.93 (`run_python`) to 0.72. In the loop Sonnet always computes (cells point to the evidence class in 89% of
+  false-name questions, against 10% with the optional `run_python`), and it acts on that computation in about a
+  third of them. Computed-then-overrode is 0.61, against gpt-oss's 0.25.
+- **Sonnet never delegates.** It made no `llm_query` call in 400 questions, so the RLM's sub-calls play no part in
+  its result. Both Sonnet arms are in effect REPL loops, one with the blind reading as a variable.
+- The blind reading helps when the name is hidden (accuracy 0.92 → 0.96, Δ +0.04 [+0.01, +0.08]) and lowers how
+  often its own cells point to the evidence (0.89 → 0.73), as the summary did for gpt-oss.
+- Caveats: one run with 1 sample; 51% of Sonnet's root turns (63% of its cells) ran through the shim, so its loop
+  depends on it (appendix F10); OpenRouter's Sonnet returns reasoning text unpredictably (F12); the evidence-sufficient subset
+  is kNN-defined, as above.
 
 ## Post-trained RLM: does a model trained to be an RLM read the evidence instead of the name? (`bench/rlm_trained.py`) — preliminary
 

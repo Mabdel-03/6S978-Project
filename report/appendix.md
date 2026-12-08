@@ -1127,12 +1127,11 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   answer option, the number of references and the genes that recur most often in their top up- and
   down-regulated lists." The question keeps its name line; there is no blind call. "Root read it" = a cell's code
   mentions `library_summary`.
-- **Sonnet (not run).** A request to run `rlm` and `rlm_blindfirst` with `anthropic/claude-sonnet-5.5` was not
-  carried out: this experiment's instructions exclude Sonnet runs, and the permission check refused the smoke
-  test. The parser shim prepared for it is in the code but unused. With `run --invoke-shim`, a root turn with no
-  ` ```repl ` block runs its `<invoke name="repl"><parameter name="code">…</parameter></invoke>` blocks (identical
-  blocks once, in order). Every root event logs `n_invoke`, `n_repl_blocks` and `invoke_shim_fired`, so the
-  wasted-turn rate is recorded with or without the shim.
+- **Sonnet.** Run later with the user's approval; see "Sonnet 5.5" at the end of this section. With
+  `run --invoke-shim`, a root turn with no ` ```repl ` block runs its
+  `<invoke name="repl"><parameter name="…">…</parameter></invoke>` blocks (identical blocks once, in order). Every
+  root event logs `n_invoke`, `n_repl_blocks` and `invoke_shim_fired`, so the wasted-turn rate is recorded with or
+  without the shim.
 - **Added metrics** (`score-f10`). Over perturbations with 95% bootstrap CIs, as E.3; paired Δs per perturbation
   against F9 `rlm` and `coding_repl`.
   - Blind-reading accuracy (name hidden / false name).
@@ -1194,6 +1193,64 @@ Jobs: 32012460 (smoke), 32012819 (base eval + `rl`), 32014904 → 32018395 (`rl_
   `rlm_blind_answers.csv`, `rlm_blind_subcalls.csv` (F9's gpt-oss rows included as controls). `excerpts.md` has
   three trimmed verbatim traces (one override of a correct blind reading). Figure
   `benchmark/figures/fig_rlm_blind`.
+
+#### Sonnet 5.5 (run dir `$S/bench/v1_rlm_blind_sonnet`; README finding 33, Sonnet rows; 2026-12-07)
+
+- **Arms and settings.** `rlm` and `rlm_blindfirst` only, both run fresh in one run dir (F9's Sonnet RLM was a smoke
+  test only, so there is no Sonnet control to reuse). Items and `library.json` copied from `v1_rlm_blind`
+  (byte-identical to F9's). Loop, budgets, blind prompt, sandbox and judges as above. Model settings as F12:
+  `anthropic/claude-sonnet-5.5`, `--provider ''` (all 1,876 calls served by Claude Platform on AWS), no reasoning
+  parameter, no temperature, `max_tokens` 16,000, 1 sample. Two Slurm jobs (`slurm/sonnet_tools_api.sbatch`,
+  `SHIM=1 WORKERS=3 CONC=3 BUDGET=12`, jobs 32175120 / 32175122, CPU only), 3 + 3 requests in flight.
+- **Harness flags, identical in both arms** (all additive to `rlm_arm.py`; gpt-oss runs are unaffected):
+  - `--invoke-shim`, as above. The smoke tests showed that Sonnet names the parameter `code` in about 90% of blocks,
+    otherwise `python`, `input` or `x`, so `INVOKE_RX` now accepts any parameter name. On smoke 2's 50 invoke-only
+    turns the original rule found code in 37 and the broadened one in 46 (the other 4 are empty invoke blocks). In
+    all 37 shim turns of smoke 2 the executed cells equal the invoke code.
+  - `--invoke-stop` (new): root calls send `stop: ["</invoke>"]`; when a turn ends on it the tag is appended back
+    to the content (logged `invoke_stop_hit`). Without it, 7 of 67 smoke-1 root turns continued past the first
+    `</invoke>` with repeated empty `<parameter>…</invoke>` markup until `max_tokens` (40% of smoke-1 cost); in one,
+    the junk held 132 copies of a ` ```repl ` block, which rlms ran as 132 cells (302k prompt tokens).
+  - `--no-prefill` (new, resume pass only): rlms's max-iterations fallback appends an assistant-role message
+    ("Please provide a final answer…"). Sonnet 5.5 rejects a trailing assistant message with a 400 (checked with a
+    two-message test call), so a question that hit the 12-turn cap errored and was not recorded. The flag sends that
+    message as a user turn. Two questions (`rlm` `lincs_drug:Medrysone:hidden_real`, `rlm_blindfirst`
+    `lincs_drug:Pitavastatin:name_conflict`) errored with this 400 in the main pass; the resume pass with the flag
+    reran them, and neither hit the cap the second time. No recorded question used the fallback.
+- **Smoke tests** (login node, private TMPDIR, `--limit 5`, 3 workers and 3 requests per arm, both arms at once):
+  - smoke 1, `--invoke-shim` only: $3.07 for 19 recorded questions ($0.15 per question; projected $60 for 400, over
+    the $30 cap), hence `--invoke-stop`;
+  - smoke 2, `--invoke-shim --invoke-stop`: $1.15 for 20 questions ($0.057 per question; projected about $23).
+  - Both are kept in `smoke/smoke1_shim_only/` and `smoke/smoke2_stop/`, not in `preds/`. The main run redid those 5
+    perturbations with the final code (broadened `INVOKE_RX`).
+- **Data.** 200 of 200 questions per arm, all `ok`, none at the turn cap, all parsed. All 100 + 100 blind readings
+  end in a parseable `CLASS:` line. No `llm_query` call in 400 questions. Means per question: 3.8–4.5 root turns,
+  3.3–3.6 cells.
+- **Shim** (`sonnet_tools.shim_stats`, `results/shim.txt`). Of 1,676 root turns, 865 had parseable invoke markup and
+  859 had no ` ```repl ` block, so the shim ran them (51% of turns; 859 of 1,374 cells, 63%; 8 of those cells
+  errored). 96% of questions had at least one shim turn; in 19% every code turn came through the shim. 905 turns
+  ended on the stop sequence; 37 had invoke markup with no code (`<invoke name="repl"></invoke>`). No root turn hit
+  `max_tokens`. Rates are similar in both arms and conditions (shim turns 46–55%).
+- **Judge.** `rlm_arm.py judge --budget-usd 0.6`: 389 cell prompts (11 questions had no judgeable cells), $0.052.
+- **Scoring** (`sonnet_tools.py f10`): `rlm_arm.score_f10` with `F10_MODEL` set to Sonnet, one frame for both arms,
+  and four added contrasts (each arm minus no-tool and minus `run_python`). No-tool = Sonnet's v1 answers;
+  `run_python` = F12's tool arm. Outputs `results/rlm_blind_report.txt`, `rlm_blind.csv`, `rlm_blind_answers.csv`,
+  `compare_gptoss.md` (Sonnet beside gpt-oss), `shim.{txt,csv}`.
+- **Override wording.** Of the 66 false-name questions where the blind reading was right and the answer was the
+  false name's class, 33 submitted answers state that the signature or library points to another class (keyword
+  rule: a "resembles / matches / overlap / favours / library" word and a "but / however / although / even though /
+  overrides" word; not hand-checked beyond the two excerpts).
+- **Excerpts.** `excerpts.md`: two overrides of a correct blind reading (`lincs_drug:WYE-354:name_conflict`,
+  `lincs_drug:MLN-0128:name_conflict`, the latter gpt-oss's excerpt 2), rendered with `rlm_arm.py excerpt --compact`.
+- **Cost** ($25.94 on `~/.openrouter_key`; per-call `cost_usd`, matching the key's usage counter, which rose $25.94
+  over the run):
+  - `rlm` $9.65 recorded + $0.13 on the errored question; `rlm_blindfirst` $11.77 recorded (blind calls $2.40 of
+    it) + $0.12 on the errored question;
+  - smoke 1 $3.07 (incl. $0.17 on a question cut off at the cap), smoke 2 $1.15;
+  - judge $0.05; prefill test call $0.0001.
+- **Figure.** `fig_rlm_blind` now has three panels (`sonnet_tools.py figure-f10`): (a) gpt-oss, all F10 arms;
+  (b) Sonnet, `rlm` and `rlm_blindfirst`; (c) blind-first false-name answers by blind reading right / wrong, both
+  models.
 
 ### F11 Post-trained RLM (`rlm_trained.py`, run dir `$S/bench/v1_rlm_trained`; README finding 34, preliminary)
 
@@ -1412,6 +1469,7 @@ F11 post-trained RLM (`sacct`, 1 A100 per generation job, 2 per judge job):
 | F8 tool-use pilot (`v1_tooluse`, 2026-12-07) | gpt-oss 0.13 (incl. smoke 0.006), judge Qwen3-32B 0.07 | 0.19 | OpenRouter |
 | F9 RLM arm (`v1_rlm`, 2026-12-07) | gpt-oss `coding_repl` 0.63, `rlm` 0.66, smoke 0.06; judge Qwen3-32B 0.46 | 1.81 | OpenRouter |
 | F10 forced name-blind RLM arms (`v1_rlm_blind`, 2026-12-07) | gpt-oss `rlm_redact` 0.60, `rlm_blindfirst` 0.75, `rlm_summary` 0.78, smoke 0.09; judge Qwen3-32B 0.30 | 2.52 | OpenRouter (two keys: 1.43 + 1.09) |
+| F10 Sonnet `rlm` + `rlm_blindfirst` (`v1_rlm_blind_sonnet`, 2026-12-07) | Sonnet `rlm` 9.78, `rlm_blindfirst` 11.89 (incl. 0.25 on two errored questions), smoke 4.22; judge Qwen3-32B 0.05 | 25.94 | OpenRouter (`~/.openrouter_key`) |
 | F12 Sonnet tool + RLM smoke (`v1_tooluse_sonnet`, `v1_rlm_sonnet`, 2026-12-07) | Sonnet tool 2.26 (incl. smoke 0.12), RLM smoke 1.37 (`coding_repl` 0.75, `rlm` 0.63; 0.74 of it on questions cut off at the cap, not recorded); judge Qwen3-32B 0.005 | 3.63 | OpenRouter |
 | F11 post-trained RLM (`v1_rlm_trained`, 2026-12-07) | none: generation and the Qwen3-32B judge ran on local vLLM (G.1) | 0.00 | – |
 
@@ -1419,8 +1477,8 @@ Without double counting the pilot rows:
 - Prime: 218.34 (v1 + pilot) + 6.88 + 21.30 + 35.09 + 16.12 = **$297.73**, consistent with the "≈ $295" in
   `hara_work.md`;
 - OpenRouter: $22.84 (mitig2 arms 1–4 + pilot) + $11.04 (Opus demo) + $6.40 (W1) + $0.19 (F8) + $1.81 (F9) + $2.52
-  (F10) + $3.63 (F12) = **$48.43**. F10's later $1.09 went to a second key (`~/.openrouter_key`; F10, "OpenRouter
-  keys").
+  (F10) + $3.63 (F12) + $25.94 (F10 Sonnet) = **$74.37**. F10's later $1.09 and all of F10 Sonnet went to a second
+  key (`~/.openrouter_key`; F10, "OpenRouter keys").
 
 Wall time: the v1 API runs took 11–28 min per model (concurrency 16), dose 6–11 min, mitigate 3–7 min (from the
 `preds/*.log` progress lines).
@@ -1593,6 +1651,20 @@ $PY -m dnaharness.bench.sonnet_tools figure --tool $X/v1_tooluse_sonnet --ref-to
 $PY -m dnaharness.bench.tooluse excerpt --run $X/v1_tooluse_sonnet --model claude-sonnet-5.5 \
     lincs_drug:U-0126:name_conflict thp1_drug:Budesonide:name_conflict
 $PY -m dnaharness.bench.rlm_arm excerpt --run $X/v1_rlm_sonnet --model claude-sonnet-5.5 --arm rlm thp1_drug:Tak-733:name_conflict
+#   F10 Sonnet: copy items.jsonl + library.json from v1_rlm_blind into v1_rlm_blind_sonnet; key via OPENROUTER_KEY_FILE
+export OPENROUTER_KEY_FILE=~/.openrouter_key
+#   smoke (login node, private TMPDIR, each arm): rlm_arm run --run $X/v1_rlm_blind_sonnet --model anthropic/claude-sonnet-5.5 \
+#     --arm rlm|rlm_blindfirst --provider '' --limit 5 --workers 3 --concurrency 3 --invoke-shim --invoke-stop \
+#     --budget-usd 1.2   (then moved to smoke/smoke2_stop/)
+for A in rlm rlm_blindfirst; do RUN=$X/v1_rlm_blind_sonnet ARM=$A SHIM=1 WORKERS=3 CONC=3 BUDGET=12 \
+    sbatch --time=04:00:00 -o $X/v1_rlm_blind_sonnet/sbatch_%j.out slurm/sonnet_tools_api.sbatch; done   # 32175120/2
+#   resume the questions that errored on the fallback prefill: same command with NOPREFILL=1 (run on the login node)
+$PY -m dnaharness.bench.rlm_arm judge --run $X/v1_rlm_blind_sonnet --budget-usd 0.6
+$PY -m dnaharness.bench.sonnet_tools f10 --run $X/v1_rlm_blind_sonnet --pilot $X/v1_tooluse_sonnet --bench $B \
+    --ref $X/v1_rlm_blind
+$PY -m dnaharness.bench.sonnet_tools figure-f10 --run $X/v1_rlm_blind_sonnet --ref $X/v1_rlm_blind
+$PY -m dnaharness.bench.rlm_arm excerpt --compact --run $X/v1_rlm_blind_sonnet --model claude-sonnet-5.5 \
+    --arm rlm_blindfirst lincs_drug:WYE-354:name_conflict lincs_drug:MLN-0128:name_conflict
 
 #   F11 post-trained RLM (RLM-Qwen3-8B, local vLLM; no API calls). Weights: huggingface-cli download
 #     mit-oasys/rlm-qwen3-8b-v0.1 --local-dir $S/models/rlm-qwen3-8b-v0.1 (CPU job 32121921)
@@ -1639,7 +1711,7 @@ $PY -m dnaharness.bench.validity figure --out $S/bench/v1_validity --fig benchma
 | `fig_why_reliability` | `bench.why analyse` (`--fig-dir` defaults to `benchmark/figures`) | `$B`, `$S/bench/v1_why` (incl. `w3/`) |
 | `fig_tooluse` | `bench.tooluse figure --fig benchmark/figures` | `$S/bench/v1_tooluse/results/tooluse.csv`, `tooluse_answers.csv` |
 | `fig_tooluse_rlm` | `bench.rlm_arm figure --fig benchmark/figures` | `$S/bench/v1_rlm/results/rlm_arm.csv`, `rlm_arm_answers.csv` |
-| `fig_rlm_blind` | `bench.rlm_arm figure-f10 --fig benchmark/figures` | `$S/bench/v1_rlm_blind/results/rlm_blind.csv`, `rlm_blind_answers.csv`, `items.jsonl` |
+| `fig_rlm_blind` | `bench.sonnet_tools figure-f10 --run $S/bench/v1_rlm_blind_sonnet --ref $S/bench/v1_rlm_blind` (gpt-oss-only version: `bench.rlm_arm figure-f10`) | `results/rlm_blind.csv`, `rlm_blind_answers.csv`, `items.jsonl` of both run dirs |
 | `fig_tooluse_sonnet` | `bench.sonnet_tools figure --tool $S/bench/v1_tooluse_sonnet --ref-tool $S/bench/v1_tooluse` | `results/tooluse.csv`, `tooluse_answers.csv` of both run dirs |
 | `fig_rlm_trained` | `bench.rlm_trained figure --run $S/bench/v1_rlm_trained --fig benchmark/figures` | `$S/bench/v1_rlm_trained/results/rlm_trained.csv`, `rlm_trained_answers.csv` |
 | `fig_validity` | `bench.validity figure` (after `bench.validity all`) | `$S/bench/v1_validity/{ladder,baselines,hallmark_tests,hallmark_profiles,splithalf,filter_null}.csv`, `benchmark/validity_expected_pathways.yaml` |

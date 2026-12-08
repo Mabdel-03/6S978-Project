@@ -49,7 +49,10 @@ F10 (appendix F10, README finding 33; preliminary): two forced name-blind arms o
                   `blind_reading`; +1 system-prompt sentence. The root may still call llm_query freely.
   rlm_summary     control: the rlm arm plus the blind call's library summary as the REPL variable `library_summary`
                   (name still shown, no blind call); +1 system-prompt sentence.
-  --invoke-shim   (Sonnet, unused so far) also run <invoke name="repl"> markup in turns with no ```repl block.
+  --invoke-shim   (Sonnet) also run <invoke name="repl"> markup in turns with no ```repl block.
+  --invoke-stop   (Sonnet) root turns stop at </invoke> (stop sequence; the tag is restored in the logged content).
+  --no-prefill    (Sonnet) rlms's max-iterations fallback ("Please provide a final answer ...", role assistant) is sent
+                  as a user turn: Sonnet 5.5 rejects a trailing assistant message (400), so capped questions errored.
     python -m dnaharness.bench.rlm_arm run --run <bench>/v1_rlm_blind --model openai/gpt-oss-120b --arm rlm_blindfirst --budget-usd 2
     python -m dnaharness.bench.rlm_arm score-f10 --run <bench>/v1_rlm_blind --f9 <bench>/v1_rlm --pilot <bench>/v1_tooluse --bench <bench>/v1
     python -m dnaharness.bench.rlm_arm figure-f10 --run <bench>/v1_rlm_blind
@@ -112,7 +115,14 @@ ARM_SENTENCE = {"rlm_redact": REDACT_SENTENCE, "rlm_blindfirst": BLIND_SENTENCE,
 
 # Sonnet (F10): Anthropic-style tool-call markup that rlms's ```repl parser ignores. With --invoke-shim, a turn
 # with NO ```repl block runs its <invoke name="repl"> blocks instead (identical blocks once, in order).
-INVOKE_RX = re.compile(r'<invoke name="repl">\s*<parameter name="code">(.*?)</parameter>\s*</invoke>', re.S)
+# The parameter name varies (code 90%, python, input, x in the smoke tests); any one-parameter block counts.
+INVOKE_RX = re.compile(r'<invoke name="repl">\s*<parameter name="[\w-]+">(.*?)</parameter>\s*</invoke>', re.S)
+
+
+# --invoke-stop: without a stop sequence Sonnet often continues an <invoke> with junk <parameter>/</invoke> markup until
+# max_tokens (7 of 67 smoke root turns, 40% of smoke cost; some junk held ```repl blocks that rlms then ran 130 times).
+# The Anthropic API ends a tool-call turn at the closing tag; this does the same, and puts the tag back.
+INVOKE_STOP = "</invoke>"
 
 
 def invoke_blocks(text: str) -> list:
@@ -546,6 +556,8 @@ class Trial:
         max_tokens = cfg.max_tokens
         extra = dict(cfg.extra_body)
         kw = dict(cfg.sampling)
+        if role == "root" and getattr(cfg, "invoke_stop", False):
+            kw["stop"] = [INVOKE_STOP]                                    # F10 Sonnet: end the turn at </invoke>
         if cfg.local:
             kw["seed"] = zlib.crc32(f"{self.it['id']}|{self.sample}|{self.arm}|{salt}".encode()) % (2 ** 31)
         last = None
@@ -612,7 +624,15 @@ class Trial:
             while k > 0 and messages[k - 1].get("role") == "user":
                 k -= 1
             ev["new_messages"] = messages[k:]                      # REPL output + "Turn i/12" since the last reply
+        if fallback and getattr(self.cfg, "no_prefill", False):   # F10 Sonnet: a trailing assistant turn is a 400
+            messages = messages[:-1] + [{**messages[-1], "role": "user"}]
+            ev["fallback_as_user"] = True
         r = self.api(messages, "root", f"root{self.n_root}{'f' if fallback else ''}")
+        if getattr(self.cfg, "invoke_stop", False):                 # F10 Sonnet: restore the stop string it ate
+            c = r["content"] or ""
+            ev["invoke_stop_hit"] = c.count("<invoke") > c.count(INVOKE_STOP)
+            if ev["invoke_stop_hit"]:
+                r["content"] = c + INVOKE_STOP
         from rlm.utils.parsing import find_code_blocks as _orig_blocks
         ev["n_invoke"] = len(invoke_blocks(r["content"]))                   # F10: Sonnet tool-call markup
         ev["n_repl_blocks"] = len(_orig_blocks(r["content"] or ""))
@@ -770,7 +790,8 @@ def run_one(it: dict, s: int, arm: str, cfg, state: State, client, prices, lib: 
             "sub_truncated": sum(e.get("finish") == "length" for e in subs),
             "cost_usd": trial.cost, "prompt_tokens": trial.pt, "completion_tokens": trial.ct,
             "secs": round(time.time() - trial.t0, 1), "providers": [e.get("provider") for e in roots + subs],
-            "invoke_shim": bool(cfg.invoke_shim),
+            "invoke_shim": bool(cfg.invoke_shim), "invoke_stop": bool(getattr(cfg, "invoke_stop", False)),
+            "no_prefill": bool(getattr(cfg, "no_prefill", False)),
             "sandbox": "unshare-rnm v2 (no network; /home,/orcd,/nfs,/tmp hidden; env ro)", "events": trial.events}
 
 
@@ -791,6 +812,8 @@ def run(a) -> None:
     cfg.model, cfg.max_tokens, cfg.local = a.model, a.max_tokens, a.base_url is not None
     cfg.max_model_len = a.max_model_len
     cfg.invoke_shim = a.invoke_shim
+    cfg.invoke_stop = a.invoke_stop
+    cfg.no_prefill = a.no_prefill
     if a.invoke_shim:
         _install_invoke_shim()
     tmp = Path(os.environ.get("TMPDIR", "/tmp"))
@@ -1737,6 +1760,10 @@ def main(argv=None):
     p.add_argument("--base-url", default=None, help="local OpenAI-compatible server (vLLM); no cost")
     p.add_argument("--invoke-shim", action="store_true",
                    help="F10 Sonnet: also run <invoke name=\"repl\"> markup in turns with no ```repl block")
+    p.add_argument("--invoke-stop", action="store_true",
+                   help="F10 Sonnet: root turns stop at </invoke> (Sonnet otherwise repeats empty invoke markup to max_tokens)")
+    p.add_argument("--no-prefill", action="store_true",
+                   help="F10 Sonnet: send rlms's max-iterations fallback message as a user turn (assistant prefill is a 400)")
     p = sub.add_parser("judge")
     p.add_argument("--run", type=Path, required=True)
     p.add_argument("--budget-usd", type=float, default=1.0)
