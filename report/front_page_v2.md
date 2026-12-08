@@ -13,7 +13,7 @@ class (genes 0.83/0.84 vs about 0.6 from the symbol alone, chance 0.10; every sc
 replicate, and shuffled labels pass no class. Gene signatures are masked of all class genes. We found and controlled
 a confound: the original knockdown question ("which complex does the gene belong to?") invites a lookup; a
 data-anchored rewording cut gpt-oss's following of a false gene name from 0.93 to 0.43 with a Python tool. On
-drugs it changed nothing.
+drugs without tools it changed nothing.
 
 [FIGURE: gene track v2, reading vs following, 4 models.]
 
@@ -26,7 +26,7 @@ drugs it changed nothing.
 3. **A tool helps when used.** With Python over the references, gpt-oss reads masked signatures at 0.86 and follows
    a false gene name 0.12 (0.04 when it ran code).
 4. **Drugs: capability ≠ use.** Frontier models read drug signatures (0.68–0.80, name hidden) yet follow a false
-   name 88–95% of the time (98–100% on 2026 data), even on drugs they read correctly (no tools). The data-anchored
+   name 88–95% of the time (98–100% on 2026 data), even on drugs they read correctly (no tools). The anchored
    rewording changes nothing (0.91–0.96 to 0.93–0.95, four models).
 5. **More data and specialist models don't fix it.** Given the raw data as files, gpt-oss follows false drug names
    more (0.29 to 0.46): it looks up the named compound to confirm the label. No biology-specialised model
@@ -38,4 +38,4 @@ drugs it changed nothing.
 on genes; 6/16 pre-registered gene pathways confirmed.
 
 ---
-Word count: 399 words (title through Limits; excluding the header line, the figure placeholder and this line; counted with `wc -w`, so ranges like 0.19–0.35 count as one word).
+Word count: 401 words (title through Limits; excluding the header line, the figure placeholder and this line; counted with `wc -w`, so ranges like 0.19–0.35 count as one word).
