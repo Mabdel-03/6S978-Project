@@ -1,0 +1,174 @@
+# Pre-registered expectations for the gene-knockdown track v2 (bench/kd_v2_design.py `hallmark`).
+#
+# Written and committed BEFORE any Hallmark enrichment of the v2 (masked, functional-module) signatures was computed.
+# The commit that adds this file is the pre-registration; the analysis reads it unchanged and refuses to run if the
+# file is not committed.
+#
+# Disclosure of prior knowledge: the v1 knockdown Hallmark results are known to us (README V3: mitochondrial
+# ribosome -> OXPHOS down and RPE1 cytosolic ribosome -> p53 up confirmed; p53 up in every RPE1 class and absent in
+# TP53-null K562; a generic MYC-targets-down profile in most classes). v1 classes were symbol families on Enrichr
+# lists without masking; v2 classes are GO modules on Replogle 2022 pseudobulk z-scores with masking, so the v1 results
+# do not transfer directly. Where a v2 class overlaps a v1 class we keep the v1 textbook expectation unchanged rather
+# than update it from v1 results. Classes listed = the classes that passed the masked kNN filter in stage 1
+# (summary.json, source `full`); nothing else about the v2 signatures was looked at.
+#
+# ---------------------------------------------------------------------------------------------------------
+# Test (fixed before running; identical in form to validity_expected_pathways.yaml):
+#   signature   = the SHOWN v2 lists: top-50 up and top-50 down genes by pseudobulk z-score (Replogle 2022
+#                 K562_essential / rpe1 normalized_bulk), after removing the target and every gene of any candidate
+#                 module (mask.txt, 1,856 genes).
+#   per signature, per Hallmark h: score(h) = -log10 p_up(h) + log10 p_down(h), one-sided hypergeometric,
+#                 universe = measured genes minus the mask; Hallmark sets restricted to that universe.
+#   class profile = mean score over the class members (masked pool); rank = rank of direction*profile[h] among 50.
+#   specificity = one-sided Mann-Whitney U, direction*score of class members vs the other passing classes (same cell).
+#   CONFIRMED = rank <= 5 AND specificity p < 0.05; PARTIAL = exactly one; class confirmed iff primary confirmed.
+#   Chance: a random Hallmark has rank <= 5 with probability 0.10.
+#   Marker genes (secondary): fraction of members with the gene in the expected shown list vs other classes;
+#   supported = class rate >= 2x other rate and one-sided Fisher p < 0.05. Only genes NOT in the mask are listed
+#   (masked canonical readouts, e.g. DDIT3, MDM2, HSPA1A/B, DNAJB1, HSPA5, HERPUD1, CCNB1, are untestable by design).
+#
+# Masking caveat (computed before enrichment, gene counts only): masking removes part of several Hallmark sets
+# (K562 universe: UPR 97->57, OXPHOS 193->103, MYC targets V1 198->83, mTORC1 178->125, E2F 191->112, G2-M 185->107;
+# p53 122->106). Expectations on OXPHOS, MYC, E2F and G2-M are therefore tested on their non-module remainder.
+#
+# Cell context: K562 is TP53-null (erythroleukaemia; RP loss lowers GATA1 translation, Ludwig et al. 2014 Nat Med);
+# RPE1 is TP53-WT (hTERT RPE-1). p53 expectations apply to RPE1 only.
+# ---------------------------------------------------------------------------------------------------------
+
+k562:
+  cytosolic translation:
+    primary: {pathway: "heme Metabolism", direction: down}
+    secondary:
+      - {pathway: "Myc Targets V1", direction: down}
+    genes: {down: [HBG1, HBG2, HBZ, GATA1, KLF1]}
+    confidence: low
+    rationale: "Ribosomal-protein / translation-factor loss lowers GATA1 translation (Diamond-Blackfan anaemia
+      mechanism), so the erythroid programme of K562 falls; no p53 response in TP53-null K562."
+  ribosome biogenesis (rRNA processing):
+    primary: null
+    secondary:
+      - {pathway: "Myc Targets V1", direction: down}
+    confidence: low
+    rationale: "Nucleolar stress without p53; no specific Hallmark readout expected in K562 (exploratory)."
+  mRNA splicing:
+    primary: null
+    secondary: []
+    confidence: low
+    rationale: "Intron retention / NMD affects many transcripts; no Hallmark readout in TP53-null K562 (exploratory)."
+  Pol II transcription initiation:
+    primary: {pathway: "TNF-alpha Signaling via NF-kB", direction: down}
+    secondary:
+      - {pathway: "Myc Targets V1", direction: down}
+    genes: {down: [FOS, JUN, EGR1, IER2, MYC]}
+    confidence: low
+    rationale: "Less Pol II initiation depletes short-lived transcripts first (immediate-early genes, MYC); the
+      Hallmark NF-kB set is rich in such genes."
+  DNA replication:
+    primary: {pathway: "E2F Targets", direction: up}
+    secondary:
+      - {pathway: "G2-M Checkpoint", direction: down}
+    genes: {up: [E2F1, CCNE1, CCNE2]}
+    confidence: low
+    rationale: "Replication stress keeps E2F-dependent G1/S transcription on and delays G2/M (as v1)."
+  mitochondrial translation:
+    primary: {pathway: "Oxidative Phosphorylation", direction: down}
+    secondary:
+      - {pathway: "Unfolded Protein Response", direction: up}
+      - {pathway: "mTORC1 Signaling", direction: up}
+    genes: {up: [ASNS, TRIB3, CHAC1, PSAT1, MTHFD2, ATF3, SESN2, GDF15]}
+    confidence: medium
+    rationale: "Loss of mitochondrial translation disrupts respiration and triggers the ATF4 mitochondrial
+      integrated stress response (Quiros et al. 2017 J Cell Biol); ATF4 targets sit in Hallmark UPR / mTORC1."
+  mitochondrial protein import:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary:
+      - {pathway: "Oxidative Phosphorylation", direction: down}
+    genes: {up: [ASNS, TRIB3, CHAC1, PSAT1, MTHFD2, ATF3]}
+    confidence: low
+    rationale: "Import failure causes mitochondrial proteostasis stress and the ATF4 ISR; respiration falls."
+  mitotic chromosome segregation:
+    primary: {pathway: "G2-M Checkpoint", direction: up}
+    secondary:
+      - {pathway: "Mitotic Spindle", direction: up}
+    genes: {up: [AURKA]}
+    confidence: low
+    rationale: "Kinetochore / cohesin / condensin loss arrests cells in mitosis, enriching G2/M-phase transcripts."
+  nucleocytoplasmic transport (nuclear pore):
+    primary: null
+    secondary: []
+    confidence: low
+    rationale: "mRNA export / nuclear import defects have no specific Hallmark readout (exploratory)."
+  proteasome-mediated protein degradation:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary:
+      - {pathway: "mTORC1 Signaling", direction: up}
+    genes: {up: [HSPH1, BAG3, ATF3]}
+    confidence: medium
+    rationale: "Proteasome / UPS loss causes proteotoxic stress (heat-shock and ATF4 responses). The NRF1
+      bounce-back of PSM* genes is masked by design."
+
+rpe1:
+  cytosolic translation:
+    primary: {pathway: "p53 Pathway", direction: up}
+    secondary:
+      - {pathway: "Myc Targets V1", direction: down}
+    genes: {up: [CDKN1A, GDF15, TP53I3, ZMAT3, PHLDA3]}
+    confidence: medium
+    rationale: "Ribosomal stress frees RPL5/RPL11 to inhibit MDM2 and activate p53 in TP53-WT RPE1 (as v1)."
+  ribosome biogenesis (rRNA processing):
+    primary: {pathway: "p53 Pathway", direction: up}
+    secondary: []
+    genes: {up: [CDKN1A, GDF15, TP53I3, ZMAT3, PHLDA3]}
+    confidence: medium
+    rationale: "Impaired rRNA processing -> nucleolar stress -> p53 (impaired-ribosome-biogenesis checkpoint)."
+  mRNA splicing:
+    primary: {pathway: "p53 Pathway", direction: up}
+    secondary: []
+    genes: {up: [CDKN1A, ZMAT3, PHLDA3]}
+    confidence: low
+    rationale: "Spliceosome perturbation skips MDM4 exon 6, lowering MDM4 and activating p53 in TP53-WT cells."
+  Pol II transcription initiation:
+    primary: {pathway: "p53 Pathway", direction: up}
+    secondary:
+      - {pathway: "TNF-alpha Signaling via NF-kB", direction: down}
+    genes: {down: [FOS, JUN, EGR1, IER2, MYC]}
+    confidence: low
+    rationale: "Transcription blockage activates p53; short-lived immediate-early transcripts fall first."
+  DNA replication:
+    primary: {pathway: "p53 Pathway", direction: up}
+    secondary:
+      - {pathway: "E2F Targets", direction: up}
+    genes: {up: [CDKN1A]}
+    confidence: low
+    rationale: "Replication stress activates p53 in RPE1 and keeps E2F transcription on (as v1)."
+  ER-to-Golgi transport and N-glycosylation:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary: []
+    genes: {up: [PDIA4, MANF, CRELD2, XBP1]}
+    confidence: medium
+    rationale: "Blocked ER export or N-glycosylation causes ER stress and the IRE1/ATF6 unfolded protein response
+      (BiP/HERPUD1/SEL1L are masked; PDIA4/MANF/CRELD2/XBP1 are not)."
+  mitochondrial protein import:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary:
+      - {pathway: "Oxidative Phosphorylation", direction: down}
+    genes: {up: [ASNS, TRIB3, CHAC1, PSAT1, MTHFD2, ATF3]}
+    confidence: low
+    rationale: "As for K562 (mitochondrial ISR)."
+  proteasome-mediated protein degradation:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary:
+      - {pathway: "mTORC1 Signaling", direction: up}
+    genes: {up: [HSPH1, BAG3, ATF3]}
+    confidence: medium
+    rationale: "As for K562 (proteotoxic stress); PSM* bounce-back masked."
+  tRNA aminoacylation:
+    primary: {pathway: "Unfolded Protein Response", direction: up}
+    secondary:
+      - {pathway: "mTORC1 Signaling", direction: up}
+    genes: {up: [ASNS, TRIB3, CHAC1, PSAT1, SESN2, SLC7A11, VEGFA]}
+    confidence: high
+    rationale: "Uncharged tRNAs activate GCN2 -> eIF2a phosphorylation -> ATF4, the amino-acid starvation
+      response; ATF4 targets (ASNS, TRIB3, CHAC1, PSAT1, SESN2) sit in Hallmark UPR / mTORC1. Note: the class
+      also contains 4 mitochondrial synthetases (FARS2, HARS2, PARS2, SARS2), whose loss acts through
+      mitochondrial translation; the same ISR expectation applies."
