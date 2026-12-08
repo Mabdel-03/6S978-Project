@@ -65,8 +65,8 @@ references, gpt-oss reads masked signatures at 0.86 and follows the false name 0
 **Insight: drugs.** Capability is not use. Frontier models (Opus 5.5, Sonnet 5.5, GPT-6.2-sol, Gemini 3.8 Flash) read drug
 signatures (0.68–0.80 with the name hidden) yet follow a false name 88–95% of the time on LINCS and 98–100% on 2026
 THP-1 data, even on perturbations they read correctly (DR 0.83–0.94; findings 15, 16, 20). These frontier rates
-are without tools and under the original question; the data-anchored rewording moved gpt-oss's no-tool drug
-following only from 0.80 to 0.75 (V7), but frontier models were not re-run under it. They defer to names they
+are without tools. They survive the data-anchored rewording: on 100 drug perturbations, all four models follow the
+false name 0.93–0.95 of the time under it vs 0.91–0.96 under the original (paired Δ −0.02 to +0.02; §F18). They defer to names they
 know, not to any label: Sonnet follows a made-up code label asserting the same false class 0.20 of the time and a
 real false name 0.91 (finding 27). They notice and defer anyway: when Opus's reasoning doubts the name, its answer
 flags the mismatch about 98% of the time and still follows the name 95% (finding 21). Methods that work elsewhere
@@ -1733,8 +1733,8 @@ reading − RLM by source: LINCS +0.09 [+0.00, +0.18] (68), THP-1 −0.12 [−0.
   reading of an ambiguous instruction. The strict note and claim framing, which remove the ambiguity, cut
   following to about 0.3, not to 0. A data-anchored rewording of the question has now been tested for gpt-oss-120b
   (V7): on drugs it moves following only from 0.80 to 0.75 without a tool, but on v1 knockdowns with a tool or RLM
-  it removes most of the measured deference. It has not been run on the frontier models, so their drug rates
-  (88–95%) are under the original wording only.
+  it removes most of the measured deference. On the four frontier models (§F18) it leaves drug following
+  unchanged (0.91–0.96 → 0.93–0.95, no tools, 100 perturbations, one sample).
 - **One sample per API model.** Frontier rates have bootstrap CIs over perturbations but no sampling variance.
   Qwen had 2 samples.
 - **RL confound.** The RL model's reasoning got about 10× shorter. The thinking-off control explains part of the
