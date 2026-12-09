@@ -119,8 +119,9 @@ The judges, rubric, request bodies, blinding, ledger, adjudication and battery a
 - **Handling.**
   - HTTP 402 raises `JudgeCreditsExhausted`. The round stops with no result recorded, no retry pass consumed and
     nothing frozen; the CLI exits 9 (`blocked_insufficient_credits`), and a re-run resumes.
-  - `--batch-chunk N` submits at most N requests per batch and collects each batch before submitting the next. Dev
-    rounds use N = 200, reserving about $66 for Fable instead of about $515 for 1,559 requests at once.
+  - `--batch-chunk N` submits at most N requests per batch and collects each batch before submitting the next. As
+    run: battery-r4 N = 9; dev-r1 Fable and adjudicator N = 100 (about $33 reserved at a time instead of about $515
+    for 1,559 requests at once); the Fable retest N = 50.
   - `max_tokens` is unchanged, because it is a protocol parameter.
 - **Tests.**
   - `test_http_402_stops_the_round_without_recording_or_freezing`

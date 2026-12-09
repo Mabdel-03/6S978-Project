@@ -342,6 +342,11 @@ def test_agreement_statistics():
     assert cl["dimensions"]["input_grounding"]["krippendorff_alpha_ordinal"] == d["krippendorff_alpha_ordinal"]
     assert cl["bootstrap"]["cluster"] == "given" and cl["bootstrap"]["n_clusters"] == 3
     assert rep["bootstrap"]["n_clusters"] == 7
+    assert cl["bootstrap"]["few_clusters"] is True and rep["bootstrap"]["few_clusters"] is True
+    assert ag.agreement_report("mechanism", A, B, draws=20, seed=1, min_clusters=3)["bootstrap"]["few_clusters"] is False
+    # the report is written with plain json: every value must be a builtin (numpy bools/floats are not)
+    assert type(d["low_reliability"]) is bool and type(d["krippendorff_alpha_ordinal"]) is float
+    assert json.loads(json.dumps(rep, allow_nan=False)) == rep
 
 
 # ------------------------------------------------------------------------------------------------ precheck

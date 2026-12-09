@@ -50,7 +50,7 @@ def krippendorff_alpha_ordinal(a: Sequence[int], b: Sequence[int], k: int = 3) -
     de = float((np.outer(nc, nc) * d2).sum())
     if de == 0:
         return None
-    return 1.0 - (n - 1) * float((o * d2).sum()) / de
+    return 1.0 - float(n - 1) * float((o * d2).sum()) / de
 
 
 def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float | None:
@@ -133,7 +133,7 @@ def _bootstrap(fn: Callable[[list], dict], per_item: list, draws: int, seed: int
 
 def agreement_report(kind: str, A: dict[str, dict], B: dict[str, dict], *, draws: int = 2000,
                      seed: int = 20261207, low_alpha: float = 0.6,
-                     clusters: dict[str, str] | None = None) -> dict[str, Any]:
+                     clusters: dict[str, str] | None = None, min_clusters: int = 10) -> dict[str, Any]:
     """A, B: item_id -> host verdict dict for two judges (or one judge's two retest rounds).
 
     ``clusters``: item_id -> cluster key (e.g. the episode); the bootstrap then resamples clusters, not items.
@@ -152,7 +152,9 @@ def agreement_report(kind: str, A: dict[str, dict], B: dict[str, dict], *, draws
         m["ci95"] = ci.get(d, {})
         a = m.get("krippendorff_alpha_ordinal")
         if a is not None:
-            m["low_reliability"] = a < low_alpha
+            m["low_reliability"] = bool(a < low_alpha)
     return {"kind": kind, "n_items": len(items), "only_a": len(set(A) - set(B)), "only_b": len(set(B) - set(A)),
             "dimensions": point, "bootstrap": {"draws": draws, "seed": seed, "cluster": cluster,
-                                               "n_clusters": len(units)}}
+                                               "n_clusters": len(units),
+                                               # a resampling CI over a handful of clusters is not an interval
+                                               "few_clusters": len(units) < min_clusters}}
