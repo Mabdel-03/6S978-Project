@@ -199,3 +199,62 @@ CellGemma on Tahoe) is a separate axis, recorded on the cards.
   releases is a separate decision.
 - D11 P09 and P06 carry the plate/dose confound and the study shift. D09 P09t depends on KD-1, and any change to
   KD-1 is a new label version.
+
+## Amendment 2026-12-09: close-out (titration, sufficiency, receipt)
+
+**Why GX-b was still open.** The 2026-12-07 label phase (jobs 32043460–32043476) completed responsiveness, D08 and
+D09 labels, interactions, the 50 D11 dose builds and the 49 D11 contrast builds. `gx titration` (job 32043471) then
+failed with `KeyError: 'pop from an empty set'` in `build_titration_labels`: the series' held-out partition was
+popped from a one-element set once per panel gene, so the second gene raised. `sufficiency` and `receipt` depend on
+it and never ran. No P09t file had been written.
+
+**Fixes. No rule, threshold, fold, pair or policy changed.**
+1. `data/titration.py`: the held-out partition is read once per series. New end-to-end test on a synthetic store,
+   `test_titration_labels_end_to_end_every_panel_row_carries_the_series_partition`, which fails before the fix.
+2. `gx sufficiency` and empty contexts: a context with no series writes a zero-row label file with no columns. The
+   one case is D11 NCI-H596 (CVCL_1571): 1 QC-passing arm, median 13 cells per arm, so no complete dose series.
+   Such files are now skipped and listed under `empty_label_files` instead of raising a schema error
+   (`read_label_partitions`, `test_empty_label_files_are_skipped_and_named_and_test_rows_never_read`).
+3. `gx sufficiency` P06 margin: P06 was judged at ε_C = 0.10, a sensitivity margin. Class sufficiency is judged at
+   the primary margin (DR-037), and the P06 primary margin is ε_C = 0.15 (§6, `configs/contrasts.yaml`). The verdict
+   now reads the column of `primary_contrast_margin` (`label_c015`), and 0.10 and 0.20 are reported as sensitivity
+   (`test_p06_sufficiency_is_judged_at_the_frozen_primary_contrast_margin`). The correction is stricter: D11 P06
+   moves from sufficient (at 0.10) to `class_deficient`.
+
+**Inputs unchanged.**
+- Every GX split file's `core_file_sha256` equals the current core split file, so no core assignment moved.
+- KD-1, the fold rules and the P06 pairs are as frozen.
+- The P09t label, shape and panel files were rebuilt byte-identical in three runs.
+
+**Run.** `$PE/runs/_plans/gxb/finish.sh` runs titration, sufficiency and receipt between two runs of
+`hash_guard.py`. Final job 32312432 (ou_bcs_normal, 46 s). The guard shows 199/199 protected core files unchanged
+within the run, and also unchanged relative to the guard taken before the 2026-12-07 label phase (03:04Z).
+Artifacts:
+- `class_sufficiency.json`, sha256 `334f0a927e8f2ff2…`
+- `gxb_receipt.json`, sha256 `5e789bdd92e6538b…`: 55 stores and 161 label files.
+
+**Class sufficiency.** The verdict is computed on train/dev rows only (test is never read), and requires each of
+up/down/equivalent_mean to be ≥ 10% of determinate labels:
+
+| Family · source | Label | Determinate | up / down / equivalent % | Verdict |
+|---|---|---|---|---|
+| P03 · D08 (G01) | ε 0.10 | 6,215 | 2.5 / 5.3 / 92.2 | class_deficient |
+| P03 · D09 (G01) | ε 0.10 | 2,242 | 3.3 / 8.0 / 88.6 | class_deficient |
+| P07 · D08 (exp6 doubles, G06) | ε 0.10 | 774 | 2.3 / 2.7 / 95.0 | class_deficient |
+| P08 · D08 (interaction) | ε 0.10 | 182 | 0.5 / 1.1 / 98.4 | class_deficient |
+| P06 · D11 (49 pairs, G01) | ε_C 0.15 (primary) | 67,411 | 2.2 / 3.1 / 94.7 | class_deficient (ε_C 0.10: 13.0 / 17.1 / 70.0; ε_C 0.20: 0.8 / 1.1 / 98.1) |
+| P09 · D11 (G08 train rows) | ε 0.10 | 375,698 | 18.9 / 15.1 / 65.9 | **sufficient**; `dose_plate_confounded` |
+| P09t · D09 (G08t train rows) | ε 0.10 | 3,440 | 2.4 / 6.0 / 91.6 | class_deficient |
+
+**P09t.**
+- Each of G08ti and G08te has 25 series and 48 panel genes per level.
+- Shapes over all partitions:
+  - G08ti: unresolved 970, flat 227, monotone decreasing 2, monotone increasing 1.
+  - G08te: unresolved 976, flat 213, monotone decreasing 7, monotone increasing 4.
+- Graded knockdown rarely gives a resolved monotone response on the panel genes.
+
+**Consequence.**
+- Under DR-037, a `class_deficient` cell is reported with its class distribution and is never a single-source
+  headline.
+- Of the extended families, only D11 P09 may headline, and it carries the dose–plate confound (§3).
+- The extended families are still outside `tasks build` (see Consequences).

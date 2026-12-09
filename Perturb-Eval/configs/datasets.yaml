@@ -140,8 +140,7 @@ sources:
                 qc_plan: "good_coverage & single identity; >=50 cells per guide; integral counts proven", card: docs/dataset_cards/D09.md}
     exposure_note: "cellgemma_e4b exposure_possible (shares guides, targets and cell line with D02 = Replogle 2022)"
     lineage_parents: [D02]
-    unresolved: ["P09t knockdown-strength rule (measured target knockdown; freeze before use)",
-                 "redistribution (GEO)"]
+    unresolved: ["redistribution (GEO)"]  # P09t strength rule resolved: KD-1, frozen before use (DR-031 §4)
   D10:
     title: "Parse 10M PBMC cytokines (extended)"
     doi_or_url: "https://www.parsebiosciences.com/datasets/10-million-human-pbmcs-in-a-single-experiment/"
@@ -167,5 +166,4 @@ sources:
                 qc_plan: "plate-matched DMSO_TF; pass_filter=full; >=50 cells per arm; integrality at store build",
                 subset: configs/selections/D11_tahoe_subset.yaml, card: docs/dataset_cards/D11.md}
     exposure_note: "cellgemma_e4b exposure_confirmed (Tahoe in training data)"
-    unresolved: ["ChEMBL audit of single primary targets before P10 (Tahoe targets are GPT-4o + MedChemExpress)",
-                 "raw-count integrality of float32 expressions: sampled check passed (25 shards); full pass at store build"]
+    unresolved: ["ChEMBL audit of single primary targets before P10 (Tahoe targets are GPT-4o + MedChemExpress)"]  # integrality: full pass at GX-b store build (DR-031)

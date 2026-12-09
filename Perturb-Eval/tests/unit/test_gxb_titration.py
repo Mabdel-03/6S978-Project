@@ -98,3 +98,52 @@ def test_shape_over_any_level_order():
     assert dose_shape(["equivalent_mean", "up", "up"]) == "unresolved"  # 3 labels never fit the 4-dose D06 order
     assert dose_shape(["down", "equivalent_mean", "down", "down", "down"], (1, 2, 3, 4, 5)) == "nonmonotone"
     assert len(DOSE_ORDER_NM) == 4
+
+
+def test_titration_labels_end_to_end_every_panel_row_carries_the_series_partition(tmp_path, weissman_writer,
+                                                                                   hgnc_mini):
+    """build_titration_labels on a real synthetic store: the three treated arms are KD-1 levels 1-3 of one series,
+    level 2 held out. Every panel row (one per panel gene, several genes) carries that partition (regression: the
+    partition was popped from a one-element set once per gene, so a multi-gene panel raised KeyError)."""
+    from perturb_eval.data.build import construct_table, load_field_maps, map_features
+    from perturb_eval.data.csr_store import CSRStore, build_store
+    from perturb_eval.data.effects import LabelPolicy
+    from perturb_eval.data.labels import parents_of, responsiveness_by_profile
+    from perturb_eval.data.outcomes import Outcomes, compute_context
+    from perturb_eval.data.titration import build_titration_labels
+
+    pol = LabelPolicy(bootstrap_draws=200)
+    rng = np.random.default_rng(7)
+    spec = [("ATF6", "1_ATF6_P1_ENSG00000118217", "ENSG00000118217", 120),
+            ("KLF1", "3_KLF1_P1P2_ENSG00000105610", "ENSG00000105610", 100),
+            ("ERN1", "2_ERN1_P1_ENSG00000178607", "ENSG00000178607", 90),
+            ("non-targeting", "non-targeting_0001", "non-targeting", 500)]
+    weissman_writer(tmp_path / "w.h5ad", spec, rng, mu=[40, 30, 0.5, 20, 30, 60],
+                    effects={"ATF6": {0: 0.2, 5: 1 / 3}, "KLF1": {3: 3.0}, "ERN1": {1: 0.3, 5: 0.5}})
+    fmt = load_field_maps()["formats"]["weissman_author_raw"]
+    build_store(tmp_path / "w.h5ad", tmp_path / "s", source_id="DX", source_sha256="a" * 64,
+                sort_cols=list(fmt["sort_cols"]), scratch_root=tmp_path / "scr")
+    st = CSRStore(tmp_path / "s")
+    f = map_features(st.var, fmt, hgnc_mini, st.manifest["var_index"])
+    c = construct_table(st, fmt, {"cell_line": "K562"}, "DX", "w.h5ad", hgnc_mini, f)
+    ctx = c.context_key.iloc[0]
+    compute_context(st, c, f, fmt, pol, tmp_path / "o.npz", source_id="DX", context_key=ctx)
+    o = Outcomes(tmp_path / "o.npz")
+    par = parents_of(c, "DX", "w")
+    tgt = str(par.hgnc_id.iloc[0])  # the series target; the panel excludes it
+    strength = pd.DataFrame({"context_key": ctx, "target_hgnc": tgt, "series_status": "series",
+                             "level_rank": [1, 2, 3], "node": list(par.node), "condition_id": list(par.condition_id),
+                             "kd": [0.2, 0.5, 0.8], "guide": ["g1", "g2", "g3"]})
+    splits = {"G08ti": {n: ("test" if k == 2 else "train") for k, n in zip(strength.level_rank, strength.node)}}
+    resp = responsiveness_by_profile([{"cid": ctx, "outcomes": o, "parents": par}], splits, pol)
+    rep = build_titration_labels("DX", "w", ctx, st, c, f, fmt, o, strength, splits,
+                                 {p: v for (p, _), v in resp.items()}, pol, "vtest", tmp_path / "lab.parquet",
+                                 tmp_path / "pan.parquet", hgnc_mini, profiles=("G08ti",))
+    pan = pd.read_parquet(tmp_path / "pan.parquet")
+    lab = pd.read_parquet(tmp_path / "lab.parquet")
+    assert rep["stats"] == {"G08ti:series": 1}
+    assert len(pan) > 1 and set(pan.partition) == {"test"}
+    assert sorted(set(lab.level_rank)) == [1, 2, 3] and len(lab) == 3 * len(pan)
+    assert set(lab.loc[lab.level_rank == 2, "partition"]) == {"test"}
+    assert set(lab.loc[lab.level_rank != 2, "partition"]) == {"train"}
+

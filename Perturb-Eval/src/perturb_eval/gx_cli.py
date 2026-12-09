@@ -892,6 +892,31 @@ def _shares(labels) -> dict[str, Any]:
             "ineligible": int(cnt.get("ineligible", 0))}
 
 
+def contrast_primary_column() -> str:
+    """Label column of the frozen primary contrast margin (configs/contrasts.yaml), e.g. 0.15 -> label_c015."""
+    import yaml
+
+    m = float(yaml.safe_load((PKG_ROOT / "configs" / "contrasts.yaml").read_text())["primary_contrast_margin"])
+    return f"label_c{round(m * 100):03d}"
+
+
+def read_label_partitions(paths, cols: list[str], parts: list[str], filt=None):
+    """Rows of the given partitions from label parquets. A context that yields no series writes a zero-row file with
+    no columns (e.g. a D11 cell line without one complete QC-passing dose series): it holds no labels, so it is
+    skipped and its file name returned, never read as a schema error and never silently counted."""
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    frames, empty = [], []
+    for p in paths:
+        if pq.read_metadata(p).num_rows == 0:
+            empty.append(Path(p).name)
+            continue
+        df = pd.read_parquet(p, columns=cols, filters=[("partition", "in", parts)])
+        frames.append(df if filt is None else filt(df))
+    return (pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=cols)), empty
+
+
 @gx_app.command("sufficiency")
 def gx_sufficiency(root: Optional[str] = typer.Option(None, "--root")) -> None:
     """Class sufficiency per family x source at epsilon 0.10 from TRAIN/DEV rows only (test is never read), the
@@ -912,11 +937,9 @@ def gx_sufficiency(root: Optional[str] = typer.Option(None, "--root")) -> None:
         out["families"].setdefault(fam, {})[sid] = rec
 
     def read(paths, cols, filt=None):
-        frames = []
-        for p in paths:
-            df = pd.read_parquet(p, columns=cols, filters=[("partition", "in", parts)])
-            frames.append(df if filt is None else filt(df))
-        return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=cols)
+        df, empty = read_label_partitions(paths, cols, parts, filt)
+        out.setdefault("empty_label_files", []).extend(empty)
+        return df
 
     for sid in ("D08", "D09", "D11"):
         ps = sorted(p for p in (L / sid).glob("*.parquet")) if (L / sid).exists() else []
@@ -950,10 +973,12 @@ def gx_sufficiency(root: Optional[str] = typer.Option(None, "--root")) -> None:
         put("P09t", "D09", _shares(df[df.eligible].label_e010) | {"note": "train-partition level rows (no dev)"})
     p6 = sorted((L / "P06").glob("*.parquet")) if (L / "P06").exists() else []
     if p6:
-        df = read(p6, ["profile", "partition", "eligible_c", "label_c010", "label_c015"])
+        prim = contrast_primary_column()  # the verdict is at the primary margin (DR-037 rule, DR-031 §6)
+        sens = [c for c in ("label_c010", "label_c015", "label_c020") if c != prim]
+        df = read(p6, ["profile", "partition", "eligible_c", prim, *sens])
         d6 = df[df.eligible_c & (df.profile == cfg["profile_for_p03"])]
-        put("P06", "D11", _shares(d6.label_c010) | {"label": "label_c010 (contrast, eps 0.10)", "n_pairs": len(p6),
-                                                    "primary_c015": _shares(d6.label_c015)})
+        put("P06", "D11", _shares(d6[prim]) | {"label": f"{prim} (contrast, primary margin)", "n_pairs": len(p6),
+                                               "sensitivity": {c: _shares(d6[c]) for c in sens}})
     sha = _write_json(gx_dir(r) / "class_sufficiency.json", out)
     _receipt({f"{f}/{s}": {"sufficient": x["class_sufficient"], "n_det": x["n_determinate"],
                            "shares": {k: round(y, 3) for k, y in x["class_shares"].items()}}

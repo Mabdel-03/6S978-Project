@@ -160,6 +160,7 @@ def build_titration_labels(sid: str, stem: str, context_key: str, store, constru
             if len(hp) != 1:
                 stats["mixed_heldout_partitions"] += 1
                 continue
+            (held_partition,) = hp  # read once per series: every panel row of the series carries it
             excl = {tgt} | {hgnc.approved[s] for s in hgnc.readthrough_constituents(tgt) if s in hgnc.approved}
             parent = f"titration:{tgt}|{context_key}"
             panel = select_panel(parent, sorted(excl), pc, set(), panel_salt(split_version, prof) + "|P09t")
@@ -185,7 +186,7 @@ def build_titration_labels(sid: str, stem: str, context_key: str, store, constru
                 shapes.append({"profile": prof, "target_hgnc": tgt, "context_key": context_key, "gene": gene,
                                "n_levels": len(order), "series_complete": True,
                                "shape": dose_shape(labs, order), "labels": "|".join(labs)})
-            prow += [{"profile": prof, "partition": hp.pop(), "target_hgnc": tgt, "context_key": context_key,
+            prow += [{"profile": prof, "partition": held_partition, "target_hgnc": tgt, "context_key": context_key,
                       "source_id": sid, "store": stem, "gene": gene, "pool": pool_of[gene], "rank": i,
                       "levels": json.dumps({str(int(k)): n for k, n in zip(g.level_rank, g.node)}, sort_keys=True)}
                      for i, gene in enumerate(panel.genes)]
