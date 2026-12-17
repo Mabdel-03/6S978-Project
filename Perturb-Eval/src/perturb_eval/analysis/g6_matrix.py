@@ -29,7 +29,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .aggregate import GAP_CLASSES
+from .aggregate import GAP_CLASSES, split_cell_key
 
 OPEN_STATES = ("incomplete", "missing")
 CLOSED_LABELS = ("blocked", "excluded", "not_built", "out_of_scope")
@@ -76,7 +76,7 @@ def _unsupported_by_family_draw(receipt_dirs: list[str], classes: tuple[str, ...
 def _measured(cells: dict[str, Any]) -> dict[tuple[str, int], dict[str, Any]]:
     out: dict[tuple[str, int], dict[str, Any]] = {}
     for key, c in cells.items():
-        _, draw, fam, _view = key.split("|")
+        _, draw, fam, _view, _variant = split_cell_key(key)
         e = out.setdefault((fam, int(draw)), {"n": 0, "status": Counter(), "pred": Counter()})
         e["n"] += int(c.get("n_episodes") or 0)
         e["status"].update(c.get("episode_status") or {})

@@ -73,6 +73,26 @@ def report_exposure_matrix(out: str = typer.Option(..., "--out", help="path of e
     p.write_text(ex.matrix_csv())
     _receipt({"exposure_matrix": str(p), "rows": len(ex.matrix_rows()), "config_sha256": ex.sha256})
 
+@report_app.command("headline-eligibility")
+def report_headline_eligibility(root: Optional[str] = typer.Option(None, "--root"),
+                                out: Optional[str] = typer.Option(None, "--out", help="default: the rules' artifact")
+                                ) -> None:
+    """Headline eligibility per family x source (DR-053 option A): Kish effective clusters per class from TRAIN/DEV
+    label rows (test is never read); count_sufficient iff every class has >= 30; DR-037 shares as class_balance."""
+    from .analysis import headline as H
+
+    r = resolve_root(root)
+    rules = H.load_rules()
+    p = Path(out) if out else r / rules["artifact"]
+    res = H.build(r, rules)
+    sha = H.write(res, p)
+    _receipt({"artifact": str(p), "sha256": sha, "rules_sha256": res["rules_sha256"], **res["summary"],
+              "cells": {k: {"status": c.get("status"), "headline": c.get("headline_eligible"),
+                            "keff_min": round(c["count"]["min_kish_eff_clusters"], 1) if "count" in c else None,
+                            "binding": (c.get("count") or {}).get("binding_class")}
+                        for k, c in res["cells"].items()}})
+
+
 for _grp in (data_app, splits_app, labels_app, tasks_app, baselines_app, gx_app):
     _grp.callback()(_deterministic_numerics)
 
@@ -516,7 +536,7 @@ def labels_build(only: Optional[list[str]] = typer.Option(None, "--only"),
         panels = r / "derived" / "panels" / v / sid / f"{npz.stem}.parquet"  # outcome-blind, label-free
         rep = build_context_labels(sid, stem, ctx, CSRStore(store_path_of(r, sid, fname)), cons, feats, fmt,
                                    Outcomes(npz), splits, resp, kn, hgnc.symbol, pol, v, dest, nt_pseudo=nt_pseudo,
-                                   panels_path=panels)
+                                   panels_path=panels, approved=hgnc.approved)
         out[dest.name] = {k: rep[k] for k in ("n_rows", "n_parents", "labels_sha256")} | {
             "nt_null": rep["nt_null"].get("frac_panels_with_directional_call")}
     _receipt(out)
@@ -650,7 +670,7 @@ def labels_contrasts(pair: Optional[list[str]] = typer.Option(None, "--pair"),
                 resp[(prof, tag)] = {"frac": z["frac"], "n_train": int(z["n_train"]), "source": str(z["source"])}
         rep = build_pair_labels(p, a, b, splits, resp, kn, pol, v,
                                 r / "derived" / "labels" / v / "P06" / f"{p['id']}.parquet",
-                                r / "derived" / "panels" / v / "P06" / f"{p['id']}.parquet")
+                                r / "derived" / "panels" / v / "P06" / f"{p['id']}.parquet", approved=hgnc.approved)
         out[p["id"]] = {k: rep[k] for k in ("n_matched_pairs", "stats", "labels_sha256")}
     _receipt(out)
 
@@ -1692,6 +1712,41 @@ def run_pilot_plan(name: str = typer.Option("pilot_g6", "--name"), root: Optiona
     except PlanChanged as e:
         print(f"[pilot-plan] HARD STOP: {e}", file=sys.stderr)
         raise SystemExit(3)
+
+
+@run_app.command("final-plan")
+def run_final_plan(root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Freeze the G9 final-grid cohorts (configs/runs/final_g9.yaml, DR-054) under runs/_plans/final_g9/: TEST units,
+    outcome-blind salted order, pilot-lineage and inventory exposure filtered from gold provenance only (exit 3 if a
+    written cohort or id file would change)."""
+    from .runs.final import write_plan as _write_final
+    from .runs.pilot import PlanChanged
+
+    try:
+        _receipt(_write_final(resolve_root(root)))
+    except PlanChanged as e:
+        print(f"[final-plan] HARD STOP: {e}", file=sys.stderr)
+        raise SystemExit(3)
+
+
+@run_app.command("freeze-comparators")
+def run_freeze_comparators(run_id: str = typer.Option(..., "--run-id"),
+                           report: str = typer.Option(..., "--report",
+                                                      help="summary.json of a FULL dev `baselines episodes` run"),
+                           root: Optional[str] = typer.Option(None, "--root")) -> None:
+    """Freeze the registry's B* comparators (dev-best baseline + fit-manifest sha) to runs/<run>/primary/
+    comparators.json before any test prediction of that run (DR-044, DR-054; exit 3 if it would change or the run
+    has begun)."""
+    from .runs.final import freeze_comparators
+    from .runs.pilot import PlanChanged
+
+    try:
+        rec = freeze_comparators(resolve_root(root), run_id, Path(report))
+    except PlanChanged as e:
+        print(f"[freeze-comparators] HARD STOP: {e}", file=sys.stderr)
+        raise SystemExit(3)
+    _receipt({k: {"best": v["best"], "values": v["values"], "fit_manifest_sha256": v["fit_manifest_sha256"]}
+              for k, v in rec["comparators"].items()} | {"fixed": rec["fixed_comparators"]})
 
 
 @run_app.command("pilot-exposure")

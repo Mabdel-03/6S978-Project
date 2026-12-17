@@ -4,7 +4,7 @@ scorer changes.
 ``perturb-eval run freeze --system S ... --release R ...`` writes ``configs/runs/final_freeze.json`` once (O_EXCL; a
 second freeze needs the file moved aside, which is itself a recorded change). It records:
 
-* per system: the registry revision (``UNRESOLVED`` refuses the freeze; a registry-``blocked`` system is listed under
+* per system: the registry revision (an adapted fine-tune: its locked files digest; ``UNRESOLVED`` refuses the freeze; a registry-``blocked`` system is listed under
   ``excluded`` with its reason, never frozen), the model manifest hash, and the system config hash for its production
   engine (which already covers serving, decoding, prompt helpers, calibrators and the text protocol);
 * globally: the text protocol hash, the scorer version with its locked tree hash, and the sha256 of every config file
@@ -30,7 +30,8 @@ FREEZE_VERSION = "pe-freeze-1"
 FREEZE_PATH = CONFIG_DIR / "runs" / "final_freeze.json"
 GLOBAL_CONFIGS = ("labels.yaml", "tasks.yaml", "programs.yaml", "contrasts.yaml", "datasets.yaml", "i02.yaml",
                   "mechanism.yaml", "gx.yaml", "models/systems.yaml", "models/serving.yaml", "models/cellgemma.yaml",
-                  "models/parity.yaml", "exposure/checkpoints.yaml", "runs/core_primary_comparisons.yaml")
+                  "models/parity.yaml", "exposure/checkpoints.yaml", "runs/core_primary_comparisons.yaml",
+                  "runs/headline_rules.yaml", "runs/final_g9.yaml")
 GLOBAL_DIRS = ("splits", "mechanism_refs", "selections", "review")
 
 
@@ -70,6 +71,15 @@ def system_identity(system: str) -> dict[str, Any]:
     if reg.get("blocked"):
         return {"blocked": reg["blocked"]}
     rev = reg.get("revision")
+    if rev is None and reg.get("regime") == "adapted":
+        # a local train-only fine-tune has no hub revision: its identity is the locked files digest
+        # (locks/models/<system>.json `revision`, which the model manifest also covers); no lock -> unresolved
+        from ..models.manifest import ManifestError, load_lock
+
+        try:
+            rev = load_lock(system).get("revision")
+        except ManifestError:
+            rev = None
     if rev in (None, "", "UNRESOLVED") and reg.get("class") != "composite":
         raise FreezeRefusal(f"{system}: model revision is unresolved")
     eng = engine_for(system)

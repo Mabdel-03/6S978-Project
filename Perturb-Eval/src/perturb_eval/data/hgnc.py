@@ -22,6 +22,20 @@ def strip_ensembl_version(x: str) -> str | None:
     return m.group(1) if m else None
 
 
+def readthrough_ids(field: object, approved: dict[str, str]) -> list[str]:
+    """HGNC IDs of a construct's readthrough constituents, sorted.
+
+    ``data.build`` stores ``readthrough_constituents`` as approved SYMBOLS joined by "|" (e.g. "RPS10|NUDT3"), while
+    every exclusion (panel ``exclude``, P04 ``target`` mask) compares HGNC IDs. Comparing the raw symbols matched
+    nothing, so constituents were never masked (audit B1, DR-055). ``approved`` is ``HGNC.approved`` (symbol -> ID);
+    an unknown symbol is an error, never silently dropped."""
+    syms = [c for c in (field.split("|") if isinstance(field, str) else []) if c]
+    missing = [s for s in syms if s not in approved]
+    if missing:
+        raise ValueError(f"readthrough constituents not approved HGNC symbols: {missing}")
+    return sorted({approved[s] for s in syms})
+
+
 @dataclass
 class Resolution:
     query: str

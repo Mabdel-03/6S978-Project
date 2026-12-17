@@ -16,3 +16,13 @@ $PE/envs/pe-orch/bin/python -m pytest Perturb-Eval/tests -q
 ```
 
 Gate status and decisions: `docs/GATES.md`, `docs/decisions/`.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/OVERVIEW.md](docs/OVERVIEW.md) | What the eval is and how an item is built, run and scored |
+| [docs/TASKS.md](docs/TASKS.md) | Every task family, with real input/output examples |
+| [docs/DATA.md](docs/DATA.md) | Where the data comes from and how raw counts become labels |
+| [docs/COMPOSITIONALITY.md](docs/COMPOSITIONALITY.md) | Why held-out compositions stay informative for models that have seen the atomic data |
+| [docs/audits/AUDIT-2026-12-09.md](docs/audits/AUDIT-2026-12-09.md) | Audit of the v0.1.0 build: open findings and recommended fixes |

@@ -12,7 +12,8 @@ Policy ``conditional_bootstrap_max_t_v1``
   a gene with zero bootstrap variance AND zero control detection is ineligible (zero_information_policy).
 * t_bg = (Δ*_bg − Δ̂_g)/se_g; c = 95th percentile over b of max_g |t_bg| across the panel's eligible genes;
   interval Δ̂_g ± c·se_g (simultaneous over the named panel, under the bootstrap's assumptions).
-* Eligibility: control mean m0_g ≥ 0.10 and detection ≥ 10% among control cells (outcome-blind).
+* Eligibility: control mean m0_g ≥ 0.10 and detection ≥ 10% among the context-POOLED control cells (outcome-blind;
+  DR-014: under plate matching the arm's plate-group control supplies Δ̂ and the bootstrap, never eligibility).
 * Labels with margin ε: up if L > ε; down if U < −ε; equivalent_mean if [L, U] ⊆ [−ε, ε]; else unresolved.
 """
 
@@ -153,9 +154,30 @@ def label_from_interval(lo: float, hi: float, eps: float) -> str:
     return "unresolved"
 
 
+def is_plate_group_control(ctrl: ControlDraws) -> bool:
+    """True when ``ctrl`` is a plate-matched control group (``outcomes.control_context`` adds the group)."""
+    return "|control_group=" in ctrl.context
+
+
+def base_eligibility(ctrl: ControlDraws, panel: list[int], policy: LabelPolicy,
+                     eligible_base: np.ndarray | None) -> np.ndarray:
+    """Control-expression eligibility of the panel genes (DR-014 decision 1: the CONTEXT-POOLED control decides
+    eligibility and panel selection; a plate group's control only supplies Δ̂ and the bootstrap).
+
+    ``eligible_base`` is the pooled mask over the full universe (``labels.eligible_mask(outcomes)``). Without it the
+    thresholds are applied to ``ctrl``, which is the pooled control for every non-plate-matched source; for a plate
+    group that would let about 676 vehicle cells overrule the pooled rule, so it is refused (audit B3, DR-055)."""
+    if eligible_base is not None:
+        return np.asarray(eligible_base, dtype=bool)[list(panel)].copy()
+    if is_plate_group_control(ctrl):
+        raise ValueError(f"plate-matched control {ctrl.context!r}: pass the context-pooled eligibility (DR-014)")
+    return (ctrl.mean[panel] >= policy.min_control_mean) & (ctrl.detection[panel] >= policy.min_control_detection)
+
+
 def panel_intervals(zp: np.ndarray, ctrl: ControlDraws, panel: list[int], policy: LabelPolicy, arm_key: str,
-                    eps: float | None = None) -> PanelResult:
-    """Simultaneous max-t intervals for one treated arm over a fixed panel of gene indices."""
+                    eps: float | None = None, eligible_base: np.ndarray | None = None) -> PanelResult:
+    """Simultaneous max-t intervals for one treated arm over a fixed panel of gene indices.
+    ``eligible_base``: the context-pooled control eligibility over the universe (``base_eligibility``)."""
     eps = policy.equivalence_margin if eps is None else eps
     panel = list(panel)
     rng = philox(policy.seed, ctrl.source, ctrl.context, arm_key)
@@ -164,8 +186,7 @@ def panel_intervals(zp: np.ndarray, ctrl: ControlDraws, panel: list[int], policy
     d_hat = mp - ctrl.mean[panel]
     boot = bootstrap_means(zp_panel, rng, policy.bootstrap_draws) - ctrl.draws[:, panel]
     se_raw = boot.std(axis=0, ddof=1)
-    m0, det = ctrl.mean[panel], ctrl.detection[panel]
-    eligible = (m0 >= policy.min_control_mean) & (det >= policy.min_control_detection)
+    eligible = base_eligibility(ctrl, panel, policy, eligible_base)
     reasons = {}
     for i, g in enumerate(panel):
         if not eligible[i]:

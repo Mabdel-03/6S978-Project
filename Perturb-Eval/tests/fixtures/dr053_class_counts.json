@@ -1,0 +1,421 @@
+{
+ "P03/D02": {
+  "classes": {
+   "down": {
+    "clusters": 1196,
+    "kish_eff_clusters": 593.9767831655034,
+    "n": 6735,
+    "share": 0.04770201644604041,
+    "top_cluster_share": 0.005642167780252413
+   },
+   "equivalent_mean": {
+    "clusters": 7647,
+    "kish_eff_clusters": 4856.305147128405,
+    "n": 132092,
+    "share": 0.9355686349503148,
+    "top_cluster_share": 0.0009765920721921085
+   },
+   "up": {
+    "clusters": 960,
+    "kish_eff_clusters": 531.4387502381406,
+    "n": 2362,
+    "share": 0.01672934860364476,
+    "top_cluster_share": 0.008044030482641828
+   }
+  },
+  "n_clusters_any": 7810,
+  "n_determinate": 141189,
+  "rows": "G01 eligible train/dev",
+  "scope": "core",
+  "unmapped_rows": 0
+ },
+ "P03/D03": {
+  "classes": {
+   "down": {
+    "clusters": 696,
+    "kish_eff_clusters": 374.499817407182,
+    "n": 3508,
+    "share": 0.24831882211368303,
+    "top_cluster_share": 0.007696693272519955
+   },
+   "equivalent_mean": {
+    "clusters": 1214,
+    "kish_eff_clusters": 431.61997068719535,
+    "n": 9415,
+    "share": 0.6664543073547108,
+    "top_cluster_share": 0.009877854487519915
+   },
+   "up": {
+    "clusters": 507,
+    "kish_eff_clusters": 276.74990454371897,
+    "n": 1204,
+    "share": 0.08522687053160614,
+    "top_cluster_share": 0.011627906976744186
+   }
+  },
+  "n_clusters_any": 1486,
+  "n_determinate": 14127,
+  "rows": "G01 eligible train/dev",
+  "scope": "core",
+  "unmapped_rows": 0
+ },
+ "P03/D04": {
+  "classes": {
+   "down": {
+    "clusters": 145,
+    "kish_eff_clusters": 94.62169390787518,
+    "n": 798,
+    "share": 0.16743600503566933,
+    "top_cluster_share": 0.02756892230576441
+   },
+   "equivalent_mean": {
+    "clusters": 188,
+    "kish_eff_clusters": 147.8647414372062,
+    "n": 3783,
+    "share": 0.7937473772555602,
+    "top_cluster_share": 0.012424002114723763
+   },
+   "up": {
+    "clusters": 108,
+    "kish_eff_clusters": 81.68257756563246,
+    "n": 185,
+    "share": 0.03881661770877046,
+    "top_cluster_share": 0.032432432432432434
+   }
+  },
+  "n_clusters_any": 195,
+  "n_determinate": 4766,
+  "rows": "G01 eligible train/dev",
+  "scope": "core",
+  "unmapped_rows": 0
+ },
+ "P03/D05": {
+  "classes": {
+   "down": {
+    "clusters": 7,
+    "kish_eff_clusters": 5.362886597938144,
+    "n": 51,
+    "share": 0.08614864864864864,
+    "top_cluster_share": 0.29411764705882354
+   },
+   "equivalent_mean": {
+    "clusters": 7,
+    "kish_eff_clusters": 6.861291555215896,
+    "n": 536,
+    "share": 0.9054054054054054,
+    "top_cluster_share": 0.17537313432835822
+   },
+   "up": {
+    "clusters": 3,
+    "kish_eff_clusters": 2.272727272727273,
+    "n": 5,
+    "share": 0.008445945945945946,
+    "top_cluster_share": 0.6
+   }
+  },
+  "n_clusters_any": 7,
+  "n_determinate": 592,
+  "rows": "G01 eligible train/dev",
+  "scope": "core",
+  "unmapped_rows": 0
+ },
+ "P03/D06": {
+  "classes": {
+   "down": {
+    "clusters": 93,
+    "kish_eff_clusters": 25.506635441061672,
+    "n": 1054,
+    "share": 0.28121664887940234,
+    "top_cluster_share": 0.09962049335863378
+   },
+   "equivalent_mean": {
+    "clusters": 179,
+    "kish_eff_clusters": 134.81710895837935,
+    "n": 2067,
+    "share": 0.5514941302027748,
+    "top_cluster_share": 0.014997581035316884
+   },
+   "up": {
+    "clusters": 115,
+    "kish_eff_clusters": 46.10402251671162,
+    "n": 627,
+    "share": 0.16728922091782283,
+    "top_cluster_share": 0.06698564593301436
+   }
+  },
+  "n_clusters_any": 187,
+  "n_determinate": 3748,
+  "rows": "G01 eligible train/dev",
+  "scope": "core",
+  "unmapped_rows": 0
+ },
+ "P03/D08": {
+  "classes": {
+   "down": {
+    "clusters": 51,
+    "kish_eff_clusters": 21.253346265761397,
+    "n": 331,
+    "share": 0.05325824617860016,
+    "top_cluster_share": 0.09063444108761329
+   },
+   "equivalent_mean": {
+    "clusters": 214,
+    "kish_eff_clusters": 165.93843814258506,
+    "n": 5731,
+    "share": 0.9221238938053097,
+    "top_cluster_share": 0.012912231722212529
+   },
+   "up": {
+    "clusters": 50,
+    "kish_eff_clusters": 18.652589641434265,
+    "n": 153,
+    "share": 0.024617860016090103,
+    "top_cluster_share": 0.13725490196078433
+   }
+  },
+  "n_clusters_any": 217,
+  "n_determinate": 6215,
+  "rows": "G01 eligible train/dev",
+  "scope": "extended",
+  "unmapped_rows": 0
+ },
+ "P03/D09": {
+  "classes": {
+   "down": {
+    "clusters": 18,
+    "kish_eff_clusters": 10.700132100396301,
+    "n": 180,
+    "share": 0.08028545941123996,
+    "top_cluster_share": 0.17222222222222222
+   },
+   "equivalent_mean": {
+    "clusters": 25,
+    "kish_eff_clusters": 21.871937201198804,
+    "n": 1987,
+    "share": 0.8862622658340767,
+    "top_cluster_share": 0.07347760442878712
+   },
+   "up": {
+    "clusters": 15,
+    "kish_eff_clusters": 7.430647291941876,
+    "n": 75,
+    "share": 0.03345227475468332,
+    "top_cluster_share": 0.29333333333333333
+   }
+  },
+  "n_clusters_any": 25,
+  "n_determinate": 2242,
+  "rows": "G01 eligible train/dev",
+  "scope": "extended",
+  "unmapped_rows": 0
+ },
+ "P06/D11/label_c010": {
+  "classes": {
+   "down": {
+    "clusters": 172,
+    "kish_eff_clusters": 40.98904430219114,
+    "n": 3410,
+    "share": 0.17054263565891473,
+    "top_cluster_share": 0.08387096774193549
+   },
+   "equivalent_mean": {
+    "clusters": 175,
+    "kish_eff_clusters": 64.4946471974566,
+    "n": 13990,
+    "share": 0.6996749187296825,
+    "top_cluster_share": 0.05525375268048606
+   },
+   "up": {
+    "clusters": 169,
+    "kish_eff_clusters": 40.584262959012094,
+    "n": 2595,
+    "share": 0.12978244561140284,
+    "top_cluster_share": 0.07822736030828516
+   }
+  },
+  "n_clusters_any": 181,
+  "n_determinate": 19995,
+  "primary": false,
+  "rows": "G01 eligible_c (49 pairs, as GX-b)",
+  "scope": "extended",
+  "unmapped_rows": 0
+ },
+ "P06/D11/label_c015": {
+  "classes": {
+   "down": {
+    "clusters": 148,
+    "kish_eff_clusters": 29.446938747994444,
+    "n": 2090,
+    "share": 0.031003842102920887,
+    "top_cluster_share": 0.11196172248803828
+   },
+   "equivalent_mean": {
+    "clusters": 181,
+    "kish_eff_clusters": 104.12568255494762,
+    "n": 63837,
+    "share": 0.9469819465665841,
+    "top_cluster_share": 0.025580776038974264
+   },
+   "up": {
+    "clusters": 136,
+    "kish_eff_clusters": 29.783560087636257,
+    "n": 1484,
+    "share": 0.022014211330495023,
+    "top_cluster_share": 0.0977088948787062
+   }
+  },
+  "n_clusters_any": 182,
+  "n_determinate": 67411,
+  "primary": true,
+  "rows": "G01 eligible_c (49 pairs, as GX-b)",
+  "scope": "extended",
+  "unmapped_rows": 0
+ },
+ "P06/D11/label_c020": {
+  "classes": {
+   "down": {
+    "clusters": 125,
+    "kish_eff_clusters": 22.219325816439795,
+    "n": 1379,
+    "share": 0.011357552896217168,
+    "top_cluster_share": 0.135605511240029
+   },
+   "equivalent_mean": {
+    "clusters": 182,
+    "kish_eff_clusters": 116.54718711785426,
+    "n": 119123,
+    "share": 0.9811064348484974,
+    "top_cluster_share": 0.020029717183079675
+   },
+   "up": {
+    "clusters": 112,
+    "kish_eff_clusters": 23.10414769434556,
+    "n": 915,
+    "share": 0.007536012255285504,
+    "top_cluster_share": 0.10601092896174863
+   }
+  },
+  "n_clusters_any": 182,
+  "n_determinate": 121417,
+  "primary": false,
+  "rows": "G01 eligible_c (49 pairs, as GX-b)",
+  "scope": "extended",
+  "unmapped_rows": 0
+ },
+ "P07/D08": {
+  "classes": {
+   "down": {
+    "clusters": 12,
+    "kish_eff_clusters": 9.8,
+    "n": 21,
+    "share": 0.027131782945736434,
+    "top_cluster_share": 0.14285714285714285
+   },
+   "equivalent_mean": {
+    "clusters": 32,
+    "kish_eff_clusters": 25.20529090654598,
+    "n": 735,
+    "share": 0.9496124031007752,
+    "top_cluster_share": 0.06258503401360545
+   },
+   "up": {
+    "clusters": 11,
+    "kish_eff_clusters": 9.0,
+    "n": 18,
+    "share": 0.023255813953488372,
+    "top_cluster_share": 0.16666666666666666
+   }
+  },
+  "n_clusters_any": 32,
+  "n_determinate": 774,
+  "rows": "G06 combination arms",
+  "scope": "extended"
+ },
+ "P08/D08": {
+  "classes": {
+   "down": {
+    "clusters": 1,
+    "kish_eff_clusters": 1.0,
+    "n": 2,
+    "share": 0.01098901098901099,
+    "top_cluster_share": 1.0
+   },
+   "equivalent_mean": {
+    "clusters": 9,
+    "kish_eff_clusters": 6.146364857088049,
+    "n": 179,
+    "share": 0.9835164835164835,
+    "top_cluster_share": 0.20670391061452514
+   },
+   "up": {
+    "clusters": 1,
+    "kish_eff_clusters": 1.0,
+    "n": 1,
+    "share": 0.005494505494505495,
+    "top_cluster_share": 1.0
+   }
+  },
+  "n_clusters_any": 10,
+  "n_determinate": 182,
+  "rows": "eligible (all profiles, as GX-b)",
+  "scope": "extended"
+ },
+ "P09/D11": {
+  "classes": {
+   "down": {
+    "clusters": 183,
+    "kish_eff_clusters": 99.16377917471233,
+    "n": 56895,
+    "share": 0.1514381231733999,
+    "top_cluster_share": 0.038105281659196764
+   },
+   "equivalent_mean": {
+    "clusters": 183,
+    "kish_eff_clusters": 158.66592211194512,
+    "n": 247714,
+    "share": 0.6593434088017504,
+    "top_cluster_share": 0.017532315492866775
+   },
+   "up": {
+    "clusters": 183,
+    "kish_eff_clusters": 130.58924556583693,
+    "n": 71089,
+    "share": 0.18921846802484973,
+    "top_cluster_share": 0.02259139951328616
+   }
+  },
+  "n_clusters_any": 183,
+  "n_determinate": 375698,
+  "rows": "eligible train rows (G08i+G08e, as GX-b)",
+  "scope": "extended"
+ },
+ "P09t/D09": {
+  "classes": {
+   "down": {
+    "clusters": 19,
+    "kish_eff_clusters": 11.888260254596888,
+    "n": 205,
+    "share": 0.059593023255813955,
+    "top_cluster_share": 0.15609756097560976
+   },
+   "equivalent_mean": {
+    "clusters": 25,
+    "kish_eff_clusters": 23.07054444230157,
+    "n": 3151,
+    "share": 0.9159883720930233,
+    "top_cluster_share": 0.060933037131069505
+   },
+   "up": {
+    "clusters": 17,
+    "kish_eff_clusters": 10.022727272727273,
+    "n": 84,
+    "share": 0.02441860465116279,
+    "top_cluster_share": 0.15476190476190477
+   }
+  },
+  "n_clusters_any": 25,
+  "n_determinate": 3440,
+  "rows": "eligible train rows (G08ti+G08te, as GX-b)",
+  "scope": "extended"
+ }
+}

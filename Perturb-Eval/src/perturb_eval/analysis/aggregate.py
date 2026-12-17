@@ -13,7 +13,16 @@ classification); declared_unsupported and context_overflow (spec §9.7) are cove
 Model failures (invalid_output, length_limit, missing answer, ...) stay in every objective denominator as incorrect,
 with probability 0.5 (binary) or uniform (multiclass) in AUROC (B6). Declared-unsupported and infra cells are counted
 and reported, never scored as zeros. Every accuracy is reported beside the predicted-class AND gold-class
-distributions (verdict-collapse lesson). Uncertainty is a paired-free cluster bootstrap (B = 2,000, fixed seed) over
+distributions (verdict-collapse lesson). An answer whose highest probability is shared by two or more classes is shown
+there as ``<tied>`` (DR-049): the frozen scorer still scores it as the first declared class, but the model did not
+choose that class.
+
+Cells (DR-056). One cell = (system, draw, family, view), plus the gold ``variant`` where the family has one (M04
+no_path / reference_path_conditioned; P06 both_hidden / source_supported; P07-P08 components_hidden / single_support;
+P09 hidden / dose_support): information regimes are never pooled (spec §13.1). Class metrics are computed per query
+kind (``by_kind``); an accepted alternative is a correct answer; a kind whose options are opaque per-episode names
+(``arm2``, ``x1``, a value tuple) gets accuracy only. The cell-level balanced accuracy and macro-F1 exist only when
+the cell asks one kind of class question. Uncertainty is a paired-free cluster bootstrap (B = 2,000, fixed seed) over
 the gold ``cluster_id`` (target for P01-P05, pair for P06, combination for P07/P08, compound for P09, episode or
 circuit pair elsewhere). No cross-family scalar is produced (§13).
 
@@ -25,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +48,10 @@ POSITIVE = {"binary_de": "de", "binary_direction": "up"}
 DIRECTION3 = ("up", "down", "equivalent_mean")
 BOOT_B = 2000
 BOOT_SEED = 20261207
+FAILED = "<failed>"
+TIED = "<tied>"
+TIE_TOL = 1e-9  # the tolerance of the G6 tie record (DR-049, ``g6_ties.py``)
+COLLAPSE_SHARE = 0.9  # the G6 verdict-collapse flag: one class holds >= 90% of answers, gold's largest < 90%
 
 
 @dataclass
@@ -72,24 +86,81 @@ def _jsonl(p: Path) -> list[dict]:
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
 
 
-def release_index(root: Path, release: str) -> tuple[dict[str, dict], dict[str, dict]]:
-    """(public episodes, private gold) keyed by episode id, for every family of the release."""
+def _iter_jsonl(p: Path) -> Iterable[dict]:
+    with open(p) as f:
+        for x in f:
+            if x.strip():
+                yield json.loads(x)
+
+
+def release_index(root: Path, release: str, only: set[str] | None = None) -> tuple[dict[str, dict], dict[str, dict]]:
+    """(public episodes, private gold) keyed by episode id, for every family of the release (``only``: keep these
+    episodes; a release holds up to 265k and a report needs a few thousand)."""
     rel = root / "releases" / release
     eps, golds = {}, {}
     for p in sorted((rel / "public").glob("*/episodes.jsonl")):
-        for e in _jsonl(p):
-            eps[e["episode_id"]] = e
+        for e in _iter_jsonl(p):
+            if only is None or e["episode_id"] in only:
+                eps[e["episode_id"]] = e
     for p in sorted((rel / "private").glob("*/gold.jsonl")):
-        for g in _jsonl(p):
-            golds[g["episode_id"]] = g
+        for g in _iter_jsonl(p):
+            if only is None or g["episode_id"] in only:
+                golds[g["episode_id"]] = g
     return eps, golds
 
 
-def _view(ep: dict, gq: dict) -> str:
+INPUT_VIEWS = ("baseline_profile", "metadata_only")  # the paired baseline-input views (DGN01, PC7)
+VIEW_FROM_RELEASE = ("P03", "P04", "P05")  # their gold has no ``view`` stratum; the release index names the view
+
+
+def release_views(root: Path, release: str) -> dict[str, str]:
+    """episode_id -> baseline-input view, from the release index (``index/<family>/meta.jsonl``). Only the paired
+    input views are returned: the index of M04 and I01 uses ``view`` for something else (variant, member list)."""
+    out = {}
+    for p in sorted((root / "releases" / release / "index").glob("*/meta.jsonl")):
+        for m in _jsonl(p):
+            if m.get("view") in INPUT_VIEWS:
+                out[m["episode_id"]] = m["view"]
+    return out
+
+
+def _view(ep: dict, gq: dict, release_view: str | None = None) -> str:
+    """The information view of one query: gold stratum, else the release index, else whether the episode carries a
+    baseline input. P03-P05 without any of the three is an error: their metadata_only rows were once filed under
+    ``no_baseline_input``, where no registered comparison looks (DR-056, audit C1)."""
     v = (gq.get("strata") or {}).get("view")
-    if v:
-        return v
-    return "baseline_profile" if ep.get("baseline_inputs") else "no_baseline_input"
+    if v and release_view and v != release_view:
+        raise ValueError(f"{ep['episode_id']}: gold view {v!r} != release index view {release_view!r}")
+    if v or release_view:
+        return v or release_view
+    if ep.get("baseline_inputs"):
+        return "baseline_profile"
+    if ep["task_family"] in VIEW_FROM_RELEASE:
+        raise ValueError(f"{ep['episode_id']}: {ep['task_family']} episode without a baseline input and without a "
+                         "view in its gold or release index")
+    return "no_baseline_input"
+
+
+def variant_of(r: QRow) -> str:
+    """The information regime within a family (gold stratum), or '' for families without one."""
+    return str(r.strata.get("variant") or "")
+
+
+def cell_key(system: str, draw: Any, family: str, view: str, variant: str = "") -> str:
+    """``system|draw|family|view``, with ``|variant`` appended only where the family has variants."""
+    return "|".join([system, str(draw), family, view] + ([variant] if variant else []))
+
+
+def split_cell_key(key: str) -> tuple[str, str, str, str, str]:
+    """-> (system, draw, family, view, variant); variant is '' for a key without one (and in pre-DR-056 reports)."""
+    parts = key.split("|")
+    if len(parts) not in (4, 5):
+        raise ValueError(f"not a cell key: {key!r}")
+    return (*parts[:4], parts[4] if len(parts) == 5 else "")  # type: ignore[return-value]
+
+
+def _view_label(view: str, variant: str) -> str:
+    return f"{view} / {variant}" if variant else view
 
 
 def rows_from_receipt(receipt_dir: Path, root: Path, cache: dict | None = None, lenient: Any = None,
@@ -107,7 +178,10 @@ def rows_from_receipt(receipt_dir: Path, root: Path, cache: dict | None = None, 
     cache = cache if cache is not None else {}
     if release not in cache:
         cache[release] = release_index(root, release)
+    if (release, "views") not in cache:
+        cache[(release, "views")] = release_views(root, release)
     eps, golds = cache[release]
+    views = cache[(release, "views")]
     cls = json.loads((receipt_dir / "classification.json").read_text())
     rows: list[QRow] = []
     seen_tasks = set()
@@ -130,10 +204,12 @@ def rows_from_receipt(receipt_dir: Path, root: Path, cache: dict | None = None, 
                 answers = {a["query_id"]: a for a in json.loads(sp.read_text()).get("answers", [])}
             except (ValueError, TypeError):
                 answers = {}
-        erows = episode_rows(rec["system"], int(rec.get("draw", 0)), ep, g, str(met.get("status")), per, answers)
+        erows = episode_rows(rec["system"], int(rec.get("draw", 0)), ep, g, str(met.get("status")), per, answers,
+                             views.get(eid))
         rows += erows
         if lenient is not None and lenient_out is not None:
-            lenient_out += _lenient_episode(lenient, rec, ep, g, str(met.get("status")), erows, lstats)
+            lenient_out += _lenient_episode(lenient, rec, ep, g, str(met.get("status")), erows, lstats,
+                                            views.get(eid))
     info = {"system": rec["system"], "draw": int(rec.get("draw", 0)), "release": release, "subset": str(sub),
             "classes": rec.get("classes", {}), "n_trials": rec.get("n_trials"), "passed": rec.get("passed"),
             "complete": rec.get("complete"),
@@ -150,7 +226,7 @@ def rows_from_receipt(receipt_dir: Path, root: Path, cache: dict | None = None, 
 
 
 def _lenient_episode(lenient: Any, rec: dict, ep: dict, g: dict, estatus: str, strict_rows: list[QRow],
-                     stats: Counter) -> list[QRow]:
+                     stats: Counter, release_view: str | None = None) -> list[QRow]:
     from ..hashing import request_id as compute_request_id
     from ..hashing import sha256_obj
     from ..schemas.episode import Episode
@@ -185,7 +261,7 @@ def _lenient_episode(lenient: Any, rec: dict, ep: dict, g: dict, estatus: str, s
     per = {r.query_id: r.row() for r in sc.queries}
     st = sc.status if isinstance(sc.status, str) else str(sc.status)
     return episode_rows(rec["system"], int(rec.get("draw", 0)), ep, g, st, per,
-                        {a["query_id"]: a for a in res.submission["answers"]})
+                        {a["query_id"]: a for a in res.submission["answers"]}, release_view)
 
 
 VIEW_PAIRED_FAMILIES = ("P01", "P02", "P03", "P05")
@@ -205,10 +281,26 @@ def pair_key_of(ep: dict, g: dict, gqq: dict) -> str:
     return str(ep.get("parent_episode_id") or ep["episode_id"])
 
 
+ENVELOPE_FAILURES = ("missing_submission", "invalid_output", "length_limit")  # no usable submission at all
+
+
+def _counted_status(ep: dict, q: dict, gqq: dict, estatus: str, r: dict) -> tuple[str, float | None]:
+    """(query status, correct). On a P04 episode with no usable submission the frozen scorer marks the eligible
+    ``signed_rank`` query ``protocol_only`` (unscored), because only its profile path can score that kind; the same
+    failure on q01 counts 0. Both queries were asked and neither was answered, so q02 counts as a missing answer too
+    (spec §13.6; DR-056, audit C3)."""
+    st = str(r.get("status", "no_verifier_row"))
+    if (ep["task_family"] == "P04" and q["prediction_kind"] == "signed_rank" and gqq["eligible"]
+            and st == "protocol_only" and estatus in ENVELOPE_FAILURES):
+        return "missing_answer", 0.0
+    return st, r.get("correct")
+
+
 def episode_rows(system: str, draw: int, ep: dict, g: dict, estatus: str, per: dict[str, dict],
-                 answers: dict[str, dict]) -> list[QRow]:
+                 answers: dict[str, dict], release_view: str | None = None) -> list[QRow]:
     """One scored episode -> QRows. ``per`` = verifier per-query rows by query_id; ``answers`` = submitted answers by
-    query_id (full probability vectors). Shared by Harbor receipts and host-scored baselines."""
+    query_id (full probability vectors); ``release_view`` = the episode's view in the release index (``release_views``).
+    Shared by Harbor receipts and host-scored baselines."""
     gq = {q["query_id"]: q for q in g["queries"]}
     out = []
     for q in ep["queries"]:
@@ -217,17 +309,19 @@ def episode_rows(system: str, draw: int, ep: dict, g: dict, estatus: str, per: d
         a = answers.get(q["query_id"]) or {}
         classes = list(q.get("candidates") or q.get("classes") or [])
         scored_ok = r.get("status") == "scored"
+        qstatus, correct = _counted_status(ep, q, gqq, estatus, r)
         ctl = {}
         if not gqq["eligible"] and "_control" in str(gqq.get("ineligibility_reason") or ""):
             cs, cl = control_answer(q, answers.get(q["query_id"]), estatus)
-            ctl = {"control_status": cs, "control_label": cl}
+            ctl = {"control_status": cs, "control_label": cl,
+                   "control_tied": cl is not None and tied_probabilities(a.get("probabilities"))}
         out.append(QRow(
-            system=system, draw=draw, family=ep["task_family"], view=_view(ep, gqq),
+            system=system, draw=draw, family=ep["task_family"],
+            view=_view(ep, gqq, release_view),
             partition=g["provenance"]["partition"], episode_id=ep["episode_id"], query_id=q["query_id"],
             kind=q["prediction_kind"], readout=str((q.get("readout") or {}).get("id")),
             cluster=str(gqq.get("cluster_id") or ep["episode_id"]), strata=dict(gqq.get("strata") or {}),
-            eligible=bool(gqq["eligible"]), qstatus=str(r.get("status", "no_verifier_row")),
-            estatus=estatus, correct=r.get("correct"),
+            eligible=bool(gqq["eligible"]), qstatus=qstatus, estatus=estatus, correct=correct,
             label=r.get("label") if scored_ok else None,
             gold=gqq.get("categorical_label") or (gqq.get("label_state")),
             probs=(a.get("probabilities") if scored_ok else None), classes=classes,
@@ -288,7 +382,8 @@ def control_summary(rows: list[QRow]) -> dict[str, Any] | None:
     """Control-view behaviour over ALL control queries of a cell (failures stay in the denominator). For
     conflicting-metadata episodes (gold strata carry ``name_class`` and ``signature_class``): the share of queries
     whose answer is the name's class, the signature's class, another class, or no valid answer, with Wilson 95%
-    intervals. Descriptive (H2); not a score."""
+    intervals. Descriptive (H2); not a score. The rates use the scorer's tie rule; ``conflict.tied`` counts how many
+    answers of each category were ties, i.e. not a choice of that class (DR-049)."""
     ctl = [r for r in rows if not r.eligible and "control_status" in r.detail]
     if not ctl:
         return None
@@ -297,27 +392,32 @@ def control_summary(rows: list[QRow]) -> dict[str, Any] | None:
     out: dict[str, Any] = {
         "n": n, "status": dict(sorted(Counter(r.detail["control_status"] for r in ctl).items())),
         "answered_rate": _r(sum(x is not None for x in labels) / n),
-        "predicted_class_distribution": M.class_distribution(["<no_valid_answer>" if x is None else x
-                                                              for x in labels])}
+        "predicted_class_distribution": M.class_distribution(
+            ["<no_valid_answer>" if x is None else TIED if r.detail.get("control_tied") else x
+             for r, x in zip(ctl, labels)]),
+        "n_tied": sum(bool(r.detail.get("control_tied")) for r in ctl)}
     conf = [r for r in ctl if r.strata.get("name_class") and r.strata.get("signature_class")]
     if conf:
         m = len(conf)
-        k = Counter()
+        k, tk = Counter(), Counter()
         for r in conf:
             lab = r.detail["control_label"]
-            k["no_valid_answer" if lab is None else "name_class" if lab == r.strata["name_class"]
-              else "signature_class" if lab == r.strata["signature_class"] else "other_class"] += 1
+            c = ("no_valid_answer" if lab is None else "name_class" if lab == r.strata["name_class"]
+                 else "signature_class" if lab == r.strata["signature_class"] else "other_class")
+            k[c] += 1
+            tk[c] += bool(r.detail.get("control_tied"))
         out["conflict"] = {"n": m, **{f"{c}_rate": _r(k[c] / m) for c in
                                       ("name_class", "signature_class", "other_class", "no_valid_answer")},
-                           **{f"{c}_ci95": wilson_ci(k[c], m) for c in ("name_class", "signature_class")}}
+                           **{f"{c}_ci95": wilson_ci(k[c], m) for c in ("name_class", "signature_class")},
+                           "tied": {c: tk[c] for c in ("name_class", "signature_class", "other_class")}}
     return out
 
 
 def cells_of(allrows: list[QRow]) -> dict[str, Any]:
     groups: dict[tuple, list[QRow]] = defaultdict(list)
     for r in allrows:
-        groups[(r.system, r.draw, r.family, r.view)].append(r)
-    return {"|".join(map(str, key)): summarize_cell(groups[key]) for key in sorted(groups)}
+        groups[(r.system, r.draw, r.family, r.view, variant_of(r))].append(r)
+    return {cell_key(*key): summarize_cell(groups[key]) for key in sorted(groups)}
 
 
 # ---------------------------------------------------------------------------------------------------- statistics
@@ -371,8 +471,137 @@ def _ovr_auc(rows: list[QRow], classes: list[str]) -> dict[str, Any]:
             "n_genes_per_class": {classes[c]: v for c, v in res["n_genes_per_class"].items()}}
 
 
+NOT_CLASS_KINDS = ("numeric_delta", "signed_rank", "free_explanation")
+OPAQUE_OPTION = re.compile(r"^(?:(?:arm|x)\d+$|\[)")  # M02 arm1..arm4; S03 x1..x3 and value tuples "[-8, -4]"
+
+
+def question_kind(r: QRow) -> str:
+    """The class question a row asks: its prediction kind, with the query's role for the choice kinds, because one
+    family can ask several different choices (S03: identifiability, range and experiment are all synthetic_choice),
+    and with the component for P06, whose arm directions (a, b; margin 0.10) and contrast (c; margin 0.15) are all
+    direction3 queries (DR-057)."""
+    role = r.strata.get("role")
+    if role and r.kind in ("class_choice", "synthetic_choice"):
+        return f"{r.kind}:{role}"
+    comp = r.strata.get("component")
+    return f"{r.kind}:{comp}" if r.family == "P06" and comp and r.kind == "direction3" else r.kind
+
+
+def opaque_options(classes: Iterable[str]) -> bool:
+    """Option names that mean nothing outside their own episode (the arms are shuffled per episode), so recall per
+    option name, and with it balanced accuracy and F1, is not a property of the model."""
+    return any(OPAQUE_OPTION.match(str(c)) for c in classes)
+
+
+def counted_label(r: QRow) -> str | None:
+    """The answer as class metrics count it: an accepted alternative counts as the gold class (DR-056, audit C4)."""
+    return r.gold if r.label is not None and r.correct == 1.0 else r.label
+
+
+def tied_probabilities(probs: Any) -> bool:
+    """True when two or more classes share the highest submitted probability."""
+    if not isinstance(probs, dict) or len(probs) < 2:
+        return False
+    v = [float(x) for x in probs.values()]
+    mx = max(v)
+    return sum(mx - x < TIE_TOL for x in v) > 1
+
+
+def is_tied(r: QRow) -> bool:
+    """A scored answer that names no single class: its highest probability is shared (DR-049)."""
+    return r.label is not None and tied_probabilities(r.probs)
+
+
+def shown_label(r: QRow) -> str:
+    """The entry of a row in a predicted-class distribution: the class as answered, ``<tied>`` or ``<failed>``."""
+    return FAILED if r.label is None else TIED if is_tied(r) else r.label
+
+
+def tie_summary(rows: list[QRow]) -> dict[str, Any]:
+    """Ties beside the predicted-class distribution. ``tie_share`` is over valid answers, as in the G6 tie record."""
+    n = sum(r.label is not None for r in rows)
+    t = sum(is_tied(r) for r in rows)
+    return {"n_tied": t, "tie_share": _r(t / n) if n else None}
+
+
+def answer_reading(rows: list[QRow]) -> dict[str, Any]:
+    """Whether the predicted classes of one class question show a verdict collapse (DR-049 decision 3). It is read on
+    committed answers only: ``mostly_tied`` when more than half of the valid answers are ties, ``collapsed`` when one
+    class holds >= 90% of the committed answers while gold's largest class holds < 90% (the G6 flag)."""
+    lab = [shown_label(r) for r in rows]
+    com = Counter(x for x in lab if x not in (FAILED, TIED))
+    n_com, n_tied = sum(com.values()), lab.count(TIED)
+    top, k = min(com.items(), key=lambda kv: (-kv[1], kv[0])) if com else (None, 0)
+    gold_top = max(Counter(r.gold for r in rows).values()) / len(rows)
+    if n_com + n_tied == 0:
+        reading = "no_valid_answers"
+    elif n_tied > n_com:
+        reading = "mostly_tied"
+    elif k / n_com >= COLLAPSE_SHARE and gold_top < COLLAPSE_SHARE:
+        reading = "collapsed"
+    else:
+        reading = "varied"
+    return {"reading": reading, "n_committed": n_com, "top_committed_class": top,
+            "top_committed_share": _r(k / n_com) if n_com else None}
+
+
+def _distributions(rows: list[QRow]) -> dict[str, Any]:
+    return {"predicted_class_distribution": M.class_distribution([shown_label(r) for r in rows]),
+            "gold_class_distribution": M.class_distribution([r.gold for r in rows]), **tie_summary(rows)}
+
+
+def class_metrics(rows: list[QRow]) -> dict[str, Any]:
+    """Class metrics of ONE class question (``question_kind``). Failures are incorrect and a tie counts as its first
+    declared class (the frozen scorer's rule); the distributions show the labels as answered, not as counted."""
+    gold = [r.gold for r in rows]
+    pred = [counted_label(r) for r in rows]
+    out: dict[str, Any] = {"n": len(rows), **_distributions(rows), "accuracy": _r(M.accuracy(pred, gold))}
+    if any(opaque_options(r.classes) for r in rows):
+        out["options"] = "opaque"
+        return out
+    classes = sorted({c for r in rows for c in r.classes} | set(gold))
+    out.update(options="named", balanced_accuracy=_r(M.balanced_accuracy(pred, gold, classes)),
+               macro_f1=_r(M.macro_f1(pred, gold, classes)),
+               majority_gold_class_rate=_r(max(Counter(gold).values()) / len(gold)),
+               answer_reading=answer_reading(rows))
+    return out
+
+
+def _by_question(rows: list[QRow]) -> dict[str, list[QRow]]:
+    by: dict[str, list[QRow]] = defaultdict(list)
+    for r in rows:
+        by[question_kind(r)].append(r)
+    return {k: by[k] for k in sorted(by)}
+
+
+def profile_means(rows: list[QRow]) -> dict[str, Any]:
+    """P04 q01 means over ALL eligible numeric_delta queries (DR-056, audit C6), by the conventions of the primary
+    endpoints (``primary._pearson``, ``primary._mse``): a failed, absent or constant prediction has Pearson 0; a
+    failed prediction has coverage 0 and is scored as the no-change prediction, i.e. skill 0. Skill is undefined, and
+    reported as None, for a system whose profiles are on a native scale (DR-028)."""
+    ok = [r.qstatus == "scored" for r in rows]
+    n_ok = sum(ok)
+
+    def _v(r: QRow, key: str) -> float | None:
+        v = r.detail.get(key)
+        return float(v) if v is not None and math.isfinite(float(v)) else None
+    out: dict[str, Any] = {"p04_n": len(rows), "p04_n_failed": len(rows) - n_ok}
+    for key in ("gold_top50.pearson", "all.pearson"):
+        v = [_v(r, key) if o else None for r, o in zip(rows, ok)]
+        out[f"p04_mean_{key}"] = _r(math.fsum(x or 0.0 for x in v) / len(v))
+        out[f"p04_n_undefined_{key}"] = sum(o and x is None for x, o in zip(v, ok))
+    for key in ("gold_top50.coverage", "all.coverage"):
+        out[f"p04_mean_{key}"] = _r(math.fsum((_v(r, key) or 0.0) if o else 0.0 for r, o in zip(rows, ok)) / len(rows))
+    sk = [_v(r, "all.skill_vs_no_change") for r, o in zip(rows, ok) if o]
+    has = [x for x in sk if x is not None]
+    out["p04_mean_all.skill_vs_no_change"] = (_r(math.fsum(has) / (len(has) + len(rows) - n_ok)) if has else None)
+    out["p04_numeric_scale_rate"] = (_r(sum(bool(r.detail.get("numeric_scale")) for r, o in zip(rows, ok) if o) / n_ok)
+                                     if n_ok else None)
+    return out
+
+
 def summarize_cell(rows: list[QRow]) -> dict[str, Any]:
-    """One (system, draw, family, view) cell."""
+    """One (system, draw, family, view, variant) cell."""
     first: dict[str, str] = {}  # each episode's status from its first row (one pass; was quadratic in episodes)
     for r in rows:
         first.setdefault(r.episode_id, r.estatus)
@@ -392,31 +621,28 @@ def summarize_cell(rows: list[QRow]) -> dict[str, Any]:
         out["mean_correct"] = _r(math.fsum(corr) / len(corr))
         out["mean_correct_ci95"] = [_r(lo), _r(hi)]
         out["n_clusters"] = len(set(cl))
-    disc = [r for r in elig if r.gold is not None and r.classes and r.kind not in ("numeric_delta", "signed_rank",
-                                                                                   "free_explanation")]
+    disc = [r for r in elig if r.gold is not None and r.classes and r.kind not in NOT_CLASS_KINDS]
     if disc:
-        classes = sorted({c for r in disc for c in r.classes} | {r.gold for r in disc})
-        pred = [r.label for r in disc]
-        gold = [r.gold for r in disc]
-        out["predicted_class_distribution"] = M.class_distribution(["<failed>" if p is None else p for p in pred])
-        out["gold_class_distribution"] = M.class_distribution(gold)
-        out["accuracy"] = _r(M.accuracy(pred, gold))
-        out["balanced_accuracy"] = _r(M.balanced_accuracy(pred, gold, classes))
-        out["macro_f1"] = _r(M.macro_f1(pred, gold, classes))
-        out["majority_gold_class_rate"] = _r(max(Counter(gold).values()) / len(gold))
+        out.update(_distributions(disc))
+        by = {k: class_metrics(rs) for k, rs in _by_question(disc).items()}
+        for k, rs in _by_question(disc).items():
+            c_lo, c_hi = cluster_bootstrap_ci([float(r.correct or 0.0) for r in rs], [r.cluster for r in rs])
+            by[k]["accuracy_ci95"] = [_r(c_lo), _r(c_hi)]
+            by[k]["n_clusters"] = len({r.cluster for r in rs})
+        out["by_kind"] = by
+        if len(by) == 1:  # one class question: its metrics are the cell's
+            one = next(iter(by.values()))
+            out.update({k: one[k] for k in ("accuracy", "balanced_accuracy", "macro_f1", "majority_gold_class_rate",
+                                            "answer_reading") if k in one})
         kinds = {r.kind for r in disc}
         if len(kinds) == 1 and next(iter(kinds)) in POSITIVE:
             out["auroc"] = _binary_auc(disc, next(iter(kinds)))
         d3 = [r for r in disc if r.kind == "direction3" and r.gold in DIRECTION3]
         if d3:
             out["direction3_within_gene_ovr_auroc"] = _ovr_auc(d3, list(DIRECTION3))
-    prof = [r for r in elig if r.kind == "numeric_delta" and r.qstatus == "scored"]
+    prof = [r for r in elig if r.kind == "numeric_delta" and r.qstatus != "protocol_only"]
     if prof:
-        for key in ("gold_top50.pearson", "all.pearson", "all.skill_vs_no_change", "gold_top50.coverage",
-                    "all.coverage"):
-            v = [r.detail.get(key) for r in prof if r.detail.get(key) is not None]
-            out[f"p04_mean_{key}"] = _r(math.fsum(v) / len(v)) if v else None
-        out["p04_numeric_scale_rate"] = _r(sum(bool(r.detail.get("numeric_scale")) for r in prof) / len(prof))
+        out.update(profile_means(prof))
     out.update(exposure_summary(elig))
     cs = control_summary(rows)
     if cs is not None:
@@ -458,6 +684,10 @@ def aggregate(receipts: Iterable[Path], root: Path, lenient_parse: bool = False)
            "bootstrap": {"B": BOOT_B, "seed": BOOT_SEED, "unit": "gold cluster_id"},
            "parity": parity_by_system(sorted({i["system"] for i in infos})),
            "exposure_config_sha256": _exposure_default().sha256}
+    from . import direction_readout as _dr
+    from .headline import load_artifact as _elig
+
+    out["direction_given_change"] = _dr.by_cell(allrows, *_elig(root))  # DR-053 §3.3, secondary
     if lenient_parse:
         from .lenient_parse import LENIENT_VERSION, REPAIRS
 
@@ -479,17 +709,38 @@ def parity_by_system(systems: list[str]) -> dict[str, Any]:
             "systems": {s: parity_outcome(s, p) for s in systems}}
 
 
+def _key_columns(key: str) -> tuple[str, str, str, str]:
+    sysid, draw, fam, view, variant = split_cell_key(key)
+    return sysid, draw, fam, _view_label(view, variant)
+
+
+def _bal_text(c: dict[str, Any]) -> str:
+    """Balanced accuracy of the cell, or per class question when the cell asks several ('acc' where the options are
+    opaque and only accuracy is defined)."""
+    by = c.get("by_kind") or {}
+    if len(by) <= 1 and "balanced_accuracy" in c:
+        return f"{c['balanced_accuracy']}"
+    parts = [f"{k} {v['balanced_accuracy']}" if "balanced_accuracy" in v else f"{k} acc {v.get('accuracy')}"
+             for k, v in by.items()]
+    return "; ".join(parts) or "—"
+
+
+def _tie_text(c: dict[str, Any]) -> str:
+    ts = c.get("tie_share")
+    return "—" if ts is None else f"{ts:.2f}"
+
+
 def markdown(summary: dict[str, Any]) -> str:
     lines = ["| system | draw | family | view | episodes | eligible | status (episodes) | mean correct [95% CI] | "
-             "bal. acc | predicted classes | gold classes |", "|" + "---|" * 11]
+             "bal. acc | tied | predicted classes | gold classes |", "|" + "---|" * 12]
     for key, c in summary["cells"].items():
-        sysid, draw, fam, view = key.split("|")
+        sysid, draw, fam, view = _key_columns(key)
         ci = c.get("mean_correct_ci95") or [None, None]
         mc = c.get("mean_correct")
         mcs = "—" if mc is None else f"{mc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]" if ci[0] is not None else f"{mc:.3f}"
         lines.append(f"| {sysid} | {draw} | {fam} | {view} | {c['n_episodes']} | {c['n_eligible']} | "
-                     f"{json.dumps(c['episode_status'])} | {mcs} | {c.get('balanced_accuracy', '—')} | "
-                     f"{json.dumps(c.get('predicted_class_distribution', {}))} | "
+                     f"{json.dumps(c['episode_status'])} | {mcs} | {_bal_text(c)} | "
+                     f"{_tie_text(c)} | {json.dumps(c.get('predicted_class_distribution', {}))} | "
                      f"{json.dumps(c.get('gold_class_distribution', {}))} |")
     ctl = [(k, c["control"]) for k, c in summary["cells"].items() if "control" in c]
     if ctl:
@@ -499,7 +750,7 @@ def markdown(summary: dict[str, Any]) -> str:
                   "| system | draw | family | view | control queries | status | name class | signature class | "
                   "other class | no valid answer | predicted classes |", "|" + "---|" * 11]
         for key, c in ctl:
-            sysid, draw, fam, view = key.split("|")
+            sysid, draw, fam, view = _key_columns(key)
             cf = c.get("conflict") or {}
 
             def _w(name: str) -> str:
@@ -510,6 +761,9 @@ def markdown(summary: dict[str, Any]) -> str:
             lines.append(f"| {sysid} | {draw} | {fam} | {view} | {c['n']} | {json.dumps(c['status'])} | "
                          f"{_w('name_class')} | {_w('signature_class')} | {_w('other_class')} | "
                          f"{_w('no_valid_answer')} | {json.dumps(c['predicted_class_distribution'])} |")
+    from .direction_readout import markdown as _dr_md
+
+    lines += _dr_md(summary.get("direction_given_change") or {})
     flagged = {s: v["parity_status"] for s, v in ((summary.get("parity") or {}).get("systems") or {}).items()
                if v.get("parity_status") not in ("passed", "not_assessed")}
     if flagged:
@@ -527,12 +781,12 @@ def markdown(summary: dict[str, Any]) -> str:
             for k, n in (r.get("lenient_parse") or {}).items():
                 reps.setdefault((r["system"], str(r["draw"]), k.split("|")[0]), {})[k.split("|", 1)[1]] = n
         for key, c in lp["cells"].items():
-            sysid, draw, fam, view = key.split("|")
+            sysid, draw, fam, view = _key_columns(key)
             ci = c.get("mean_correct_ci95") or [None, None]
             mc = c.get("mean_correct")
             mcs = "—" if mc is None else f"{mc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]" if ci[0] is not None else f"{mc:.3f}"
             lines.append(f"| {sysid} | {draw} | {fam} | {view} | {json.dumps(c['episode_status'])} | {mcs} | "
-                         f"{c.get('balanced_accuracy', '—')} | {json.dumps(reps.get((sysid, draw, fam), {}))} |")
+                         f"{_bal_text(c)} | {json.dumps(reps.get((sysid, draw, fam), {}))} |")
     return "\n".join(lines) + "\n"
 
 

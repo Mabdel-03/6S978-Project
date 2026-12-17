@@ -121,7 +121,7 @@ def build_dose_labels(sid: str, stem: str, context_key: str, store, constructs, 
                         ctrl_cache.pop(next(iter(ctrl_cache)))
                     ctrl_cache[grp] = cc.draws(grp, policy, sid, context_key)
                 res = panel_intervals(z_rows(store, int(a.start), int(a.stop), proj, lib), ctrl_cache[grp], pidx,
-                                      policy, a.condition_id)
+                                      policy, a.condition_id, eligible_base=elig)  # pooled rule (DR-014)
                 per_dose[d] = res.labels
                 for i, g in enumerate(panel.genes):
                     rows.append({**extra, "profile": prof, "partition": parts[d] or "unassigned", "compound_id": comp,

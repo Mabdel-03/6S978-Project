@@ -1,0 +1,94 @@
+# Headline eligibility and the direction-given-change readout (DR-053, option A, adopted 2026-12-09).
+# Frozen BEFORE any test-partition prediction exists (G9) and hashed by the final freeze (runs/freeze.py GLOBAL_CONFIGS).
+# Supersedes in part DR-037: the 10% class-share rule no longer gates a headline; it is published as `class_balance`.
+# Built by `perturb-eval report headline-eligibility` (analysis/headline.py) from TRAIN/DEV label rows only.
+schema_version: "1.0.0"
+rules_id: headline-rules-v1
+decision: DR-053
+adopted_utc: "2026-12-09"
+scope: all_sources                      # option A: the count criterion governs every family x source cell
+partitions_read: [train, dev]           # the test partition is never read (filtered at the parquet read)
+classes: [up, down, equivalent_mean]
+
+count_criterion:
+  # n_ck = determinate train/dev labels of class k in cluster c; K_eff,k = (sum_c n_ck)^2 / sum_c n_ck^2 (Kish).
+  measure: kish_effective_clusters
+  min_effective_clusters: 30            # = analysis/primary.py MIN_CLUSTERS, the registered estimability minimum
+  rule: "count_sufficient iff min over classes of K_eff >= 30"
+  descriptors: [distinct_clusters, top_cluster_share]   # reported beside K_eff, never gating
+  unmapped_rows: not_assessable         # a label row whose condition has no construct row blocks the verdict
+
+class_balance:                          # DR-037 share rule, kept as a published descriptor (not a gate)
+  min_class_share: 0.10
+
+# Cluster = the task builders' gold cluster_id:
+#   condition: '+'.join(intervention_of(construct row)['targets'])  (tasks/measured.py; P03, P06 scored arm, P07/P08 AB)
+#   column:    the value of a label column as is                       (P09: compound_id; P09t: series target)
+labels_dirs: {core: derived/labels/v0.1.0, extended: derived/gx/labels/v0.1.0}
+exclude_suffixes: [.programs.parquet, .mechanism.parquet, .shapes.parquet]
+
+# Row selection per cell = the rows the family's builder scores. The cells with a prior verdict take its selection
+# (DR-037: P03 core; DR-031 GX-b: extended), with one correction: P03 cells drop combination arms, which the P03 builder
+# never builds (DR-015; `combinations: exclude`); the DR-053 §5 drafting counts included them (reproduced exactly with
+# the filter off, DR-053 §7). The other core cells (P06-P09) take the selection of the same family's GX-b cell.
+# combinations: exclude | only (data/interventions.is_combination of the condition's intervention_key) | absent
+cells:
+  P03/D02: {family: P03, source: D02, scope: core, glob: "D02/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D03: {family: P03, source: D03, scope: core, glob: "D03/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D04: {family: P03, source: D04, scope: core, glob: "D04/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D05: {family: P03, source: D05, scope: core, glob: "D05/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D06: {family: P03, source: D06, scope: core, glob: "D06/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D08: {family: P03, source: D08, scope: extended, glob: "D08/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P03/D09: {family: P03, source: D09, scope: extended, glob: "D09/*.parquet", profile: G01, eligible: eligible, combinations: exclude,
+            label: label_e010, cluster: {condition: condition_id}}
+  P06/D02: {family: P06, source: D02, scope: core, glob: "P06/*.parquet", profile: G01, eligible: eligible_c,
+            label: contrast_primary, where: {source_scored: D02}, cluster: {condition: condition_scored},
+            note: "K562 essential vs RPE1 and the essential vs GWPS invariance control share source D02"}
+  P06/D03: {family: P06, source: D03, scope: core, glob: "P06/*.parquet", profile: G01, eligible: eligible_c,
+            label: contrast_primary, where: {source_scored: D03}, cluster: {condition: condition_scored}}
+  P06/D06: {family: P06, source: D06, scope: core, glob: "P06/*.parquet", profile: G01, eligible: eligible_c,
+            label: contrast_primary, where: {source_scored: D06}, cluster: {condition: condition_scored}}
+  P06/D11: {family: P06, source: D11, scope: extended, glob: "P06/*.parquet", profile: G01, eligible: eligible_c,
+            label: contrast_primary, cluster: {condition: condition_scored}}
+  P07/D04: {family: P07, source: D04, scope: core, glob: "D04/*.parquet", profile: G06, eligible: eligible,
+            label: label_e010, combinations: only, cluster: {condition: condition_id}}
+  P07/D05: {family: P07, source: D05, scope: core, glob: "D05/*.parquet", profile: G06, eligible: eligible,
+            label: label_e010, combinations: only, cluster: {condition: condition_id},
+            headline_allowed: false, reason: "Adamson combinations are descriptive only (17-condition design, DR-007)"}
+  P07/D08: {family: P07, source: D08, scope: extended, glob: "D08/*.parquet", profile: G06, eligible: eligible,
+            label: label_e010, combinations: only, cluster: {condition: condition_id}}
+  P08/D04: {family: P08, source: D04, scope: core, glob: "P08/D04.*.parquet", profile: null, eligible: eligible,
+            label: label_i010, cluster: {condition: condition_ab}}
+  P08/D08: {family: P08, source: D08, scope: extended, glob: "P08/D08.*.parquet", profile: null, eligible: eligible,
+            label: label_i010, cluster: {condition: condition_ab}}
+  P09/D06: {family: P09, source: D06, scope: core, glob: "P09/*.parquet", profile: null, eligible: eligible,
+            label: label_e010, cluster: {column: compound_id},
+            note: "G08 folds have no dev: train-partition dose rows of held-out series"}
+  P09/D11: {family: P09, source: D11, scope: extended, glob: "P09/*.parquet", profile: null, eligible: eligible,
+            label: label_e010, cluster: {column: compound_id},
+            note: "G08 folds have no dev: train-partition dose rows of held-out series"}
+  P09t/D09: {family: P09t, source: D09, scope: extended, glob: "P09t/*.parquet", profile: null, eligible: eligible,
+             label: label_e010, cluster: {column: target_hgnc}, note: "train-partition level rows (no dev)"}
+
+direction_readout:                      # DR-053 §3.3: secondary, descriptive, never in the Holm family
+  families: [P03, P06, P07, P08, P09]   # P09t episodes are P09-family episodes of D09 (cell alias below)
+  cell_aliases: {P09/D09: P09t/D09}
+  prediction_kind: direction3
+  population: "eligible test queries whose gold label at the family's primary margin is up or down"
+  score: "s = P(up) / (P(up) + P(down)) from the validated submission; a label-only answer is its one-hot vector"
+  tie: "s = 0.5 (including P(up) + P(down) = 0): incorrect for sign accuracy, midrank for AUROC; rate reported"
+  failures: "invalid_output, length_limit, missing answer, abstained: incorrect for sign accuracy, s = 0.5 for AUROC"
+  excluded: [unsupported_interface, protocol_only]   # counted and reported, never scored
+  metrics: [balanced_sign_accuracy, auroc]
+  bootstrap: {B: 2000, seed: 20261207, unit: gold cluster_id, level: 0.95}
+  headline_rule: >-
+    both up and down K_eff >= 30 in the cell's train/dev labels (headline eligibility) AND the scored cohort has
+    >= 30 up and >= 30 down clusters (primary.MIN_CLUSTERS); otherwise descriptive, with the reason
+
+artifact: reports/headline/headline_eligibility.json   # under the PE root

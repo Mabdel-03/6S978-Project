@@ -33,9 +33,9 @@ systems:
   c2s_410m_adapted_legacy: {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G00, required: false}
   c2s_410m_adapted_g02:    {class: c2s_original, parent: c2s_original_410m, regime: adapted, engine: vllm, split_profile: G02, required: false}
   c2s_2b_adapted_legacy:   {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G00, required: false,
-                            blocked: "blocked_pending_compute: train-only fine-tune not started; job 32024799 queued since 2026-12-06 behind the saturated GPU queue (scheduler estimate 2026-12-13); G6 addendum after training, lock and dev sanity (DR-048)"}
+                            blocked: "blocked_pending_validation: train-only fine-tune finished 2026-12-08 (job 32024799, 8.2 GPU-h, early-stopped at step 1820; locked; dev sanity written) but its G6 dev addendum (DR-048) had not run at the G9 freeze (2026-12-09); enters G9 only by a recorded refreeze (DR-054)"}
   c2s_2b_adapted_g02:      {class: c2s_scale, parent: c2s_scale_2b, regime: adapted, engine: vllm, split_profile: G02, required: false,
-                            blocked: "blocked_pending_compute: train-only fine-tune not started; job 32026582 queued since 2026-12-06 behind the saturated GPU queue (scheduler estimate 2026-12-13); G6 addendum after training, lock and dev sanity (DR-048)"}
+                            blocked: "blocked_pending_compute: train-only fine-tune job 32026582 preempted 5 times on the preemptible GPU partitions and pending at the G9 freeze (2026-12-09); G6 addendum after training, lock and dev sanity (DR-048); enters G9 only by a recorded refreeze (DR-054)"}
   cellgemma_plus_qwen3_8b: {class: composite, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, required: false}
   # composite ablations (DR-026): same chat model and prompt format; the tool block is shuffled or withheld
   cellgemma_plus_qwen3_8b_shuffledtool: {class: composite, parent: cellgemma_plus_qwen3_8b, components: [cellgemma_e4b, qwen3_8b_think], regime: composite_system, engine: composite, ablation: tool_shuffled, required: false}

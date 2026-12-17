@@ -183,7 +183,8 @@ def public_phase(root: Path, family: str, partitions: list[str], only: list[str]
             continue
         par = parents_of(cons, sid, stem)
         if family == "P04":
-            recs += public_p04(sid, stem, par, cons, assign, aof, sym, partitions=partitions, view=view)
+            recs += public_p04(sid, stem, par, cons, assign, aof, sym, partitions=partitions, view=view,
+                               approved=hgnc.approved)
         else:
             have = {c for (s, t, c) in progs if (s, t) == (sid, stem)}
             par = par[par.context_key.isin(have)]

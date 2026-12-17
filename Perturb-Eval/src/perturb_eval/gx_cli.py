@@ -708,7 +708,7 @@ def gx_labels(only: Optional[list[str]] = typer.Option(None, "--only"),
         panels = _panels_dir(r, v) / sid / f"{npz.stem}.parquet"
         rep = build_context_labels(sid, stem, ctx, CSRStore(store_path(r, sid, fname)), cons, feats, fmt,
                                    Outcomes(npz), splits, resp, kn, hgnc.symbol, pol, v, dest, nt_pseudo=nt_pseudo,
-                                   panels_path=panels)
+                                   panels_path=panels, approved=hgnc.approved)
         out[dest.name] = {k: rep[k] for k in ("n_rows", "n_parents", "labels_sha256")} | {
             "nt_null": rep["nt_null"].get("frac_panels_with_directional_call")}
     _receipt(out)
@@ -833,7 +833,7 @@ def gx_contrasts(pair: Optional[list[str]] = typer.Option(None, "--pair"),
     r = resolve_root(root)
     pol, _, _ = _frozen_policy(draws)
     v, splits = _gx_splits(r)
-    _, kn = _knowledge(r)
+    hgnc, kn = _knowledge(r)
     pairs = _p06_pairs(r)
     if index in (None, 0):  # one writer per job array (identical content; avoids a shared .tmp race)
         _write_json(gx_dir(r) / "P06_pairs.json", pairs)
@@ -871,7 +871,7 @@ def gx_contrasts(pair: Optional[list[str]] = typer.Option(None, "--pair"),
             for prof in splits:
                 resp[(prof, tag)] = rr[prof]
         rep = build_pair_labels(p, a_side, b, splits, resp, kn, pol, v, _labels_dir(r, v) / "P06" / f"{p['id']}.parquet",
-                                _panels_dir(r, v) / "P06" / f"{p['id']}.parquet")
+                                _panels_dir(r, v) / "P06" / f"{p['id']}.parquet", approved=hgnc.approved)
         out[p["id"]] = {k: rep[k] for k in ("n_matched_pairs", "stats", "labels_sha256")}
         del b
     _receipt(out)

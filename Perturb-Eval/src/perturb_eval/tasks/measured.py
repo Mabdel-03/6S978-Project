@@ -166,12 +166,20 @@ P04_QUESTION = ("Predict the full response of the intervention relative to the m
 
 def public_p04(sid: str, stem: str, parents, constructs, assignments: dict[str, dict[str, str]],
                asset_of: Callable[[str, str], dict[str, Any]], symbol_of: Callable[[str], str | None],
-               partitions: Iterable[str] = ("dev", "test"), view: str = "baseline_profile") -> list[TaskRecord]:
+               partitions: Iterable[str] = ("dev", "test"), view: str = "baseline_profile",
+               approved: dict[str, str] | None = None) -> list[TaskRecord]:
     """One episode per measured condition (P04 content does not depend on the split profile); ``meta['membership']``
-    lists every (profile, partition) the condition belongs to. ``parents``: primary QC-passing arms with ``node``."""
+    lists every (profile, partition) the condition belongs to. ``parents``: primary QC-passing arms with ``node``.
+    ``approved`` (``HGNC.approved``) resolves the readthrough constituents, stored as symbols, to the HGNC IDs that
+    ``meta['readthrough_ids']`` carries into the gold ``target`` mask (DR-055)."""
+    from ..data.hgnc import readthrough_ids
+
     parts = set(partitions)
     out = []
     for r in parents.itertuples(index=False):
+        rt = getattr(r, "readthrough_constituents", "")
+        if approved is None and isinstance(rt, str) and rt:
+            raise ValueError(f"{r.condition_id}: readthrough constituents {rt!r} need the HGNC approved map")
         member = {p: a[r.node] for p, a in sorted(assignments.items()) if a.get(r.node) in parts}
         if not member:
             continue
@@ -202,8 +210,7 @@ def public_p04(sid: str, stem: str, parents, constructs, assignments: dict[str, 
                 "cluster_id": "+".join(inter["targets"]), "asset": asset["handle"],
                 "arm_kind": "combination" if is_combination(r.intervention_key) else "single",
                 "target_ids": [] if mod == "chemical" else list(inter["targets"]),
-                "readthrough_ids": sorted({c for c in str(getattr(r, "readthrough_constituents", "") or "").split("|")
-                                           if c})}
+                "readthrough_ids": readthrough_ids(getattr(r, "readthrough_constituents", ""), approved or {})}
         out.append(TaskRecord("P04", ep, None, meta))
     return out
 

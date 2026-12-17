@@ -565,7 +565,8 @@ def _fin(x: Any) -> Any:
 
 
 def _summary(fam: str, rows: list, mse0: dict[str, float | None]) -> dict[str, Any]:
-    from ..analysis.primary import metric_fn
+    from ..analysis.aggregate import shown_label, tie_summary
+    from ..analysis.primary import _pearson, metric_fn
     from ..scoring import metrics as M
 
     elig = [r for r in rows if r.eligible]
@@ -582,8 +583,8 @@ def _summary(fam: str, rows: list, mse0: dict[str, float | None]) -> dict[str, A
         if obj:
             out["balanced_accuracy"] = _fin(metric_fn("balanced_accuracy")([(r, r) for r in obj])[0])
             out["accuracy"] = _fin(metric_fn("accuracy")([(r, r) for r in obj])[0])
-            out["predicted_class_distribution"] = M.class_distribution(
-                ["<failed>" if r.label is None else r.label for r in obj])
+            out["predicted_class_distribution"] = M.class_distribution([shown_label(r) for r in obj])
+            out.update(tie_summary(obj))
             out["gold_class_distribution"] = M.class_distribution([r.gold for r in obj])
         return out
     q1 = [r for r in obj if r.kind == "numeric_delta"]
@@ -595,8 +596,8 @@ def _summary(fam: str, rows: list, mse0: dict[str, float | None]) -> dict[str, A
     ok = [(a, b) for a, b in zip(mse, m0) if a is not None and b is not None]
     out["q01"] = {"n_eligible": len(q1), "n_scored": len(s1),
                   "mean_reward_gold_top50_pearson": _mean([float(r.correct or 0.0) for r in q1]),
-                  "mean_all_pearson": _mean([r.detail["all.pearson"] for r in s1
-                                             if r.detail.get("all.pearson") is not None]),
+                  # failed and constant predictions count 0, as in primary._pearson and the model cells (DR-056)
+                  "mean_all_pearson": _mean([_pearson(r, "all") for r in q1]),
                   "n_all_pearson_undefined": sum(r.detail.get("all.pearson") is None for r in s1),
                   "sum_all_mse_missing_as_no_change": math.fsum(a for a, _ in ok),
                   "sum_all_mse_no_change": math.fsum(b for _, b in ok)}

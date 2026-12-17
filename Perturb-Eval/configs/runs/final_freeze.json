@@ -1,0 +1,173 @@
+{
+ "configs": {
+  "contrasts.yaml": "cb05ded383bcdaf675a60a1c9d82e2507d0e1d9fd9495909d783867de8b1157d",
+  "datasets.yaml": "46d239928895f3ea54a7bac5d99ce8f9d533ec7eb7d3faa2d1f63769fce4786b",
+  "exposure/checkpoints.yaml": "2b2a5fbba9379b8dc0b9aae5ce4154bfab7bb512eedf93f583d251110c8237ee",
+  "gx.yaml": "29181afb07c46c15c5bab92c51f8eff66e01667cae6907dc663c34c661b73fa3",
+  "i02.yaml": "18981acc48a14fa4ce9b115eed959e8342719158d9e077efb73c355da3d7b6e7",
+  "labels.yaml": "81b40f41c6c2811350fdeea41e34d87fc11672e7b5634feaa0032aefcfd650c2",
+  "mechanism.yaml": "f3bb485c614d90ce57c8057f08bf80d1f032bf632175982046a17140b83d6b8b",
+  "mechanism_refs/_frozen.json": "bb0763eb06a9b35fa0f2fc97682f4e9174955fd263dbc85d9dce96ded1c6162f",
+  "mechanism_refs/_llm_review.json": "725e4db01b3dfc164f4e350864dcfab96c510b621a01c1ee5efaf1745e2fdbf7",
+  "mechanism_refs/_quote_check.json": "6f8c331b47f723e6464c9f1a7422368ae6c25156bba8c023ecbe57c509172e2b",
+  "mechanism_refs/ref-m01-mechp-tg.json": "aacd31e8c19c68b696030f0d58481044c168dde655f900763c89243d222e5518",
+  "mechanism_refs/ref-m01-mechp-tm.json": "9d939a8293a5d379392508e566bade9d92f478ffd6f59ba5ef9420fa2fb62159",
+  "mechanism_refs/ref-m01-mechs-tg.json": "0dca5c47ca5dd2ac10d216bd9dccf12b21f1cff162700a4bbff4ed96fd4a1e64",
+  "mechanism_refs/ref-m01-mechs-tm.json": "31e788f925dcd36dee3a396d5f1c1b0b7f29853da33d692ffc8a6e19097e336e",
+  "models/cellgemma.yaml": "a80de309cd32141eb26b8f699cfc574f3f452332b96606b572f774010bf386d1",
+  "models/parity.yaml": "5c74e0d864d7f4dde44f34f0aaefacabc415efed5c5491e8b43d849913e665f1",
+  "models/serving.yaml": "b1f3c148a2c035aa140697e18e1c37876a9dfc6ae00b4d2c3bb1f4a22debaad1",
+  "models/systems.yaml": "909017a68938bc7004c557dce9e95a949d5d2efb92127bdd9571a3edf9e96073",
+  "programs.yaml": "ac3a14ae282da79d950d453c386e908564ce96d36fc2e9d992fe936f9fbcb7aa",
+  "review/judge_v1.yaml": "717f806f7c192a4b9f7f261802ff4f9fd8fa5ef2360b2dcb7fe0adf5de1abfc4",
+  "runs/core_primary_comparisons.yaml": "c19c9b9c7e24f9e0f73fd6bf1b86fe53d786f25fc2006b1fe1fbf1487f7f56c2",
+  "runs/final_g9.yaml": "8e4dfe8c738022d495456d5bf86eafc30589319e93db6f7fd1ab626b54491d00",
+  "runs/headline_rules.yaml": "46d4f052ebcd999634d97e88d412ac86d497c814e7559dbba9d60e381c446f4f",
+  "selections/D11_tahoe_subset.yaml": "13e5ff9634ec09bb5db5bfed37528b36541f262ab5b050c7965b35e86319d419",
+  "splits/profiles.yaml": "12fa42470473ee97b533c21ab6a832199d9ca238f2f6cce3f0850f63eac13b22",
+  "tasks.yaml": "13212cb52fc047bba76d7b1d847d5d278e701347fae7fbba9a6f6eb9d89aeabe"
+ },
+ "excluded_systems": {
+  "c2s_2b_adapted_g02": "blocked_pending_compute: train-only fine-tune job 32026582 preempted 5 times on the preemptible GPU partitions and pending at the G9 freeze (2026-12-09); G6 addendum after training, lock and dev sanity (DR-048); enters G9 only by a recorded refreeze (DR-054)",
+  "c2s_2b_adapted_legacy": "blocked_pending_validation: train-only fine-tune finished 2026-12-08 (job 32024799, 8.2 GPU-h, early-stopped at step 1820; locked; dev sanity written) but its G6 dev addendum (DR-048) had not run at the G9 freeze (2026-12-09); enters G9 only by a recorded refreeze (DR-054)",
+  "gemma2_27b": "blocked_license: gated HF repo; token has not accepted the Gemma terms (checked 2026-12-06); no click-through on the user's behalf",
+  "gemma2_2b": "blocked_license: gated HF repo; token has not accepted the Gemma terms (checked 2026-12-06); no click-through on the user's behalf"
+ },
+ "releases": {
+  "v0.1.0-core-a-r2": "7183296c63972dea7486376e4fc1792270990433c43f3003e377f98bfa360859",
+  "v0.1.0-core-b-r2": "bedeebb340d9b2497e8cd6db19be333f3936ce8f05cb591bfc0767dbd5af660e",
+  "v0.1.0-core-c-r2": "dbaa845f1700cf6f0208aec70435678a7a840766b71879ef11e0b0a1e958ba50",
+  "v0.1.0-core-d-r2": "f22e7c13a64ba587f26507508ad6b0b979d3da3976feb22aaf2cde47952e044b",
+  "v0.1.0-dgn-r2": "75b09f1e4a0cd71812e4a5c491019349db520fe5f87571e3150fedff4a0d5676",
+  "v0.1.0-legacy-r2": "7ef4e0faa976dca25fd6580575ed872768a3f1373ad462e7bede5004b9a223c6",
+  "v0.1.0-reference-r2": "9929072ece05dae6469ee994d168644bc5b861933edc67a1081eefbea2cb6222"
+ },
+ "scorer": {
+  "tree_sha256": "3172ebcc59b601844c65aa5916725aa521e1d2ad2b61370aa2858aca11948cd8",
+  "version": "pe-scorer-1.2.0"
+ },
+ "systems": {
+  "c2s_410m_adapted_g02": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "dc772e703f2e75686148129dac81eb9e89b2f70e5de1c0f0362b960cb90311d9",
+   "revision": "549e3e21f739ae86c482dc2f99b0a8d4a731176db78901e9072e8a9f8498ee37",
+   "system_config_sha256": "876b14bb10da030a71a612b9f1360288a7d4fa0f1296a4874fbf92d050e592ae"
+  },
+  "c2s_410m_adapted_legacy": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "7bd30b880faedc49ea4c92f88e4c6e177ab91493e50e89df55b187f25a8b1c1c",
+   "revision": "8e3696a983ce23c8c55029f7936926fb8be8a3be7320827f529987dcdd90d852",
+   "system_config_sha256": "c8495879c8edd21cfdfbe703926cd0b67b128080bc1da075ea683ef0540edfe8"
+  },
+  "c2s_original_410m": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "b0a7be3c2aa94ad9519f8b00f91fcf59970f0f305587db5c548034dd123bcb13",
+   "revision": "51f7c9d4",
+   "system_config_sha256": "4c8ca655c87093c43e56f2fa80582f149f91b60122805e5bd0586bbb51332398"
+  },
+  "c2s_scale_27b": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "ef3a047a7b85847e974bd09fee633869ed61fceb99f7ac923e0d73434a7e1b44",
+   "revision": "44c2ff7d",
+   "system_config_sha256": "05a11c7fc2c95f979828de0122a8b1ec5a3edfd6307c1e4c577f2d80c9ddbf0b"
+  },
+  "c2s_scale_2b": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "bf80f90ce8f2ed72782cb857d7d1e2504b7584bc7b9cf01f9336c2d6edb224dd",
+   "revision": "5ddf28b8",
+   "system_config_sha256": "1e1a6f6520b130945747cabfff68160f0f2f939c71b6ca30666dde9ef21f1ba9"
+  },
+  "cellgemma_e4b": {
+   "engine": "hf-cellgemma",
+   "model_manifest_sha256": "db44009b2f9fcfb06e7e85bb1999d35526cbbffa9503a596e4ae36057f366ea7",
+   "revision": "6212145e",
+   "system_config_sha256": "67db0807815b520ae49adad25434e55bcb14b8dcd49b8ea88f6606d1f496f747"
+  },
+  "cellgemma_plus_qwen3_8b": {
+   "engine": "vllm-composite",
+   "model_manifest_sha256": "fe0dcc6d8ab00e1018dfa8a6678e8dd5978e39144e473daa869608ad81d8ed93",
+   "revision": null,
+   "system_config_sha256": "cf1fddc366d23d2a5323feb1977927fa0fb0292e019ddc89c677d6c90768397e"
+  },
+  "cellgemma_plus_qwen3_8b_shuffledtool": {
+   "engine": "vllm-composite",
+   "model_manifest_sha256": "fe0dcc6d8ab00e1018dfa8a6678e8dd5978e39144e473daa869608ad81d8ed93",
+   "revision": null,
+   "system_config_sha256": "28fde96f6ff28be888ee6b649521def9f6adb977679816f4552c73ea1072329b"
+  },
+  "cellgemma_plus_qwen3_8b_withheldtool": {
+   "engine": "vllm-composite",
+   "model_manifest_sha256": "fe0dcc6d8ab00e1018dfa8a6678e8dd5978e39144e473daa869608ad81d8ed93",
+   "revision": null,
+   "system_config_sha256": "41b54f3834b32675b971bae369d7a35a6d98defbac3ca5928f9839ef3bb652bc"
+  },
+  "cellwhisperer_v1": {
+   "engine": "cw-generate",
+   "model_manifest_sha256": "e4710fb675bd50e271b762a9b32c0a69c83da3be6169a5110a4fc75aa2e1f33a",
+   "revision": "f152d591",
+   "system_config_sha256": "b3f44ce5be1633830fc80e3cb82e6d0385bd62c7d8102a7f183a2cd5e548c1b8"
+  },
+  "cellwhisperer_v1_loglik": {
+   "engine": "cw-loglik",
+   "model_manifest_sha256": "e4710fb675bd50e271b762a9b32c0a69c83da3be6169a5110a4fc75aa2e1f33a",
+   "revision": "f152d591",
+   "system_config_sha256": "266c122a39a7318614e4ae4583fe086f16ee337acbb81eafd9c782154038a3a8"
+  },
+  "cellwhisperer_v1_loglik_noz": {
+   "engine": "cw-loglik-noz",
+   "model_manifest_sha256": "e4710fb675bd50e271b762a9b32c0a69c83da3be6169a5110a4fc75aa2e1f33a",
+   "revision": "f152d591",
+   "system_config_sha256": "3e9b9c998d8634bce14d68904a2eb00f0a11d277131aea2f43712bedb2c1b89a"
+  },
+  "cellwhisperer_v1_noz": {
+   "engine": "cw-generate-noz",
+   "model_manifest_sha256": "e4710fb675bd50e271b762a9b32c0a69c83da3be6169a5110a4fc75aa2e1f33a",
+   "revision": "f152d591",
+   "system_config_sha256": "85aafc2a76586bb2eda6de40e6d78d8efb58ca4db7f6502259d48ff259df6048"
+  },
+  "gemma4_e4b_it": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "137ca688775cd47001be2040f67498e95cc9a61fa013d89b07599d78c6761ed9",
+   "revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+   "system_config_sha256": "0691c49ad55a3d1b7a5de7a07b1b420735e707ddb4d7df6d3b9dfd3889ccc5e7"
+  },
+  "mistral_7b_instruct_v0p2": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "02d8965b4bb31349a0082c6dc1e81ecd3bf039f6a632fc25b27396c1bdabc89a",
+   "revision": "63a8b081895390a26e140280378bc85ec8bce07a",
+   "system_config_sha256": "e094fd6dd2e743745cfe9d5477c1495b02b51ca3517e09363c193582006a9a41"
+  },
+  "pythia_410m": {
+   "engine": "vllm-c2s",
+   "model_manifest_sha256": "b92960c6c513d9d9507d744001eec35224494b5a26da4484ceed4baf29a7f4f7",
+   "revision": "9879c9b5f8bea9051dcb0e68dff21493d67e9d4f",
+   "system_config_sha256": "347cdf09bee3d8ec488e21569f1abacd975cc77bc994667c66984b28b5fdce70"
+  },
+  "qwen3_1p7b_nothink": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "2e15c36799d45556117eb2d6936a326a92eb073001b9bce96938b39222d904cd",
+   "revision": "70d244cc",
+   "system_config_sha256": "bcdbe26916e0dbfdc70290d44fb709ecd0a7934f382c5f128662bfa32f8ad888"
+  },
+  "qwen3_1p7b_think": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "2e15c36799d45556117eb2d6936a326a92eb073001b9bce96938b39222d904cd",
+   "revision": "70d244cc",
+   "system_config_sha256": "c3853086470450e074644d6b1c987ca5e9bf10200b00788ca57ff6e4f362352b"
+  },
+  "qwen3_8b_nothink": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "ec4b46963ed49264a0c4c95621a6176a2f2499e2d9d122a6b5b9159173e9cb95",
+   "revision": "b968826d",
+   "system_config_sha256": "b88bcafc1a624f325336d81fcba4ecb5d3da841bc3cd7c0d90e74974440693d3"
+  },
+  "qwen3_8b_think": {
+   "engine": "vllm-chat",
+   "model_manifest_sha256": "ec4b46963ed49264a0c4c95621a6176a2f2499e2d9d122a6b5b9159173e9cb95",
+   "revision": "b968826d",
+   "system_config_sha256": "ad5dfdb59918302ff7f1c4bcfb2348d547191b4df9359ea26ee9d48852940caf"
+  }
+ },
+ "text_protocol_sha256": "93bc0a11eb34fd5dc48f07eb746a534cf5161b4f9a9dfae9c50d9e42bd018503",
+ "version": "pe-freeze-1"
+}

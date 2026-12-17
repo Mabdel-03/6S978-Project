@@ -32,7 +32,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
-from .aggregate import BOOT_B, BOOT_SEED, QRow, cluster_bootstrap_ci, control_summary, rows_from_receipt
+from .aggregate import (BOOT_B, BOOT_SEED, INPUT_VIEWS, QRow, cluster_bootstrap_ci, control_summary,
+                        rows_from_receipt)
 from .primary import metric_fn, paired_cluster_bootstrap
 
 DISCRETE_KINDS = ("binary_de", "binary_direction", "direction3", "class_choice", "synthetic_choice")
@@ -46,6 +47,7 @@ VIEW_PAIRS: tuple[tuple[str, str, str, str, str], ...] = (
     ("DGN05", "I02", "evidence_only", "members_masked", "accuracy"),
     ("DGN05", "I02", "full", "name_only", "accuracy"),
 )
+INPUT_VIEW_FAMILIES = tuple(sorted({fam for dgn, fam, *_ in VIEW_PAIRS if dgn == "DGN01"}))
 THINK_PAIRS = (("qwen3_8b_think", "qwen3_8b_nothink"), ("qwen3_1p7b_think", "qwen3_1p7b_nothink"))
 STRATA = (("DGN08", "S01", ("depth", "motif", "n_distractors")), ("DGN08", "S02", ("depth", "motif", "pair_role")),
           ("DGN12", "S03", ("identifiability",)), ("DGN12", "M02", ("panel",)))
@@ -123,6 +125,10 @@ def system_dgn(rows: list[QRow], draw: int, b: int, seed: int) -> dict[str, Any]
     by_fv: dict[tuple[str, str], list[QRow]] = defaultdict(list)
     for r in rows:
         by_fv[(r.family, r.view)].append(r)
+    for fam in INPUT_VIEW_FAMILIES:  # a mislabelled view would otherwise read as "view absent" (DR-056, audit C1)
+        odd = sorted(v for (f, v) in by_fv if f == fam and v not in INPUT_VIEWS)
+        if odd:
+            raise ValueError(f"{fam} rows carry views {odd}; DGN01 knows only {list(INPUT_VIEWS)}")
     out: dict[str, Any] = {}
     for dgn, fam, v1, v2, metric in VIEW_PAIRS:
         a, c = _scored(by_fv.get((fam, v1), [])), _scored(by_fv.get((fam, v2), []))

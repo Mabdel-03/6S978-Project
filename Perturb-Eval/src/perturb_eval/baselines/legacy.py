@@ -226,11 +226,13 @@ def evaluate_release(root: Path, release: str, partitions: Iterable[str], fits: 
 
 
 def summary_markdown(rep: dict[str, Any]) -> str:
+    from ..analysis.aggregate import split_cell_key
+
     lines = [f"# Legacy baselines — {rep['release']} ({', '.join(rep['partitions'])})", "",
              "| baseline | family | view | episodes | eligible | accuracy [95% CI] | bal. acc | within-gene AUROC "
              "(macro over subsets) | predicted classes | gold classes |", "|" + "---|" * 10]
     for key, c in rep["cells"].items():
-        sysid, _draw, fam, view = key.split("|")
+        sysid, _draw, fam, view, _variant = split_cell_key(key)
         ci = c.get("mean_correct_ci95") or [None, None]
         mc = c.get("mean_correct")
         mcs = "—" if mc is None else (f"{mc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]" if ci[0] is not None else f"{mc:.3f}")

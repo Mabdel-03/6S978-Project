@@ -133,6 +133,9 @@ def test_panel_intervals_reproduce_stored_se_under_plate_matching(sciplex, tmp_p
     zp = z_rows(st, int(r.start), int(r.stop), proj, lib)
     i = o.row[r.condition_id]
     panel = [o.pos["HGNC:1"], o.pos["HGNC:5"], o.pos["HGNC:6"]]
-    res = panel_intervals(zp, ctrl, panel, pol, r.condition_id)
+    from perturb_eval.data.labels import eligible_mask
+
+    # DR-014/DR-055: a plate group supplies the bootstrap, the pooled control decides eligibility
+    res = panel_intervals(zp, ctrl, panel, pol, r.condition_id, eligible_base=eligible_mask(o, pol))
     np.testing.assert_allclose(res.se, np.maximum(o.se_raw[i, panel], pol.variance_floor), rtol=1e-4)
     np.testing.assert_allclose(res.delta, o.delta[i, panel], atol=1e-5)

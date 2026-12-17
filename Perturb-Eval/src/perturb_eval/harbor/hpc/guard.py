@@ -1,5 +1,6 @@
-# Ported verbatim (logic unchanged) from 6S978 src/dnaharness/harbor_ext/singularity_guard.py
+# Ported from 6S978 src/dnaharness/harbor_ext/singularity_guard.py
 # blob 91d421fcb5af14cc7f46d09a9d0ca3d063b9fe4d (untracked working-tree file); ported 2026-12-06 for Perturb-Eval. No dnaharness import.
+# One change to the ported logic, 2026-12-13 (DR-058): ``stop`` survives a server that exits just as its 5 s grace ends.
 # The port-lease directory default is intentionally SHARED with dnah/RegMech harbor processes.
 """Port-collision guard for Harbor 0.27's SingularityEnvironment (installed into every `harbor` process by
 slurm/pyhooks/sitecustomize.py, next to the sandbox reaper). Opt out with DNAH_SINGULARITY_GUARD=0.
@@ -40,7 +41,7 @@ MAX_LEASE_TRIES = 64
 IDENTITY_ATTEMPTS = 3
 NONCE_NAME = ".dnah_nonce"
 
-stats = {"leases": 0, "lease_skips": 0, "identity_ok": 0, "identity_fail": 0}
+stats = {"leases": 0, "lease_skips": 0, "identity_ok": 0, "identity_fail": 0, "stop_races": 0}
 _lock = threading.Lock()
 _installed = False
 
@@ -133,7 +134,18 @@ def _patched_start(orig):
 def _patched_stop(orig):
     async def stop(self, delete: bool):
         try:
-            return await orig(self, delete)
+            try:
+                return await orig(self, delete)
+            except ProcessLookupError:
+                # Harbor's stop() waits 5 s after SIGTERM, then calls kill(). A server that exits in between makes
+                # asyncio's kill() raise, and the rest of the cleanup is skipped. The server is gone, which is what
+                # stop() wants: run stop() again, which now skips the kill and finishes the cleanup.
+                proc = getattr(self, "_server_process", None)
+                if proc is None or proc.returncode is None:
+                    raise
+                with _lock:
+                    stats["stop_races"] += 1
+                return await orig(self, delete)
         finally:
             release(self)
     return stop

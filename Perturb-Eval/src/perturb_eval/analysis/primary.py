@@ -12,8 +12,10 @@ Only eligible queries count. Model failures stay in the denominator as incorrect
 for MSE skill a missing numeric answer is scored as the no-change prediction (``missing_numeric: no_change``); for
 the scale-free Pearson gain (PC5, DR-044) it counts 0.
 Uncertainty: paired cluster bootstrap (clusters resampled with replacement; both arms recomputed on the same draw),
-95% percentile interval, two-sided bootstrap p (floored at 1/B). Holm over the whole registered family; a
-non-estimable comparison enters with p = 1. Deterministic for fixed inputs and seed (T-A09).
+95% percentile interval, two-sided bootstrap p (floored at 1/B). The resampled unit is always the gold ``cluster_id``,
+and each result states it beside the registered unit. The two differ for PC8: registered ``episode``, resampled the
+target gene (``I02:<HGNC>``), which is coarser and so more conservative (audit C9). Holm over the whole registered
+family; a non-estimable comparison enters with p = 1. Deterministic for fixed inputs and seed (T-A09).
 """
 
 from __future__ import annotations
@@ -29,11 +31,11 @@ import yaml
 
 from ..paths import CONFIG_DIR
 from ..scoring import metrics as M
-from .aggregate import QRow
+from .aggregate import FAILED, QRow, shown_label, tie_summary, variant_of
 
 REGISTRY = CONFIG_DIR / "runs" / "core_primary_comparisons.yaml"
 MIN_CLUSTERS = 30
-FAILED = "<failed>"
+CLUSTER_UNIT = "gold cluster_id"  # what the bootstrap resamples, whatever unit name the registry gives
 
 
 class RegistryChanged(RuntimeError):
@@ -180,9 +182,30 @@ def estimability(pairs: list[tuple[QRow, QRow]], metric: str) -> str | None:
     return None
 
 
+def check_registered_scope(comp: dict[str, Any], sys_rows: Sequence[QRow], cmp_rows: Sequence[QRow]) -> None:
+    """The rows supplied for a comparison must be the registered view and variant. A wrong or absent view is a fault in
+    the analysis, so it is an error here and never a quiet "not estimable" (DR-056, audit C1 and C2). Both sides
+    empty stays a legitimate outcome: the system does not support the cohort."""
+    pv = comp.get("paired_views")
+    want = (pv["full"], pv["ablated"]) if pv else (comp.get("view"), comp.get("view"))
+    for side, rows, view in (("system", sys_rows, want[0]), ("comparator", cmp_rows, want[1])):
+        got = {r.view for r in rows}
+        if view is not None and got - {view}:
+            raise ValueError(f"{comp['id']}: {side} rows have views {sorted(got)}, registered {view!r}")
+        if comp.get("variant"):
+            gv = {variant_of(r) for r in rows}
+            if gv - {comp["variant"]}:
+                raise ValueError(f"{comp['id']}: {side} rows have variants {sorted(gv)}, registered "
+                                 f"{comp['variant']!r}")
+    if pv and bool(sys_rows) != bool(cmp_rows):
+        absent = want[1] if sys_rows else want[0]
+        raise ValueError(f"{comp['id']}: no rows for the registered view {absent!r}")
+
+
 def run_comparison(comp: dict[str, Any], sys_rows: Sequence[QRow], cmp_rows: Sequence[QRow],
                    test: dict[str, Any]) -> dict[str, Any]:
     by_parent = "paired_views" in comp
+    check_registered_scope(comp, sys_rows, cmp_rows)
     if comp.get("query_kind"):  # e.g. P04 q01 numeric_delta: the q02 signed_rank rows have no numeric endpoint
         sys_rows = [r for r in sys_rows if r.kind == comp["query_kind"]]
         cmp_rows = [r for r in cmp_rows if r.kind == comp["query_kind"]]
@@ -190,16 +213,20 @@ def run_comparison(comp: dict[str, Any], sys_rows: Sequence[QRow], cmp_rows: Seq
     why = estimability(pairs, comp["metric"])
     base = {"id": comp["id"], "claim": comp["claim"], "family": comp["family"], "profile": comp["profile"],
             "system": comp["system"], "comparator": comp.get("comparator") or comp["paired_views"],
-            "metric": comp["metric"], "n_queries": len(pairs), "n_clusters": len({a.cluster for a, _ in pairs})}
+            "metric": comp["metric"], "n_queries": len(pairs), "n_clusters": len({a.cluster for a, _ in pairs}),
+            "cluster_registered": comp.get("cluster"), "cluster_resampled": CLUSTER_UNIT}
     if why:
         return {**base, "estimable": False, "reason": why, "p_value": 1.0}
     iv = test["interval"]
     res = paired_cluster_bootstrap(pairs, metric_fn(comp["metric"], comp.get("scope", "all")),
                                    int(iv["B"]), int(iv["seed"]))
     if comp["metric"] not in NUMERIC_METRICS:
-        sys_lab = _labels([a for a, _ in pairs])
-        base["predicted_class_distribution"] = M.class_distribution(sys_lab)
-        base["gold_class_distribution"] = M.class_distribution([a.gold for a, _ in pairs])
+        a_rows, b_rows = [a for a, _ in pairs], [b for _, b in pairs]
+        # ties shown as ties, for both arms (DR-049): the metric scores them by the frozen rule, unchanged
+        base["predicted_class_distribution"] = M.class_distribution([shown_label(r) for r in a_rows])
+        base["comparator_predicted_class_distribution"] = M.class_distribution([shown_label(r) for r in b_rows])
+        base["gold_class_distribution"] = M.class_distribution([r.gold for r in a_rows])
+        base["ties"] = {"system": tie_summary(a_rows), "comparator": tie_summary(b_rows)}
     return {**base, "estimable": res["estimate"] is not None, **res}
 
 

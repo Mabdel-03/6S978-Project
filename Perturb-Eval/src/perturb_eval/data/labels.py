@@ -8,11 +8,13 @@ For one store context:
    that profile, meaning the fraction of the profile's train arms with |Δ̂|/s.e. > 3. Train arms come from the
    same context, or, when the context has none (e.g. G04 held-out K562), from all other contexts by HGNC ID.
    Pool 2 is pinned Reactome/HGNC-group neighbours of the target. Pool 3 is expression strata of the
-   context-pooled control.
+   context-pooled control. The target and its readthrough constituents (resolved to HGNC IDs) are excluded.
 3. Intervals come from ``effects.panel_intervals``: one shared control bootstrap per (context[, plate group]),
    built by ``outcomes.ContextControls`` exactly as the outcomes were, and the arm bootstrap is keyed by
    condition_id. That makes the pointwise s.e. identical to the stored outcomes, which ``check_parity`` asserts.
 4. Labels are given at ε ∈ {0.05, 0.10 (primary), 0.20}; c and the intervals do not depend on ε.
+5. Gene eligibility is the context-pooled control rule (``eligible_mask``), also when the arm's Δ̂ and bootstrap use
+   a plate-matched control group (DR-014; audit B3, DR-055).
 
 The NT pseudo-perturbation null runs on the context's control cells with this context's panels and arm sizes.
 Nothing here writes a public artifact.
@@ -31,6 +33,7 @@ import numpy as np
 
 from ..tasks.panels import PanelContext, responsiveness, select_panel
 from .effects import LabelPolicy, label_from_interval, nt_null_rate, panel_intervals
+from .hgnc import readthrough_ids
 from .lineage_build import cond_node
 from .outcomes import ContextControls, Outcomes, context_inputs, z_rows
 
@@ -109,7 +112,11 @@ def responsiveness_by_profile(contexts: list[dict[str, Any]], splits: dict[str, 
 def build_context_labels(sid: str, stem: str, context_key: str, store, constructs, features, fmt: dict[str, Any],
                          outcomes: Outcomes, splits: dict[str, dict[str, str]], resp: dict[str, dict[str, Any]],
                          knowledge, hgnc_symbol, policy: LabelPolicy, split_version: str, out_path: Path,
-                         nt_pseudo: int = 200, log_every: int = 500, panels_path: Path | None = None) -> dict[str, Any]:
+                         nt_pseudo: int = 200, log_every: int = 500, panels_path: Path | None = None,
+                         approved: dict[str, str] | None = None) -> dict[str, Any]:
+    """``approved``: ``HGNC.approved`` (symbol -> HGNC ID), required when any parent targets a readthrough locus:
+    its constituents are stored as symbols and are excluded from the panel by HGNC ID (``hgnc.readthrough_ids``).
+    Eligibility is the context-POOLED control rule for every panel (DR-014), also under plate matching."""
     import pandas as pd
 
     cons = constructs[constructs.context_key == context_key].reset_index(drop=True)
@@ -138,7 +145,10 @@ def build_context_labels(sid: str, stem: str, context_key: str, store, construct
             ctrl = cc.draws(group, policy, sid, context_key)
         zp = z_rows(store, int(r.start), int(r.stop), proj, lib)
         targets = [t for t in str(r.hgnc_id).split("+")] if isinstance(r.hgnc_id, str) else []
-        excl = [c for c in str(r.readthrough_constituents or "").split("|") if c]
+        rt = r.readthrough_constituents
+        if isinstance(rt, str) and rt and approved is None:
+            raise ValueError(f"{r.condition_id}: readthrough constituents {rt!r} need the HGNC approved map")
+        excl = readthrough_ids(rt, approved or {})
         nb: set[str] = set()
         for t in targets:
             nb |= knowledge.neighbours(t)
@@ -148,7 +158,7 @@ def build_context_labels(sid: str, stem: str, context_key: str, store, construct
             pidx = panel.indices(pos)
             if prof == "G01":
                 panels_for_null.append(pidx)
-            res = panel_intervals(zp, ctrl, pidx, policy, r.condition_id)
+            res = panel_intervals(zp, ctrl, pidx, policy, r.condition_id, eligible_base=elig)
             pool_of = {g: name for name, gs in panel.pools.items() for g in gs}
             panel_rows += [{"profile": prof, "partition": part, "condition_id": r.condition_id, "node": r.node,
                             "gene": g, "pool": pool_of[g], "rank": i, "shortfall": bool(panel.shortfall)}

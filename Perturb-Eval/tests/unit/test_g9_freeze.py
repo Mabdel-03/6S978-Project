@@ -124,3 +124,22 @@ def test_test_partition_baselines_refuse_without_freeze(tmp_path, monkeypatch):
     assert e.value.code == 3
     fz.write(tmp_path, [], [], path=tmp_path / "absent.json")  # a freeze of the globals only
     _refuse_unfrozen_test(tmp_path)  # frozen and unchanged: allowed
+
+
+def test_adapted_system_identity_is_its_locked_files_digest(monkeypatch):
+    """A local train-only fine-tune has no hub revision: the freeze records its lock's files digest, and an adapted
+    system without a lock is unresolved (refused)."""
+    from perturb_eval.models import manifest
+
+    sys_id = "c2s_410m_adapted_g02"
+    ident = fz.system_identity(sys_id)
+    assert ident["revision"] == manifest.load_lock(sys_id)["revision"] == manifest.load_lock(sys_id)["files_digest"]
+    real = manifest.load_lock
+
+    def no_lock(s):
+        if s == sys_id:
+            raise manifest.ManifestError("no lock")
+        return real(s)
+    monkeypatch.setattr(manifest, "load_lock", no_lock)
+    with pytest.raises(fz.FreezeRefusal, match="unresolved"):
+        fz.system_identity(sys_id)

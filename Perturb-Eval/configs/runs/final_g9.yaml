@@ -1,0 +1,106 @@
+# G9 final grid (DR-054): TEST partition cohorts, frozen to runs/_plans/final_g9/ BEFORE any test generation.
+# Hashed by the final freeze (runs/freeze.py GLOBAL_CONFIGS). Changing it after the first test prediction is a
+# protocol violation; the plan writer refuses to change a written cohort (hard stop, as the pilot plan).
+#
+# Selection is outcome-blind: only index meta, public episodes and gold PROVENANCE/EXPOSURE fields are read (never a
+# label). A unit (e.g. one condition under one split profile, with every shard and every paired view) is kept whole.
+# Units are ordered by sha256(salt | order_key | unit key); a stage takes the first `cap` units of that order, so the
+# grid cohort is nested in the primary cohort and P03/P04 of one profile share an order (and CellGemma profiles).
+# A second salted hash marks multi_draw_fraction of the units for draws 1-2 (draw 0 is primary; registry `draw: 0`).
+schema_version: "1.0.0"
+plan_name: final_g9
+decision: DR-054
+salt: pe-final-g9-v1
+partition: test
+draws: {all: [0], multi_draw_fraction: 0.2, multi_draw: [0, 1, 2]}
+
+# Registry cohort.development_exposure: exclude_development_exposed (T-L10). Two sources of exposure:
+#   pilot_lineage: lineage components the G6 dev pilot showed to models (derived/exposure/pilot_g6.lineage.json);
+#                  a unit touching any is excluded everywhere (pilot_g6.yaml).
+#   inventory:     gold strata.exposure == development_exposed (prior-project inventory, derived/exposure/
+#                  inventory.v1.json). `inventory: exclude` drops the unit; `inventory: stratum` keeps it, and every
+#                  table reports it as the development-exposed stratum (never in a primary comparison). Families whose
+#                  test set is exposed by construction (legacy G00, sci-Plex3 P09) can only be run as that stratum.
+exposure:
+  pilot_lineage: derived/exposure/pilot_g6.lineage.json
+  inventory_field: development_exposed
+
+# unit: meta fields joined into the unit key; "@profile" is the cohort's profile (membership families P04/P05 carry
+# no profile field). order_key: units of cohorts with the same order_key share one salted order.
+# caps: units per stage (null = every kept unit). task_sets: the first is the primary view set; the others are paired
+# views of the same units (a unit missing from any paired task set is dropped and counted).
+cohorts:
+  # ---- registry cohorts (PC1-PC8): every clean unit
+  P03.G02: {family: P03, profile: G02, unit: ["@profile", condition_id], order_key: G02, inventory: exclude,
+            task_sets: [v0.1.0, v0.1.0-view-metadata_only], caps: {primary: null, grid: 100}}
+  P03.G04: {family: P03, profile: G04, unit: ["@profile", condition_id], order_key: G04, inventory: exclude,
+            task_sets: [v0.1.0], caps: {primary: null, grid: 100}}
+  P04.G02: {family: P04, profile: G02, unit: ["@profile", condition_id], order_key: G02, inventory: exclude,
+            task_sets: [v0.1.0], caps: {primary: null, grid: 100}}
+  P07.G06: {family: P07, profile: G06, unit: ["@profile", condition_id], order_key: P07P08.G06, inventory: exclude,
+            task_sets: [v0.1.0], caps: {primary: null, grid: null}}
+  I02.G02: {family: I02, profile: G02, unit: ["@profile", condition_id], order_key: I02.G02, inventory: exclude,
+            task_sets: [v0.1.0], caps: {primary: null, grid: null}}
+  # ---- descriptive grid only
+  P03.G01: {family: P03, profile: G01, unit: ["@profile", condition_id], order_key: G01, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P03.G03: {family: P03, profile: G03, unit: ["@profile", condition_id], order_key: G03, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P03.G06: {family: P03, profile: G06, unit: ["@profile", condition_id], order_key: G06, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P03.G07: {family: P03, profile: G07, unit: ["@profile", condition_id], order_key: G07, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P03.G09a: {family: P03, profile: G09a, unit: ["@profile", condition_id], order_key: G09a, inventory: exclude,
+             task_sets: [v0.1.0], caps: {grid: 100}}
+  P04.G04: {family: P04, profile: G04, unit: ["@profile", condition_id], order_key: G04, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P04.G07: {family: P04, profile: G07, unit: ["@profile", condition_id], order_key: G07, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 100}}
+  P05.G02: {family: P05, profile: G02, unit: ["@profile", condition_id], order_key: G02, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 30}}
+  P06.G01: {family: P06, profile: G01, unit: ["@profile", pair_id, condition_scored], order_key: P06.G01,
+            inventory: exclude, task_sets: [v0.1.0], caps: {grid: 40}}
+  P06.G02: {family: P06, profile: G02, unit: ["@profile", pair_id, condition_scored], order_key: P06.G02,
+            inventory: exclude, task_sets: [v0.1.0], caps: {grid: 40}}
+  P06.G04: {family: P06, profile: G04, unit: ["@profile", pair_id, condition_scored], order_key: P06.G04,
+            inventory: exclude, task_sets: [v0.1.0], caps: {grid: 40}}
+  P06.G07: {family: P06, profile: G07, unit: ["@profile", pair_id, condition_scored], order_key: P06.G07,
+            inventory: exclude, task_sets: [v0.1.0], caps: {grid: 40}}
+  P07.all: {family: P07, profile: null, unit: [profile, condition_id], order_key: P07P08.all, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  P08.all: {family: P08, profile: null, unit: [profile, condition_id], order_key: P07P08.all, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  M01.all: {family: M01, profile: null, unit: [episode_id], order_key: M01, inventory: stratum,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  M02.all: {family: M02, profile: null, unit: [episode_id], order_key: M02, inventory: stratum,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  M04.all: {family: M04, profile: null, unit: [orig_id], order_key: M04, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: 300}}
+  S01.all: {family: S01, profile: null, unit: [episode_id], order_key: S01, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  S02.all: {family: S02, profile: null, unit: [pair_id], order_key: S02, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  S03.all: {family: S03, profile: null, unit: [episode_id], order_key: S03, inventory: exclude,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  # ---- exposed by construction: run as the development-exposed stratum only (never primary). M01/M02 above are
+  # stratum too: their Adamson/Norman designs are development_exposed (DR-007); every test episode carries it.
+  P01.G00: {family: P01, profile: G00, unit: [subset, pert, shard], order_key: G00.P01, inventory: stratum,
+            task_sets: [v0.1.0], caps: {grid: 300}}
+  P02.G00: {family: P02, profile: G00, unit: [subset, pert, shard], order_key: G00.P02, inventory: stratum,
+            task_sets: [v0.1.0], caps: {grid: 150}}
+  I01.G00: {family: I01, profile: G00, unit: [episode_id], order_key: I01, inventory: stratum,
+            task_sets: [v0.1.0], caps: {grid: null}}
+  P09.G08i: {family: P09, profile: G08i, unit: ["@profile", compound_id, context_key], order_key: P09.G08i,
+             inventory: stratum, task_sets: [v0.1.0], caps: {grid: 30}}
+  P09.G08e: {family: P09, profile: G08e, unit: ["@profile", compound_id, context_key], order_key: P09.G08e,
+             inventory: stratum, task_sets: [v0.1.0], caps: {grid: 30}}
+
+# Stages. `primary` = the registry systems on the registry cohorts (PC1-PC8; draw 0 tested, draws 1-2 variability).
+# `grid` = every unblocked registry system on the nested grid cohorts (descriptive; spec §13: no cross-family scalar).
+stages:
+  primary:
+    systems: [cellgemma_e4b, qwen3_8b_think]
+    cohorts: [P03.G02, P03.G04, P04.G02, P07.G06, I02.G02]
+  grid:
+    systems: all_unblocked
+    cohorts: all

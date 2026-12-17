@@ -9,6 +9,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from perturb_eval.data.effects import LabelPolicy
 from perturb_eval.data.outcomes import Outcomes
@@ -229,8 +230,14 @@ def test_p04_readthrough_constituents_are_masked_as_targets(tmp_path):
     assert a["target"][0] and a["target"][1] and not a["target"][2]
     parents = pd.DataFrame({"condition_id": ["c1"], "node": ["n1"], "intervention_key": ["crispri:HGNC:1"],
                             "context_key": [CTX], "hgnc_id": ["HGNC:1"], "control_group": [""],
-                            "compound_id": [None], "dose_value": [None], "readthrough_constituents": ["HGNC:2|HGNC:3"]})
+                            "compound_id": [None], "dose_value": [None],
+                            # data.build stores the constituents as approved SYMBOLS (audit B1, DR-055)
+                            "readthrough_constituents": ["ERN1|EIF2AK3"]})
     asset = {"handle": "ctrl-0123456789ab", "gene_universe_sha256": "a" * 64, "sha256": "b" * 64, "n_cells": 900}
-    recs = public_p04("D02", "rpe1", parents, parents, {"G01": {"n1": "test"}}, lambda c, gg: asset, lambda h: "SYM")
+    approved = {"ATF6": "HGNC:1", "ERN1": "HGNC:2", "EIF2AK3": "HGNC:3"}
+    recs = public_p04("D02", "rpe1", parents, parents, {"G01": {"n1": "test"}}, lambda c, gg: asset, lambda h: "SYM",
+                      approved=approved)
     assert recs[0].meta["readthrough_ids"] == ["HGNC:2", "HGNC:3"]
+    with pytest.raises(ValueError, match="approved map"):  # a symbol field is never silently left unresolved
+        public_p04("D02", "rpe1", parents, parents, {"G01": {"n1": "test"}}, lambda c, gg: asset, lambda h: "SYM")
     assert "exactly 0" in recs[0].episode["question"]

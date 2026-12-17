@@ -2,6 +2,14 @@
 
 Date: 2026-12-07. Status: decided before any P03–P09 model prediction exists.
 
+**Superseded in part by DR-053 (2026-12-09, option A).**
+- The 10% class-share rule below no longer decides which cells may headline. It is still computed and published as the
+  `class_balance` descriptor.
+- Headline eligibility is now the count criterion: every class needs Kish effective train/dev clusters ≥ 30
+  (`configs/runs/headline_rules.yaml`, `$PE/reports/headline/headline_eligibility.json`).
+- The label freeze, ε = 0.10 and everything else in this record stand. The reporting rules for cells whose class
+  shares fall below 10% also stand.
+
 ## Context
 
 `labels summarize` (job 32012024) reads only TRAIN and DEV label rows. It found:

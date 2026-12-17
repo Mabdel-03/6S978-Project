@@ -8,8 +8,8 @@ Per-cell program activity = mean over members of the control-standardized expres
 from the context's CONTROL cells (outcome-blind). The program effect of an arm is the difference of mean activities
 (treated − matched control); intervals use the same Philox-keyed bootstrap and simultaneous max-t over ALL programs of
 the store (``effects.panel_intervals`` on the program matrix). The margin ε_prog is the 95th percentile of |Δ̂_prog|
-over size-matched NT pseudo-arms drawn from control cells only (never from treated outcomes); sensitivity margins are
-0.5× and 2× ε_prog. Program labels are profile-independent; P05 episodes carry profile membership like P04.
+over size-matched NT pseudo-arms drawn from control cells only (never from treated outcomes), each pseudo-arm with its
+own random half-split of the controls (``eps_prog_from_null``, DR-055); sensitivity margins are 0.5× and 2× ε_prog. Program labels are profile-independent; P05 episodes carry profile membership like P04.
 """
 
 from __future__ import annotations
@@ -95,22 +95,34 @@ def project(z: np.ndarray, mu: np.ndarray, sd: np.ndarray, W: np.ndarray) -> np.
     return out
 
 
+EPS_NULL_PROCEDURE = "per_pseudo_arm_half_split_v2"
+
+
 def eps_prog_from_null(p_ctrl: np.ndarray, arm_sizes: list[int], policy: LabelPolicy, source: str, context: str,
                        n_pseudo: int = 200, q: float = 0.95) -> dict[str, Any]:
-    """95th percentile of |pseudo-arm − pool mean| over programs, pseudo-arms from half the control cells."""
-    rng = philox(policy.seed, source, context, "__prog_nt_split__")
-    perm = rng.permutation(p_ctrl.shape[0])
-    half = p_ctrl.shape[0] // 2
-    calib, pool = p_ctrl[perm[:half]], p_ctrl[perm[half:]]
-    m_pool = pool.mean(0)
+    """95th percentile, over pseudo-arms and programs, of |pseudo-arm mean − reference-half mean| (control cells only).
+
+    Each pseudo-arm k gets its OWN random half-split of the control cells (Philox key ``__prog_nt_split_<k>__``): a
+    size-matched pseudo-arm (capped at the half) is drawn from one half and compared with the other half's mean.
+    The 200 values are therefore independent draws of the null.
+
+    v1 (``__prog_nt_split__``) used ONE split for every pseudo-arm. Every value then shared the same calibration-
+    versus-pool difference, and when arms approach half the control cells (Adamson D05: arms of 441-574 cells against
+    halves of 455-607) the pseudo-arms were near-copies of that one draw. The margin was effectively a single random
+    number: thapsigargin 0.0526, above all 40 alternative split keys, and tunicamycin 0.0110, near their 5th
+    percentile (audit B2, DR-055)."""
+    n = p_ctrl.shape[0]
+    half = n // 2
     vals = []
     for k in range(n_pseudo):
-        size = min(int(arm_sizes[k % len(arm_sizes)]), calib.shape[0])
-        idx = philox(policy.seed, source, context, f"__prog_pseudo_{k}__").choice(calib.shape[0], size, replace=False)
-        vals.append(np.abs(calib[idx].mean(0) - m_pool))
+        perm = philox(policy.seed, source, context, f"__prog_nt_split_{k}__").permutation(n)
+        calib, ref = perm[:half], perm[half:]
+        size = min(int(arm_sizes[k % len(arm_sizes)]), half)
+        idx = philox(policy.seed, source, context, f"__prog_pseudo_{k}__").choice(half, size, replace=False)
+        vals.append(np.abs(p_ctrl[calib[idx]].mean(0) - p_ctrl[ref].mean(0)))
     v = np.concatenate(vals)
     return {"eps_prog": float(np.quantile(v, q)), "n_pseudo": n_pseudo, "quantile": q,
-            "calibration_cells": int(calib.shape[0]), "pool_cells": int(pool.shape[0])}
+            "null_procedure": EPS_NULL_PROCEDURE, "calibration_cells": int(half), "pool_cells": int(n - half)}
 
 
 def treated_arm_sizes(constructs, context_key: str) -> list[int]:
@@ -192,7 +204,8 @@ def build_context_program_labels(sid: str, stem: str, context_key: str, store, c
             ctrl.detection = np.ones(len(names))
             ctrl.mean = ctrl.mean.astype(np.float64)
         zp = project(z_rows(store, int(r.start), int(r.stop), sp["proj"], sp["lib"]), sp["mu"], sp["sd"], sp["W"])
-        res = panel_intervals(zp, ctrl, panel, pol, r.condition_id + "|programs", eps=eps["eps_prog"])
+        res = panel_intervals(zp, ctrl, panel, pol, r.condition_id + "|programs", eps=eps["eps_prog"],
+                              eligible_base=np.ones(len(names), bool))  # never expression-ineligible
         for j, name in enumerate(names):
             rec = {"condition_id": r.condition_id, "program": name, "n_members": counts[j],
                    "delta": float(res.delta[j]), "se": float(res.se[j]), "lower": float(res.lower[j]),

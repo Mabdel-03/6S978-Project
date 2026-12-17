@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .effects import ControlDraws, LabelPolicy, bootstrap_means, label_from_interval, philox
+from .effects import ControlDraws, LabelPolicy, base_eligibility, bootstrap_means, label_from_interval, philox
 
 BLOCKED_MISSING_SINGLE = "blocked_missing_single_arm"
 
@@ -44,8 +44,9 @@ class InteractionResult:
 
 def interaction_intervals(z_ab: np.ndarray, z_a: np.ndarray | None, z_b: np.ndarray | None, ctrl: ControlDraws,
                           panel: list[int], policy: LabelPolicy, keys: tuple[str, str, str],
-                          eps: float | None = None) -> InteractionResult | str:
-    """Simultaneous max-t intervals for I_AB over a panel. ``keys`` are the condition_ids of (AB, A, B)."""
+                          eps: float | None = None, eligible_base: np.ndarray | None = None) -> InteractionResult | str:
+    """Simultaneous max-t intervals for I_AB over a panel. ``keys`` are the condition_ids of (AB, A, B).
+    ``eligible_base``: the context-pooled eligibility (``effects.base_eligibility``; required for a plate group)."""
     if z_a is None or z_b is None:
         return BLOCKED_MISSING_SINGLE
     eps = policy.equivalence_margin if eps is None else eps
@@ -60,7 +61,7 @@ def interaction_intervals(z_ab: np.ndarray, z_a: np.ndarray | None, z_b: np.ndar
     i_hat = means[0] - means[1] - means[2] + m0
     boot = draws[0] - draws[1] - draws[2] + d0
     se_raw = boot.std(axis=0, ddof=1)
-    eligible = (m0 >= policy.min_control_mean) & (ctrl.detection[panel] >= policy.min_control_detection) & (se_raw > 0)
+    eligible = base_eligibility(ctrl, panel, policy, eligible_base) & (se_raw > 0)
     se = np.maximum(se_raw, policy.variance_floor)
     if eligible.any():
         t = np.abs(boot[:, eligible] - i_hat[eligible]) / se[eligible]

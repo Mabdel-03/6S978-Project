@@ -27,7 +27,8 @@ from typing import Any
 
 import numpy as np
 
-from .effects import ControlDraws, LabelPolicy, bootstrap_means, label_from_interval, philox
+from .effects import ControlDraws, LabelPolicy, base_eligibility, bootstrap_means, label_from_interval, philox
+from .hgnc import readthrough_ids
 
 CONTRAST_MARGINS = (0.10, 0.15, 0.20)
 PRIMARY_CONTRAST_MARGIN = 0.15
@@ -39,6 +40,8 @@ class ArmInput:
     ctrl: ControlDraws  # the context's shared control draws (full universe)
     key: str  # condition_id (Philox arm key)
     panel: list[int]  # panel gene indices in THIS context's universe (same gene order as the other arm)
+    eligible: np.ndarray | None = None  # context-POOLED control eligibility over the universe (DR-014; required
+    #                                      when ``ctrl`` is a plate-matched group)
 
 
 @dataclass
@@ -68,7 +71,7 @@ def _arm(a: ArmInput, policy: LabelPolicy) -> tuple[np.ndarray, np.ndarray, np.n
     d_hat = zp.mean(0).astype(np.float64) - a.ctrl.mean[a.panel]
     rng = philox(policy.seed, a.ctrl.source, a.ctrl.context, a.key)
     boot = bootstrap_means(zp, rng, policy.bootstrap_draws) - a.ctrl.draws[:, a.panel]
-    elig = (a.ctrl.mean[a.panel] >= policy.min_control_mean) & (a.ctrl.detection[a.panel] >= policy.min_control_detection)
+    elig = base_eligibility(a.ctrl, a.panel, policy, a.eligible)
     return d_hat, boot, elig
 
 
@@ -187,9 +190,12 @@ class ContextSide:
 
 def build_pair_labels(pair: dict[str, Any], a: ContextSide, b: ContextSide, splits: dict[str, dict[str, str]],
                       resp: dict[tuple[str, str], dict[str, Any]], knowledge, policy: LabelPolicy,
-                      split_version: str, out_labels, out_panels, log_every: int = 200) -> dict[str, Any]:
+                      split_version: str, out_labels, out_panels, log_every: int = 200,
+                      approved: dict[str, str] | None = None) -> dict[str, Any]:
     """``resp[(profile, side)]`` with side in {"a", "b"}: TRAIN-only responsiveness of that context (pooled when the
-    context has no training arms), used for the scored context's responsive pool."""
+    context has no training arms), used for the scored context's responsive pool. ``approved`` (``HGNC.approved``)
+    resolves readthrough constituents, stored as symbols, to the HGNC IDs the panel excludes (DR-055). Each arm's
+    eligibility is its side's context-pooled rule (``ContextSide.eligible``, DR-014)."""
     import hashlib
     import json
     import os
@@ -235,8 +241,10 @@ def build_pair_labels(pair: dict[str, Any], a: ContextSide, b: ContextSide, spli
         ca = a.draws(ra.control_group if isinstance(ra.control_group, str) else "", policy)
         cb = b.draws(rb.control_group if isinstance(rb.control_group, str) else "", policy)
         targets = [] if pair["match"] != "target" else str(ra.hgnc_id).split("+")
-        excl = sorted({c for r in (ra, rb) for c in str(getattr(r, "readthrough_constituents", "") or "").split("|")
-                       if c})
+        rts = [getattr(r, "readthrough_constituents", "") for r in (ra, rb)]
+        if approved is None and any(isinstance(x, str) and x for x in rts):
+            raise ValueError(f"{ra.condition_id}/{rb.condition_id}: readthrough constituents need the HGNC approved map")
+        excl = sorted({h for x in rts for h in readthrough_ids(x, approved or {})})
         nb: set[str] = set()
         for t in targets:
             nb |= knowledge.neighbours(t)
@@ -246,8 +254,9 @@ def build_pair_labels(pair: dict[str, Any], a: ContextSide, b: ContextSide, spli
                                                            else ((ra, za, ca, a), (rb, zb, cb, b)))
             panel = select_panel(f"{pair['id']}|{rs.condition_id}|{rd.condition_id}", targets, pc, nb,
                                  panel_salt(split_version, prof) + f"|P06|{pair['id']}", exclude=excl)
-            res = contrast_intervals(ArmInput(zs, cs, rs.condition_id, [pos_s[g] for g in panel.genes]),
-                                     ArmInput(zd, cd, rd.condition_id, [pos_d[g] for g in panel.genes]), policy)
+            res = contrast_intervals(ArmInput(zs, cs, rs.condition_id, [pos_s[g] for g in panel.genes], side_s.eligible),
+                                     ArmInput(zd, cd, rd.condition_id, [pos_d[g] for g in panel.genes], side_d.eligible),
+                                     policy)
             pool_of = {g: name for name, gs in panel.pools.items() for g in gs}
             base = {"profile": prof, "variant": variant, "pair_id": pair["id"], "swapped": swapped,
                     "partition": splits[prof][rd.node], "supported_partition": splits[prof][rs.node],

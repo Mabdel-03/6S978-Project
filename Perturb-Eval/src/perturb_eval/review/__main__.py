@@ -11,7 +11,9 @@ import argparse
 import json
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
+from typing import Iterable
 
 from .judge import (JudgeCreditsExhausted, JudgeLedger, ReviewRoundFrozen, combine, credentials_status, freeze_round,
                     load_config, make_transport, needs_adjudication, rubric_sha256, run_round, sample_retest)
@@ -32,6 +34,20 @@ def _need_creds(cfg: dict) -> None:
 
 def _ok_verdicts(p: Path) -> dict[str, dict]:
     return {k: v["verdict"] for k, v in _verdicts(p).items() if v["status"] == "ok"}
+
+
+def retest_too_early(records: Iterable[dict], role: str, keep: set[str], min_days: int,
+                     now: float | None = None) -> str | None:
+    """Why a retest may not start yet, or None. Each retested item's first verdict must be at least ``min_days`` x 24 h
+    old (DR-059). The G7 rule compared UTC dates only, so its retests ran 1-3 h after the first pass."""
+    last = max((r["ts"] for r in records if r["event"] == "outcome" and r.get("role") == role
+                and r.get("retest") == 0 and r.get("item_id") in keep), default=None)
+    if last is None:
+        return f"no first-pass verdict of the {role} judge for any retest item"
+    age = (time.time() if now is None else now) - datetime.fromisoformat(last.replace("Z", "+00:00")).timestamp()
+    if age < min_days * 86400:
+        return f"retest must start {24 * min_days} h after the first verdicts; the newest is {age / 3600:.1f} h old"
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,6 +87,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--items-dir", required=True)
     p.add_argument("--run-dir", required=True)
     p.add_argument("--round", required=True)
+    p = sub.add_parser("ibattery-items", help="DR-059: anchors for the interpretation rubric")
+    p.add_argument("--root", default="/orcd/compute/bcs/001/mabdel03/perturb-eval")
+    p.add_argument("--legacy", default="v0.1.0-legacy-r2", help="release holding I01")
+    p.add_argument("--core", default="v0.1.0-core-a-r2", help="release holding I02")
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("ibattery-eval")
+    p.add_argument("--items-dir", required=True)
+    p.add_argument("--run-dir", required=True)
+    p.add_argument("--round", required=True)
+    p = sub.add_parser("collect-final", help="DR-059: the G9 final run's judge items, one directory per tier")
+    p.add_argument("--root", default="/orcd/compute/bcs/001/mabdel03/perturb-eval")
+    p.add_argument("--run", required=True)
+    p.add_argument("--out", required=True)
     p = sub.add_parser("collect-items")
     p.add_argument("--root", default="/orcd/compute/bcs/001/mabdel03/perturb-eval")
     p.add_argument("--runs", nargs="+", required=True)
@@ -129,6 +158,51 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"gate": rep["gate"], "criteria": {k: v["passed"] for k, v in
                                                             rep["adjudicated"]["criteria"].items()}}))
         return 0 if rep["gate"] else 8
+    if a.cmd == "ibattery-items":
+        from .interp_battery import build
+        from .items import write_items
+
+        out, root = Path(a.out), Path(a.root)
+        if (out / "items.jsonl").exists():
+            print(f"{out} already holds items: a new collection is a new directory", file=sys.stderr)
+            return 7
+        items, exps = build(root / "releases" / a.legacy, root / "releases" / a.core,
+                            root / "raw" / "REF_HGNC" / "hgnc_complete_set.txt", cfg)
+        rep = write_items(out, items)
+        (out / "battery_expectations.private.jsonl").write_text(
+            "".join(json.dumps(e, sort_keys=True) + "\n" for e in exps))
+        print(json.dumps(rep))
+        return 0
+    if a.cmd == "ibattery-eval":
+        from .interp_battery import evaluate_round
+
+        rdir = Path(a.run_dir) / "review" / a.round
+        exps = [json.loads(x) for x in (Path(a.items_dir) / "battery_expectations.private.jsonl").read_text()
+                .splitlines() if x.strip()]
+        rep = evaluate_round(json.loads((rdir / "combined.json").read_text()), exps, cfg)
+        (rdir / "battery.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+        print(json.dumps({"gate": rep["gate"], "criteria": {k: v["passed"] for k, v in
+                                                            rep["adjudicated"]["criteria"].items()}}))
+        return 0 if rep["gate"] else 8
+    if a.cmd == "collect-final":
+        from .final_items import TIERS, collect_final
+        from .items import write_items
+
+        out, root = Path(a.out), Path(a.root)
+        if out.exists():
+            print(f"{out} exists: a new collection is a new directory", file=sys.stderr)
+            return 7
+        items, closed, rep = collect_final(root, a.run, cfg, root / "raw" / "REF_HGNC" / "hgnc_complete_set.txt")
+        rep["items_sha256_by_tier"] = {}
+        for k in sorted(TIERS):
+            w = write_items(out / f"tier{k}", [i for i in items if i.meta["tier"] == k])
+            rep["items_sha256_by_tier"][str(k)] = w["items_sha256"]
+        (out / "closed_without_judge.private.jsonl").write_text(
+            "".join(json.dumps(r, sort_keys=True) + "\n" for r in closed))
+        (out / "collect.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+        print(json.dumps({k: rep[k] for k in ("n_planned", "n_items", "n_closed_without_judge", "items_by_tier",
+                                              "items_sha256_by_tier")}))
+        return 0
     if a.cmd == "collect-items":
         from .collect import collect
         from .items import write_items
@@ -219,13 +293,12 @@ def main(argv: list[str] | None = None) -> int:
     tr = make_transport(cfg)
     if a.cmd == "judge":
         if a.retest == 1:
-            first = [r for r in ledger.records() if r["event"] in ("batch_created", "request")  # batch or sync
-                     and r.get("role") == a.role and r.get("retest") == 0]
-            if first and first[0]["ts"][:10] == time.strftime("%Y-%m-%d", time.gmtime()):
-                print("retest must run on a different UTC day than the first judgement", file=sys.stderr)
-                return 6
             keep = set(sample_retest([it.item_id for it in items], cfg["retest"]["fraction"], cfg["item_salt"]))
             items = [it for it in items if it.item_id in keep]
+            early = retest_too_early(ledger.records(), a.role, keep, int(cfg["retest"]["min_days_apart"]))
+            if early:
+                print(early, file=sys.stderr)
+                return 6
         try:
             out = run_round(items, a.role, cfg, tr, ledger, retest=a.retest, mode=a.mode, concurrency=a.concurrency,
                             abandon_reason=a.abandon_open_batches, batch_chunk=a.batch_chunk)
