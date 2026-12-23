@@ -280,16 +280,198 @@ def plot_controls(runs_dir: Path, out_dir: Path) -> None:
     _save(fig, out_dir, "fig_ext_controls")
 
 
+def plot_sc_compositional(runs_dir: Path, out_dir: Path) -> None:
+    """Plot Single-Cell & Perturbation directional/compositional shortcut audit + LLM results."""
+    sc_dir = runs_dir / "v1_sc_comp"
+    audit = json.loads((sc_dir / "existing_audit.json").read_text(encoding="utf-8"))
+    manifest = json.loads((sc_dir / "manifest.json").read_text(encoding="utf-8"))
+    summary = json.loads((sc_dir / "results/summary.json").read_text(encoding="utf-8"))["models"]
+
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.8))
+
+    # Panel A: Supervised baseline audit (Full benchmarks vs Matched Compositional Panels)
+    cats_a = [
+        ("K562\nFull", audit["per_source"]["k562_family"]["raw_genes_signed_cv5"], audit["per_source"]["k562_family"]["raw_genes_unsigned_cv5"]),
+        ("RPE1\nFull", audit["per_source"]["rpe1_family"]["raw_genes_signed_cv5"], audit["per_source"]["rpe1_family"]["raw_genes_unsigned_cv5"]),
+        ("LINCS\nFull", audit["per_source"]["lincs_drug"]["raw_genes_signed_cv5"], audit["per_source"]["lincs_drug"]["raw_genes_unsigned_cv5"]),
+        ("THP-1\nFull", audit["per_source"]["thp1_drug"]["raw_genes_signed_cv5"], audit["per_source"]["thp1_drug"]["raw_genes_unsigned_cv5"]),
+        ("K562→RPE1\nOOD", audit["cross_cell"]["k562_family->rpe1_family"]["signed_genes_all"], audit["cross_cell"]["k562_family->rpe1_family"]["unsigned_genes_all"]),
+        ("SC Matched\nShared", manifest["baseline_gate"]["sc_shared::shared"]["signed_joint_loo"], manifest["baseline_gate"]["sc_shared::shared"]["unsigned_identity_loo"]),
+        ("LINCS Bidir\nBalanced", manifest["baseline_gate"]["lincs_bidir::shared"]["signed_joint_loo"], manifest["baseline_gate"]["lincs_bidir::shared"]["unsigned_identity_loo"]),
+    ]
+    xa = np.arange(len(cats_a))
+    wa = 0.36
+    b1 = axes[0].bar(xa - wa / 2, [c[1] for c in cats_a], width=wa, color="#2980b9", label="Signed (Gene × Direction)")
+    b2 = axes[0].bar(xa + wa / 2, [c[2] for c in cats_a], width=wa, color="#e67e22", label="Unsigned (Identity Only)")
+    for bars in (b1, b2):
+        for b in bars:
+            h = b.get_height()
+            axes[0].text(b.get_x() + b.get_width() / 2, h + 0.015, f"{h:.2f}", ha="center", va="bottom", fontsize=7.6)
+    axes[0].axvline(4.5, color="#555555", ls="--", lw=0.9, alpha=0.6)
+    axes[0].axhline(0.5, color="#888888", ls=":", lw=0.8)
+    axes[0].set_xticks(xa)
+    axes[0].set_xticklabels([c[0] for c in cats_a], fontsize=8.0)
+    axes[0].set_ylim(0, 1.15)
+    axes[0].set_ylabel("Supervised Accuracy (CV / Group-CV)", fontsize=9.5)
+    axes[0].set_title("A. Direction Shortcut Audit: Full Benchmarks vs. Matched Panels", fontsize=10.2, fontweight="bold", pad=26)
+    axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), fontsize=8.4, frameon=True, ncol=2)
+    axes[0].grid(axis="y", alpha=0.25, linestyle=":")
+
+    # Panel B: LLM accuracy across Full vs Shared-Signed vs Shared-Unsigned vs Conflict on count-balanced LINCS + SC
+    model_order = [
+        ("claude-sonnet-5.5", "Sonnet\n5.5"),
+        ("gpt-5.4-think", "GPT-5.4\n(think)"),
+        ("gpt-5.4", "GPT-5.4\n(no-thk)"),
+        ("gemini-3.8-flash", "Gemini\n3.8-F"),
+        ("gpt-oss-120b", "gpt-oss\n120B"),
+        ("llama-3.3-70b-instruct", "Llama\n3.3-70B"),
+        ("deepseek-v4-flash", "DeepSeek\nV4-F"),
+        ("qwen3-30b-a3b-instruct-2507", "Qwen3\n30B"),
+        ("mistral-small-2603", "Mistral\nSmall"),
+    ]
+    present = [(k, lab) for k, lab in model_order if k in summary and "lincs_bidir::shared_signed" in summary[k]]
+    xb = np.arange(len(present))
+    wb = 0.20
+    series = [
+        ("LINCS Full", "lincs_bidir::full_sig", "#95a5a6"),
+        ("LINCS Bidir Signed", "lincs_bidir::shared_signed", "#2980b9"),
+        ("SC Shared Signed", "sc_shared::shared_signed", "#27ae60"),
+        ("SC + False Name", "sc_shared::shared_conflict", "#c0392b"),
+    ]
+    for s_i, (s_lab, s_key, col) in enumerate(series):
+        vals = [summary[k].get(s_key, {}).get("acc", np.nan) for k, _ in present]
+        offs = (s_i - 1.5) * wb
+        bars = axes[1].bar(xb + offs, vals, width=wb, color=col, label=s_lab)
+        for b, v in zip(bars, vals):
+            if np.isfinite(v):
+                axes[1].text(b.get_x() + b.get_width() / 2, v + 0.015, f"{v:.2f}", ha="center", va="bottom", fontsize=6.1, rotation=90)
+    axes[1].axhline(0.5, color="#555555", ls="--", lw=0.9, label="Chance / Unsigned Floor (0.50)")
+    axes[1].set_xticks(xb)
+    axes[1].set_xticklabels([lab for _, lab in present], fontsize=7.4)
+    axes[1].set_ylim(0, 1.08)
+    axes[1].set_ylabel("Accuracy (Balanced 2-Way)", fontsize=9.5)
+    axes[1].set_title("B. LLMs on Matched Directional Contrasts & False-Name Conflict", fontsize=10.2, fontweight="bold", pad=36)
+    axes[1].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), fontsize=7.8, frameon=True, ncol=3)
+    axes[1].grid(axis="y", alpha=0.25, linestyle=":")
+
+    fig.tight_layout()
+    _save(fig, out_dir, "fig_ext_sc_compositional")
+
+
+def plot_rna_benchmark(runs_dir: Path, out_dir: Path) -> None:
+    """Plot RNA Part I.2 shortcut/recognition audit and Part I.3 compensatory epistasis results."""
+    rna_dir = runs_dir / "v1_rna_bench"
+    summary = json.loads((rna_dir / "results/summary.json").read_text(encoding="utf-8"))["models"]
+
+    model_order = [
+        ("claude-sonnet-5.5", "Sonnet\n5.5"),
+        ("gpt-5.4-think", "GPT-5.4\n(think)"),
+        ("gpt-5.4", "GPT-5.4\n(no-thk)"),
+        ("gemini-3.8-flash", "Gemini\n3.8-F"),
+        ("gpt-oss-120b", "gpt-oss\n120B"),
+        ("deepseek-v4-flash", "DeepSeek\nV4-F"),
+        ("llama-3.3-70b-instruct", "Llama\n3.3-70B"),
+        ("qwen3-30b-a3b-instruct-2507", "Qwen3\n30B"),
+        ("mistral-small-2603", "Mistral\nSmall"),
+    ]
+    present = [(k, lab) for k, lab in model_order if k in summary and "rna_family_4way::seq_intact" in summary[k]]
+
+    fig, axes = plt.subplots(1, 2, figsize=(14.2, 4.9))
+
+    # Panel A: Part I.2 ArchiveII 4-way shortcuts, synthetic symbol recognition, and label conflict
+    xa = np.arange(len(present))
+    wa = 0.165
+    series_a = [
+        ("Synth. Symbol Only", "rna_family_4way::metadata_only", "#8e44ad"),
+        ("Stats Only", "rna_family_4way::stats_only", "#e67e22"),
+        ("Dinuc Shuffled", "rna_family_4way::seq_dinuc_shuf", "#95a5a6"),
+        ("Intact Seq", "rna_family_4way::seq_intact", "#2980b9"),
+        ("Name Conflict", "rna_family_4way::name_conflict", "#c0392b"),
+    ]
+    for s_i, (s_lab, s_key, col) in enumerate(series_a):
+        vals = [summary[k].get(s_key, {}).get("acc_unmapped_chance", summary[k].get(s_key, {}).get("acc", np.nan)) for k, _ in present]
+        offs = (s_i - 2.0) * wa
+        axes[0].bar(xa + offs, vals, width=wa, color=col, label=s_lab)
+    axes[0].axhline(0.25, color="#555555", ls=":", lw=0.9, label="Chance (0.25)")
+    axes[0].set_xticks(xa)
+    axes[0].set_xticklabels([lab for _, lab in present], fontsize=7.4)
+    axes[0].set_ylim(0, 1.08)
+    axes[0].set_ylabel("4-Way Accuracy (unmapped = 0.25)", fontsize=9.5)
+    axes[0].set_title("A. RNA Part I.2: Recognition, Stats Shortcuts & Shuffle Controls", fontsize=10.2, fontweight="bold", pad=36)
+    axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), fontsize=7.5, frameon=True, ncol=3)
+    axes[0].grid(axis="y", alpha=0.25, linestyle=":")
+
+    # Panel B: Familiar vs Held-Out bpRNA-new Structure & Compensatory Epistasis
+    xb = np.arange(len(present))
+    wb = 0.20
+    series_b = [
+        ("Real vs Shuf (Fam)", "rna_struct_vs_shuf::familiar_archiveii", "#27ae60"),
+        ("Real vs Shuf (bpRNA-new)", "rna_struct_vs_shuf::heldout_bprna_new", "#16a085"),
+        ("Epistasis Raw (bpRNA-new)", "rna_epistasis::comp_raw_seq__heldout_bprna_new", "#e67e22"),
+        ("Epistasis +Struct (bpRNA-new)", "rna_epistasis::comp_with_struct__heldout_bprna_new", "#2980b9"),
+    ]
+    for s_i, (s_lab, s_key, col) in enumerate(series_b):
+        vals = [summary[k].get(s_key, {}).get("acc_unmapped_chance", summary[k].get(s_key, {}).get("acc", np.nan)) for k, _ in present]
+        parsed_rates = [summary[k].get(s_key, {}).get("parsed", 1.0) for k, _ in present]
+        offs = (s_i - 1.5) * wb
+        bars = axes[1].bar(xb + offs, vals, width=wb, color=col, label=s_lab)
+        for b, v, pr in zip(bars, vals, parsed_rates):
+            if np.isfinite(v):
+                if pr < 0.5:
+                    b.set_hatch("//")
+                    b.set_edgecolor("white")
+                    lbl = f"{v:.2f}*"
+                else:
+                    lbl = f"{v:.2f}"
+                axes[1].text(b.get_x() + b.get_width() / 2, v + 0.015, lbl, ha="center", va="bottom", fontsize=6.0, rotation=90)
+    axes[1].axhline(0.50, color="#555555", ls="--", lw=0.9, label="Chance / Comp. Floor (0.50)")
+    axes[1].set_xticks(xb)
+    axes[1].set_xticklabels([lab for _, lab in present], fontsize=7.4)
+    axes[1].set_ylim(0, 1.15)
+    axes[1].set_ylabel("2AFC Accuracy (unmapped = 0.50)", fontsize=9.5)
+    axes[1].set_title("B. Familiar vs. Held-Out bpRNA-new Folding & Epistasis (*<40% parsed)", fontsize=10.0, fontweight="bold", pad=42)
+    axes[1].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), fontsize=7.2, frameon=True, ncol=3)
+    axes[1].grid(axis="y", alpha=0.25, linestyle=":")
+
+    fig.tight_layout()
+    _save(fig, out_dir, "fig_ext_rna_benchmark")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--runs", type=Path, default=Path("runs/bench_ext"))
     ap.add_argument("--out", type=Path, default=Path("experiments/perturb_bench_ext/figures"))
+    ap.add_argument(
+        "--only",
+        nargs="+",
+        choices=["all", "factorial", "conflict", "kd_think", "controls", "sc_comp", "rna_bench"],
+        default=["all"],
+        help="Select specific figures to generate (default: all available under --runs).",
+    )
     a = ap.parse_args(argv)
-    plot_factorial_2x2(a.runs, a.out)
-    plot_conflict_claim(a.runs, a.out)
-    plot_kd_and_thinking(a.runs, a.out)
-    plot_controls(a.runs, a.out)
-    print(f"Wrote bench_ext figures -> {a.out}")
+    want = set(a.only)
+    all_flag = "all" in want
+    generated: list[str] = []
+
+    if (all_flag or "factorial" in want) and (a.runs / "v1_verifier_mitig/results/headline.csv").exists():
+        plot_factorial_2x2(a.runs, a.out)
+        generated.append("fig_ext_factorial_2x2")
+    if (all_flag or "conflict" in want) and (a.runs / "v1_conflict_flag_claim/results/conflict_report.txt").exists():
+        plot_conflict_claim(a.runs, a.out)
+        generated.append("fig_ext_conflict_claim")
+    if (all_flag or "kd_think" in want) and (a.runs / "v1_kd_enrichment/results/headline.csv").exists():
+        plot_kd_and_thinking(a.runs, a.out)
+        generated.append("fig_ext_kd_and_thinking")
+    if (all_flag or "controls" in want) and (a.runs / "v1_tooluse_claim/results/tooluse_claim_summary.csv").exists():
+        plot_controls(a.runs, a.out)
+        generated.append("fig_ext_controls")
+    if (all_flag or "sc_comp" in want) and (a.runs / "v1_sc_comp/results/summary.json").exists():
+        plot_sc_compositional(a.runs, a.out)
+        generated.append("fig_ext_sc_compositional")
+    if (all_flag or "rna_bench" in want) and (a.runs / "v1_rna_bench/results/summary.json").exists():
+        plot_rna_benchmark(a.runs, a.out)
+        generated.append("fig_ext_rna_benchmark")
+    print(f"Wrote {len(generated)} bench_ext figures ({', '.join(generated)}) -> {a.out}")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,21 @@ from dnaharness.bench_ext.verifier_mitig import (
     inject_case_audit_block,
     split_case_prompt,
 )
+from dnaharness.bench_ext.sc_comp import (
+    _cluster_boot_ci,
+    _cv_count_only,
+    _format_prompt as sc_format_prompt,
+    compute_pair_both_correct,
+    parse_answer as sc_parse_answer,
+)
+from dnaharness.bench_ext.rna_bench import (
+    _best_1d_threshold_acc,
+    dinuc_shuffle,
+    nussinov_score,
+    parse_answer as rna_parse_answer,
+    parse_pairs,
+    stem_energy_given_ss,
+)
 
 
 def _sample_prompt(up="HSPA5, DDIT4, CDKN1A", dn="DUSP6, CDK1, HERPUD1", with_retr=False) -> str:
@@ -343,3 +358,69 @@ def test_controls_rephrase_shuffle_and_portable_python(tmp_path: Path):
 
     out_py, status, _ = run_python_portable("print(len(up), options['A'])", {"up": ["G1", "G2"], "down": [], "options": {"A": "ClassA"}, "library": []})
     assert status == "ok" and "2 ClassA" in out_py
+
+
+def test_sc_comp_prompt_parser_and_balanced_count_floor():
+    p_signed = sc_format_prompt(
+        source="lincs_drug", condition="shared_signed",
+        opt_a="mTOR inhibitor", opt_b="HMGCR inhibitor",
+        up_items=["HMGCS1", "SQLE"], dn_items=["ANXA1", "MET"],
+    )
+    assert "Up-regulated genes" in p_signed and "HMGCS1" in p_signed
+    p_uns = sc_format_prompt(
+        source="lincs_drug", condition="shared_unsigned",
+        opt_a="mTOR inhibitor", opt_b="HMGCR inhibitor",
+        up_items=[], dn_items=[], unsigned_items=["ANXA1", "HMGCS1", "MET", "SQLE"],
+    )
+    assert "direction UP vs. DOWN withheld" in p_uns
+    assert sc_parse_answer("<think>Maybe CLASS: B?</think>\nCLASS: A\nREASON: x") == "A"
+    # Balanced identical UP/DN counts under pair-grouped CV must sit at exact 0.500 chance
+    y = np.array(["c1", "c2", "c1", "c2", "c1", "c2"])
+    grps = np.array([0, 0, 1, 1, 2, 2])
+    assert _cv_count_only([8] * 6, [8] * 6, y, groups=grps) == 0.5
+    # Pair-clustered bootstrap over identical pair scores yields tight exact point estimate
+    pt, lo, hi = _cluster_boot_ci({("p", 0): [1.0, 0.0], ("p", 1): [1.0, 0.0], ("p", 2): [1.0, 0.0]})
+    assert pt == 0.5 and lo == 0.5 and hi == 0.5
+    # Matched-pair both-correct analysis excludes pairs with any unparsed answer in either condition
+    s_grp = [
+        ({"pair_tag": "p", "pair_idx": 0, "gold": "A"}, "A"),
+        ({"pair_tag": "p", "pair_idx": 0, "gold": "B"}, "B"),
+        ({"pair_tag": "p", "pair_idx": 1, "gold": "A"}, "A"),
+        ({"pair_tag": "p", "pair_idx": 1, "gold": "B"}, None),
+    ]
+    u_grp = [
+        ({"pair_tag": "p", "pair_idx": 0, "gold": "A"}, "A"),
+        ({"pair_tag": "p", "pair_idx": 0, "gold": "B"}, "A"),
+        ({"pair_tag": "p", "pair_idx": 1, "gold": "A"}, "A"),
+        ({"pair_tag": "p", "pair_idx": 1, "gold": "B"}, "B"),
+    ]
+    pc = compute_pair_both_correct(s_grp, u_grp)
+    assert pc["n_pairs"] == 1 and pc["both_correct_signed_n"] == 1 and pc["both_correct_unsigned_n"] == 0
+
+
+def test_rna_bench_dinuc_shuffle_folding_and_parser():
+    import random
+    from collections import Counter
+
+    # Clean canonical 22-nt hairpin: 8-bp palindromic stem + 6-nt loop
+    wt = "GCGAUCGCAAAAAAGCGAUCGC"
+    ss = "((((((((......))))))))"
+    pairs = parse_pairs(ss)
+    assert pairs[2] == 19 and pairs[19] == 2  # G(2)-C(19)
+    rng = random.Random(7)
+    sh = dinuc_shuffle(wt, rng)
+    assert len(sh) == len(wt) and sh != wt
+    assert Counter(sh) == Counter(wt)
+    assert Counter(sh[i:i + 2] for i in range(len(sh) - 1)) == Counter(wt[i:i + 2] for i in range(len(wt) - 1))
+    assert nussinov_score(wt) > nussinov_score(sh)
+
+    # Compensatory flip (2: G->C, 19: C->G) vs non-partner flip (2: G->C, 7: C->G)
+    mc = list(wt); mc[2], mc[19] = "C", "G"; m_comp = "".join(mc)
+    md = list(wt); md[2], md[7] = "C", "G"; m_disr = "".join(md)
+    assert Counter(m_comp) == Counter(wt) == Counter(m_disr)
+    assert stem_energy_given_ss(m_comp, pairs) > stem_energy_given_ss(m_disr, pairs)
+    assert nussinov_score(m_comp) > nussinov_score(m_disr)
+    assert rna_parse_answer("<think>check B</think>\nANSWER: C\nREASON: stem") == "C"
+    # Exact 1-to-1 matched lengths give exact 0.500 best 1-D length threshold
+    assert _best_1d_threshold_acc([110, 110, 115, 115], ["5S_rRNA", "SRP", "5S_rRNA", "SRP"]) == 0.5
+    assert _best_1d_threshold_acc([110, 111, 120, 121], ["SRP", "SRP", "5S_rRNA", "5S_rRNA"]) == 1.0
